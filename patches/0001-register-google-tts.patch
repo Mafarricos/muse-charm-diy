@@ -1,0 +1,85 @@
+From: muse-charm-diy overlay
+Subject: [PATCH] Register the Google TTS provider (opt-in)
+
+Adds CONFIG_MUSE_GOOGLE_TTS (+ language), compiles
+main/google_tts.c and main/google_tts_text.c when it is on, and
+registers the provider in app_main() before muse_glue_start() so it
+is set before the Muse session starts, as muse_tts.h requires.
+
+Apply after copying overlay/ over a muse-gadget-sdk checkout
+(scripts/apply-overlay.sh does both). Paths are relative to the
+SDK repository root; the ESP-IDF project lives in esp32/.
+
+---
+ esp32/main/CMakeLists.txt    |  6 ++++++
+ esp32/main/Kconfig.projbuild | 22 ++++++++++++++++++++++
+ esp32/main/main.c            |  6 ++++++
+ 3 files changed, 34 insertions(+)
+
+diff --git a/esp32/main/CMakeLists.txt b/esp32/main/CMakeLists.txt
+--- a/esp32/main/CMakeLists.txt
++++ b/esp32/main/CMakeLists.txt
+@@ -63,6 +63,12 @@ set(GADGET_SRCS
+ if(CONFIG_GADGET_SDK_TOKEN_CONSOLE)
+     list(APPEND GADGET_SRCS "sdk_token_console.c")
+ endif()
++
++# muse-charm-diy overlay: Google Translate TTS provider (opt-in).
++if(CONFIG_MUSE_GOOGLE_TTS)
++    list(APPEND GADGET_SRCS "google_tts.c" "google_tts_text.c")
++endif()
+ 
+ # The ble.* commands, shared with the other firmwares (xplat/ble_commands).
+ if(CONFIG_HOMEHUB_BLE_COMMANDS)
+diff --git a/esp32/main/Kconfig.projbuild b/esp32/main/Kconfig.projbuild
+--- a/esp32/main/Kconfig.projbuild
++++ b/esp32/main/Kconfig.projbuild
+@@ -1153,4 +1153,26 @@ config MUSE_GADGET_TEST_BUILD
+         token proof, allows bench streams, and notifies every factory-test press. Muse's
+         phone setup service (components/muse/muse_ble.c) works the same in every build.
+ 
++config MUSE_GOOGLE_TTS
++    bool "Speak replies with Google Translate TTS (muse-charm-diy)"
++    default n
++    help
++        Registers a muse_tts.h provider that sends each reply's text to
++        the unofficial, keyless translate_tts endpoint and plays the
++        MP3 it returns. Privacy: reply text leaves the device to
++        Google. Off unless a sdkconfig overlay turns it on
++        (devices/sdkconfig.muse-charm-google-tts).
++
++config MUSE_GOOGLE_TTS_LANG
++    string "Google TTS language code"
++    depends on MUSE_GOOGLE_TTS
++    default "pt-PT"
++    help
++        The tl= parameter sent to translate_tts. "pt-PT" is a
++        distinct European Portuguese voice; "pt" and "pt-BR" give
++        the Brazilian one.
++
+ endmenu
+diff --git a/esp32/main/main.c b/esp32/main/main.c
+--- a/esp32/main/main.c
++++ b/esp32/main/main.c
+@@ -41,6 +41,9 @@
+ #if CONFIG_MUSE_ENABLED
+ #include "muse_charge_dark.h"
+ #include "muse_glue.h"
++#if CONFIG_MUSE_GOOGLE_TTS
++#include "google_tts.h"
++#endif
+ #else
+ #include "button.h"
+ #endif
+@@ -169,6 +172,9 @@ void app_main(void) {
+     }
+     muse_boot_mark("guard");
+ #if CONFIG_MUSE_ENABLED
++#if CONFIG_MUSE_GOOGLE_TTS
++    google_tts_register();  /* muse-charm-diy: before the session starts */
++#endif
+     muse_glue_start();   /* the board's SAFE key watch first (muse_bootguard_entry_watch) */
+ #else
+     button_safe_entry_watch();   /* the Link button: the way into SAFE from the boot's start */
+-- 
+muse-charm-diy

@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# Compila (e opcionalmente grava) o firmware para a Waveshare
+# ESP32-S3-Touch-AMOLED-1.75C com o TTS da Google ligado.
+#
+# Uso:
+#   scripts/build-175c.sh                 # só compila
+#   scripts/build-175c.sh flash /dev/ttyACM0
+#   GOOGLE_TTS=0 scripts/build-175c.sh    # compila SEM voz (só legendas)
+#
+# Requer ESP-IDF v6.0.3 ativo no terminal (. ~/esp/esp-idf-v6/export.sh)
+# e o overlay aplicado (scripts/apply-overlay.sh).
+# O token do SDK é lido de ~/.config/muse-gadgets/sdkconfig.sdk_token
+# (fora do repo; ver secrets.example). Sem ele, a build sai sem token e
+# ele pode ser dado depois por serial ou pelo web flasher.
+set -euo pipefail
+
+REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SDK_DIR="${SDK_DIR:-$REPO_DIR/muse-gadget-sdk}"
+TOKEN_FRAGMENT="${MUSE_SDK_TOKEN_FRAGMENT:-$HOME/.config/muse-gadgets/sdkconfig.sdk_token}"
+
+command -v idf.py >/dev/null || {
+    echo "idf.py não encontrado. Ativa o ESP-IDF v6.0.3:" >&2
+    echo "  . ~/esp/esp-idf-v6/export.sh" >&2
+    exit 1
+}
+[ -d "$SDK_DIR/esp32" ] || {
+    echo "SDK não encontrado em $SDK_DIR. Corre scripts/apply-overlay.sh primeiro." >&2
+    exit 1
+}
+
+DEFAULTS="sdkconfig.defaults;devices/sdkconfig.muse;devices/sdkconfig.muse-waveshare-s3-175c"
+if [ "${GOOGLE_TTS:-1}" = "1" ]; then
+    DEFAULTS="$DEFAULTS;devices/sdkconfig.muse-charm-google-tts"
+    BUILD_DIR="build-175c-google-tts"
+else
+    BUILD_DIR="build-175c"
+fi
+if [ -f "$TOKEN_FRAGMENT" ]; then
+    DEFAULTS="$DEFAULTS;$TOKEN_FRAGMENT"
+else
+    echo "Aviso: sem token em $TOKEN_FRAGMENT (build sem token)." >&2
+fi
+
+cd "$SDK_DIR/esp32"
+idf.py -B "$BUILD_DIR" -DIDF_TARGET=esp32s3 \
+    -DSDKCONFIG="$BUILD_DIR/sdkconfig" \
+    -DSDKCONFIG_DEFAULTS="$DEFAULTS" build
+
+if [ "${1:-}" = "flash" ]; then
+    PORT="${2:?Uso: build-175c.sh flash /dev/ttyACM0}"
+    idf.py -B "$BUILD_DIR" -p "$PORT" flash monitor
+fi

@@ -1,0 +1,9 @@
+# muse-charm-diy: speak replies with Google Translate TTS.
+# Load LAST in SDKCONFIG_DEFAULTS, after sdkconfig.muse and the board
+# overlay (devices/sdkconfig.muse-waveshare-s3-175c).
+#
+# Privacy: with this on, the text of every spoken reply is sent to
+# Google's translate_tts endpoint. Remove this file from the build
+# command (or set CONFIG_MUSE_GOOGLE_TTS=n) for text-only replies.
+CONFIG_MUSE_GOOGLE_TTS=y
+CONFIG_MUSE_GOOGLE_TTS_LANG="pt-PT"
