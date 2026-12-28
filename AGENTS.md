@@ -1,0 +1,88 @@
+# AGENTS.md — ajudar a instalar o Muse Charm DIY
+
+Guia para um agente (ou humano) instalar este firmware numa Waveshare
+ESP32-S3-Touch-AMOLED-1.75C. Segue por esta ordem; não saltes verificações.
+
+## O que é
+
+Overlay fino sobre o Muse Gadget SDK oficial (clonado em cada build,
+versão fixada em `scripts/apply-overlay.sh` — `SDK_PIN`). Acrescenta:
+chamada de voz ao vivo (toque), nota de voz com Google TTS pt-PT
+(segurar), portal Wi-Fi pelo telemóvel e OTA própria via GitHub Pages.
+O firmware publicado NÃO leva token do SDK; o emparelhamento faz-se na
+app Muse depois de gravar.
+
+## Instalação (caminho preferido: flashador web)
+
+1. Placa ligada ao computador por USB-C.
+2. Abrir https://mafarricos.github.io/muse-charm-diy/ em Chrome ou
+   Edge no computador (Web Serial não existe no telemóvel/Safari).
+3. «Instalar firmware», escolher a porta série da placa, confirmar.
+   Apagar a flash quando perguntado é seguro numa placa nova.
+4. Depois de gravar, a placa reinicia com a UI do Muse.
+
+Se o flashador não vir a porta: trocar cabo USB (tem de ser de dados),
+outra porta USB, e no Windows confirmar no Gestor de Dispositivos que
+aparece uma porta COM (ESP32-S3 usa USB nativo; não precisa de driver
+CH340). Se a placa não entrar em modo de gravação, segurar BOOT ao
+ligar o USB e tentar outra vez.
+
+## Emparelhamento e Wi-Fi
+
+1. App Muse > Settings > Devices > Developer mode > Allow community
+   devices > Add Device, e seguir o emparelhamento (token do SDK de
+   gadgets.muse.ai quando pedido; nunca o metas no repo nem no
+   firmware publicado).
+2. Wi-Fi só 2,4 GHz. Na placa: Settings > Wi-Fi > Set up with phone,
+   ler o QR com o telemóvel, escolher a rede, e confirmar «Join
+   network» no ecrã da placa. Alternativa: teclado no ecrã.
+3. Redes conhecidas ficam guardadas; a placa liga-se sozinha à que
+   estiver ao alcance.
+
+## Verificar que ficou bem
+
+- Toque no botão: inicia chamada de voz ao vivo (voz oficial, à vez;
+  outro toque desliga; cai após 45 s de silêncio ou 15 min).
+- Segurar o botão, falar, largar: nota de voz; resposta em legendas
+  e lida em pt-PT pelo Google TTS (o texto sai para a Google; sem
+  token/chave).
+- OTA: com Wi-Fi, a placa consulta
+  https://mafarricos.github.io/muse-charm-diy/ota.json (ao arrancar,
+  após ~1 min, e diariamente) e instala sozinha uma versão diferente
+  da compilada. Não é preciso fazer nada.
+
+## Compilar localmente (alternativa ao flashador)
+
+Requer ESP-IDF v6.0.3. Sem token por omissão (build publicável).
+
+```sh
+. /caminho/esp-idf/export.sh
+bash scripts/apply-overlay.sh          # clona o SDK no pin + overlay
+REALTIME=1 bash scripts/build-175c.sh  # TTS + realtime + portal + OTA
+```
+
+Opções: `GOOGLE_TTS=0`, `WIFI_PORTAL=0`, `CHARM_VERSION=x.y.z` (carimba
+a versão que a OTA compara). Gravar: `bash scripts/build-175c.sh flash
+/dev/ttyACM0` (ajustar a porta; Windows: COMx via esptool).
+
+## Atualizar o SDK oficial
+
+```sh
+bash scripts/check-sdk.sh   # compara o pin com o HEAD oficial
+```
+
+Se houver novo: subir `SDK_PIN` em `scripts/apply-overlay.sh`,
+reaplicar sobre clone limpo, compilar e só então fazer push (o CI
+publica flashador + ota.json e as placas atualizam por OTA). A
+novidade a vigiar é um provider TTS nativo no SDK (hoje: "the SDK
+ships none" em muse_tts.h); quando existir, o overlay Google pode
+sair. Não sigas o HEAD sem testar: o SDK muda várias vezes ao dia.
+
+## Regras que não se quebram
+
+- Nunca commitar token do SDK, passwords Wi-Fi nem dados pessoais.
+  Builds publicadas são sempre sem token.
+- Não copies o SDK para este repo; é overlay/receita.
+- Scripts podem não ter bit executável no repo: corre com `bash`.
+- Não declares «funciona» sem prova: compilação, gravação e teste na
+  placa são estados diferentes.

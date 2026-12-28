@@ -7,6 +7,17 @@ AXP2101, bateria MX1.25) num "Muse Charm" caseiro, usando o
 [Muse Gadget SDK oficial](https://github.com/facebookincubator/muse-gadget-sdk)
 e acrescentando-lhe **resposta falada** via Google Translate TTS.
 
+## Instalar (flashador web)
+
+Placa por USB-C ao computador, abrir
+**https://mafarricos.github.io/muse-charm-diy/** em Chrome/Edge,
+«Instalar firmware» e escolher a porta. Depois emparelhar na app Muse
+(Settings > Devices > Developer mode > Allow community devices) e
+ligar o Wi-Fi 2,4 GHz em Settings > Wi-Fi > Set up with phone (QR).
+Toque = chamada de voz ao vivo; segurar = nota de voz com TTS pt-PT.
+Updates chegam sozinhos por OTA. Guia completo para agentes/humanos:
+[AGENTS.md](AGENTS.md).
+
 ## Porquê este repo existe
 
 No SDK oficial, o push-to-talk envia a nota de voz, o Muse transcreve e
