@@ -60,6 +60,11 @@ secrets.example                        onde vive o token (fora do repo)
   (é o que `scripts/build-175c.sh` faz por omissão).
 - **Desligado:** `GOOGLE_TTS=0 scripts/build-175c.sh` compila o SDK
   oficial sem voz, ou retirar o overlay do comando `idf.py`.
+- **Live voice (experimental):** `REALTIME=1 scripts/build-175c.sh`
+  junta o overlay oficial `sdkconfig.muse-realtime-voice`: toque no
+  botão inicia chamada ao vivo com voz nativa do Muse, segurar
+  continua nota de voz (legendas/TTS). Mic desligado enquanto o Muse
+  fala; chamada cai após 45 s de silêncio ou 15 min.
 - **Outra língua/voz:** `CONFIG_MUSE_GOOGLE_TTS_LANG` no overlay
   (ex.: `"pt-BR"`). Verificado a 2026-12-19: `tl=pt-PT` devolve uma voz
   europeia distinta de `pt`/`pt-BR`.

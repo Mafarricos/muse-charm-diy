@@ -6,6 +6,8 @@
 #   scripts/build-175c.sh                 # só compila
 #   scripts/build-175c.sh flash /dev/ttyACM0
 #   GOOGLE_TTS=0 scripts/build-175c.sh    # compila SEM voz (só legendas)
+#   REALTIME=1 scripts/build-175c.sh      # + live voice calls (experimental,
+#                                         #   voz nativa; toque inicia chamada)
 #
 # Requer ESP-IDF v6.0.3 ativo no terminal (. ~/esp/esp-idf-v6/export.sh)
 # e o overlay aplicado (scripts/apply-overlay.sh).
@@ -29,11 +31,14 @@ command -v idf.py >/dev/null || {
 }
 
 DEFAULTS="sdkconfig.defaults;devices/sdkconfig.muse;devices/sdkconfig.muse-waveshare-s3-175c"
+BUILD_DIR="build-175c"
 if [ "${GOOGLE_TTS:-1}" = "1" ]; then
     DEFAULTS="$DEFAULTS;devices/sdkconfig.muse-charm-google-tts"
-    BUILD_DIR="build-175c-google-tts"
-else
-    BUILD_DIR="build-175c"
+    BUILD_DIR="$BUILD_DIR-google-tts"
+fi
+if [ "${REALTIME:-0}" = "1" ]; then
+    DEFAULTS="$DEFAULTS;devices/sdkconfig.muse-realtime-voice"
+    BUILD_DIR="$BUILD_DIR-realtime"
 fi
 if [ -f "$TOKEN_FRAGMENT" ]; then
     DEFAULTS="$DEFAULTS;$TOKEN_FRAGMENT"
