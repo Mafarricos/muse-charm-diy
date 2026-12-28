@@ -28,7 +28,54 @@ instalar. Escolhe a porta série da placa quando o browser perguntar.</p>
   <span slot="not-allowed">Web Serial bloqueado aqui — abre esta página por HTTPS.</span>
 </esp-web-install-button>
 <p>Versão: <code id="ver">…</code></p>
+<hr style="border-color:#26305c">
+<h2 style="font-size:1.15rem">2. Dar o token do SDK à placa</h2>
+<p>Gera o token em <a href="https://gadgets.muse.ai/settings/sdk-tokens"
+style="color:#7dd3fc">gadgets.muse.ai/settings/sdk-tokens</a>, cola-o
+aqui e prime enviar. Vai direto do teu browser para a placa por USB —
+não passa por nenhum servidor e não fica guardado nesta página.
+Depois emparelha na app Muse.</p>
+<p><input id="tok" type="password" placeholder="token do SDK" autocomplete="off"
+style="width:100%;padding:.6rem;border-radius:.4rem;border:1px solid #26305c;background:#111936;color:#e8ecf8;box-sizing:border-box"></p>
+<p><button id="send" style="padding:.6rem 1.2rem;border:0;border-radius:.4rem;background:#2563eb;color:#fff;cursor:pointer">Enviar token para a placa</button></p>
+<p id="tok-status"></p>
 <script>
+document.getElementById('send').onclick = async () => {
+  const st = document.getElementById('tok-status');
+  const tok = document.getElementById('tok').value.trim();
+  if (!tok) { st.textContent = 'Cola primeiro o token.'; return; }
+  if (!('serial' in navigator)) { st.textContent = 'Web Serial não suportado — usa Chrome ou Edge no computador.'; return; }
+  try {
+    st.textContent = 'Escolhe a porta da placa…';
+    const port = await navigator.serial.requestPort();
+    await port.open({ baudRate: 115200 });
+    const writer = port.writable.getWriter();
+    await writer.write(new TextEncoder().encode('>sdk_token=' + tok + '\n'));
+    writer.releaseLock();
+    st.textContent = 'Token enviado. A placa deve responder @sdk_token ok e reiniciar. A ler a resposta…';
+    const reader = port.readable.getReader();
+    let buf = '';
+    const dec = new TextDecoder();
+    const deadline = Date.now() + 8000;
+    while (Date.now() < deadline && !buf.includes('@sdk_token')) {
+      const { value, done } = await Promise.race([
+        reader.read(),
+        new Promise(r => setTimeout(() => r({ done: true }), 1000))
+      ]);
+      if (done) break;
+      if (value) buf += dec.decode(value);
+    }
+    try { await reader.cancel(); } catch (e) {}
+    reader.releaseLock();
+    await port.close();
+    document.getElementById('tok').value = '';
+    st.textContent = buf.includes('@sdk_token ok')
+      ? '✅ @sdk_token ok — token guardado na placa. Agora emparelha na app Muse.'
+      : 'Enviado, mas sem confirmação visível (a placa pode ter reiniciado logo). Se o emparelhamento falhar, tenta outra vez.';
+  } catch (e) {
+    st.textContent = 'Não deu: ' + e.message;
+  }
+};
 fetch('ota.json').then(r=>r.json()).then(d=>document.getElementById('ver').textContent=d.version).catch(()=>{});
 </script>
 </main>
