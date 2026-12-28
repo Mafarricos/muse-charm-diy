@@ -41,8 +41,10 @@ Cada gadget precisa de um token do SDK, mesmo os caseiros:
 1. Ir a https://gadgets.muse.ai/settings/sdk-tokens (Account > SDK
    tokens), ler os Gadget SDK Terms e gerar um token.
 2. Este firmware é publicado SEM token. Dar o token à placa depois de
-   gravar, por serial (USB-C ligado, terminal série a 115200):
-   enviar a linha `>sdk_token=O_TEU_TOKEN`; a placa responde
+   gravar: no próprio flashador web, secção «2. Dar o token do SDK à
+   placa» — colar o token e enviar (vai do browser para a placa por
+   USB, sem servidor). Alternativa manual: terminal série a 115200,
+   enviar a linha `>sdk_token=O_TEU_TOKEN`. A placa responde
    `@sdk_token ok` e reinicia com ele guardado na NVS.
 3. Só depois emparelhar na app Muse (Settings > Devices > Developer
    mode > Allow community devices > Add Device). Sem token, o
