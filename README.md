@@ -156,12 +156,12 @@ token contém-no: não partilhes o `.bin` nem a pasta de build.
   APIs ESP-IDF/FreeRTOS usadas.
 - ✅ Endpoint confirmado ao vivo a 2026-12-19: `tl=pt-PT` devolve MP3
   (HTTP 200, `audio/mpeg`) com voz distinta de `pt`/`pt-BR`.
-- ⏳ **Compilação ESP-IDF completa e teste na placa: por fazer** —
-  depende de instalar o ESP-IDF v6.0.3; a placa chegou a
-  2026-12-28. Patch regenerado nesse dia contra o SDK `cda38d4`
-  (o SDK continua sem provider TTS de origem: "the SDK ships none";
-  a via nativa falada é a live voice experimental,
-  `CONFIG_MUSE_REALTIME_VOICE`). Ver
+- ✅ **Compilação completa a 2026-12-28** (ESP-IDF v6.0.3, SDK
+  `cda38d4`, `REALTIME=1`): `muse-gadget.bin` 0x261000 bytes, 41% da
+  partição livre, sem token. Patch regenerado nesse dia (o SDK
+  continua sem provider TTS de origem: "the SDK ships none"; a via
+  nativa falada é a live voice experimental).
+- ⏳ **Gravar e testar na placa** (chegou a 2026-12-28): ver
   `docs/checklist-chegada.md`.
 
 ## Licença
