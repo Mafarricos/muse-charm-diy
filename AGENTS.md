@@ -12,6 +12,11 @@ chamada de voz ao vivo (toque), nota de voz com Google TTS pt-PT
 O firmware publicado NÃO leva token do SDK; o emparelhamento faz-se na
 app Muse depois de gravar.
 
+## Comprar a placa
+
+https://link.amazon/B05M6wA8R — a bateria é comprada à parte
+(conector MX1.25); sem bateria funciona por USB-C.
+
 ## Instalação (caminho preferido: flashador web)
 
 1. Placa ligada ao computador por USB-C.

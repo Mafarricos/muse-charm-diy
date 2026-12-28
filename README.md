@@ -7,6 +7,12 @@ AXP2101, bateria MX1.25) num "Muse Charm" caseiro, usando o
 [Muse Gadget SDK oficial](https://github.com/facebookincubator/muse-gadget-sdk)
 e acrescentando-lhe **resposta falada** via Google Translate TTS.
 
+## Comprar a placa
+
+Waveshare ESP32-S3-Touch-AMOLED-1.75C: https://link.amazon/B05M6wA8R
+A bateria tem de ser comprada à parte (conector MX1.25); sem bateria
+funciona ligada por USB-C.
+
 ## Instalar (flashador web)
 
 Placa por USB-C ao computador, abrir
