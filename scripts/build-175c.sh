@@ -8,6 +8,9 @@
 #   GOOGLE_TTS=0 scripts/build-175c.sh    # compila SEM voz (só legendas)
 #   REALTIME=1 scripts/build-175c.sh      # + live voice calls (experimental,
 #                                         #   voz nativa; toque inicia chamada)
+#   WAKEWORD=0 / APPS=0 / AVATAR=0        # sem wake word / apps WASM /
+#                                         # avatar animado (ligados por
+#                                         # omissão; toggles no aparelho)
 #   WIFI_PORTAL=0 scripts/build-175c.sh   # sem portal Wi-Fi pelo telemóvel
 #                                         #   (ligado por omissão)
 #
@@ -41,6 +44,18 @@ fi
 if [ "${REALTIME:-0}" = "1" ]; then
     DEFAULTS="$DEFAULTS;devices/sdkconfig.muse-realtime-voice"
     BUILD_DIR="$BUILD_DIR-realtime"
+fi
+if [ "${WAKEWORD:-1}" = "1" ]; then
+    DEFAULTS="$DEFAULTS;devices/sdkconfig.muse-wakeword"
+    BUILD_DIR="$BUILD_DIR-wake"
+fi
+if [ "${APPS:-1}" = "1" ]; then
+    DEFAULTS="$DEFAULTS;devices/sdkconfig.muse-apps"
+    BUILD_DIR="$BUILD_DIR-apps"
+fi
+if [ "${AVATAR:-1}" = "1" ]; then
+    DEFAULTS="$DEFAULTS;devices/sdkconfig.muse-avatar-rendering"
+    BUILD_DIR="$BUILD_DIR-avatar"
 fi
 if [ "${WIFI_PORTAL:-1}" = "1" ]; then
     DEFAULTS="$DEFAULTS;devices/sdkconfig.muse-waveshare-s3-175c-wifi-portal"
