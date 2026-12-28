@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Muse Charm DIY — Flashador web</title>
+<script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
+<style>
+body{font-family:system-ui,sans-serif;background:#0b1020;color:#e8ecf8;margin:0;display:grid;place-items:center;min-height:100vh}
+main{max-width:34rem;padding:2rem;text-align:center}
+h1{font-size:1.6rem} p{line-height:1.55;color:#b9c2dd}
+esp-web-install-button{--esp-tools-button-color:#fff;--esp-tools-button-background-color:#2563eb}
+code{background:#1a2242;padding:.1em .4em;border-radius:.3em}
+</style>
+</head>
+<body>
+<main>
+<h1>Muse Charm DIY</h1>
+<p>Firmware para a Waveshare ESP32-S3-Touch-AMOLED-1.75C com Google TTS
+pt-PT nas notas de voz, chamada ao vivo (experimental) e portal Wi-Fi
+pelo telemóvel. Sem token do SDK dentro: o emparelhamento faz-se
+depois, na app Muse.</p>
+<p>Liga a placa por USB-C, usa Chrome ou Edge no computador e prime
+instalar. Escolhe a porta série da placa quando o browser perguntar.</p>
+<esp-web-install-button manifest="manifest.json">
+  <button slot="activate">Instalar firmware</button>
+  <span slot="unsupported">Este browser não suporta Web Serial — usa Chrome ou Edge no computador.</span>
+  <span slot="not-allowed">Web Serial bloqueado aqui — abre esta página por HTTPS.</span>
+</esp-web-install-button>
+<p>Versão: <code id="ver">…</code></p>
+<script>
+fetch('ota.json').then(r=>r.json()).then(d=>document.getElementById('ver').textContent=d.version).catch(()=>{});
+</script>
+</main>
+</body>
+</html>
