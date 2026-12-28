@@ -32,6 +32,24 @@ aparece uma porta COM (ESP32-S3 usa USB nativo; não precisa de driver
 CH340). Se a placa não entrar em modo de gravação, segurar BOOT ao
 ligar o USB e tentar outra vez.
 
+## Token do SDK (obrigatório para emparelhar)
+
+Cada gadget precisa de um token do SDK, mesmo os caseiros:
+
+1. Ir a https://gadgets.muse.ai/settings/sdk-tokens (Account > SDK
+   tokens), ler os Gadget SDK Terms e gerar um token.
+2. Este firmware é publicado SEM token. Dar o token à placa depois de
+   gravar, por serial (USB-C ligado, terminal série a 115200):
+   enviar a linha `>sdk_token=O_TEU_TOKEN`; a placa responde
+   `@sdk_token ok` e reinicia com ele guardado na NVS.
+3. Só depois emparelhar na app Muse (Settings > Devices > Developer
+   mode > Allow community devices > Add Device). Sem token, o
+   emparelhamento não avança.
+4. O token é um identificador da tua conta: nunca o metas no repo,
+   num firmware partilhado nem em screenshots. Se vazar, revoga em
+   gadgets.muse.ai, gera outro, repete o passo 2 e emparelha de novo
+   (segurar o botão 5 s e emparelhar na app).
+
 ## Emparelhamento e Wi-Fi
 
 1. App Muse > Settings > Devices > Developer mode > Allow community

@@ -20,7 +20,11 @@ Placa por USB-C ao computador, abrir
 «Instalar firmware» e escolher a porta. Depois emparelhar na app Muse
 (Settings > Devices > Developer mode > Allow community devices) e
 ligar o Wi-Fi 2,4 GHz em Settings > Wi-Fi > Set up with phone (QR).
-Toque = chamada de voz ao vivo; segurar = nota de voz com TTS pt-PT.
+Antes de emparelhar, gerar o token do SDK em
+https://gadgets.muse.ai/settings/sdk-tokens e dá-lo à placa por
+serial: `>sdk_token=O_TEU_TOKEN` (responde `@sdk_token ok` e reinicia;
+fica na NVS, nunca no repo). Toque = chamada de voz ao vivo; segurar
+= nota de voz com TTS pt-PT.
 Updates chegam sozinhos por OTA. Guia completo para agentes/humanos:
 [AGENTS.md](AGENTS.md).
 
