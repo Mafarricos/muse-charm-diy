@@ -27,7 +27,7 @@ jobs:
       - name: Assemble site (flasher + OTA)
         shell: bash
         run: |
-          B=muse-gadget-sdk/esp32/build-175c-google-tts-realtime-portal
+          B=muse-gadget-sdk/esp32/build-175c-google-tts-realtime-wake-apps-avatar-portal
           mkdir -p site/firmware
           cp docs/index.html site/
           cp $B/bootloader/bootloader.bin $B/partition_table/partition-table.bin $B/ota_data_initial.bin $B/muse-gadget.bin site/firmware/
