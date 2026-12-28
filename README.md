@@ -152,8 +152,11 @@ token contém-no: não partilhes o `.bin` nem a pasta de build.
 - ✅ Endpoint confirmado ao vivo a 2026-12-19: `tl=pt-PT` devolve MP3
   (HTTP 200, `audio/mpeg`) com voz distinta de `pt`/`pt-BR`.
 - ⏳ **Compilação ESP-IDF completa e teste na placa: por fazer** —
-  depende de instalar o ESP-IDF v6.0.3 e de a placa chegar
-  (entrega estimada 1–13 de janeiro de 2027). Ver
+  depende de instalar o ESP-IDF v6.0.3; a placa chegou a
+  2026-12-28. Patch regenerado nesse dia contra o SDK `cda38d4`
+  (o SDK continua sem provider TTS de origem: "the SDK ships none";
+  a via nativa falada é a live voice experimental,
+  `CONFIG_MUSE_REALTIME_VOICE`). Ver
   `docs/checklist-chegada.md`.
 
 ## Licença

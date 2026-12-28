@@ -1,4 +1,4 @@
-# Checklist — quando a placa chegar (estimativa: 1–13 jan 2027)
+# Checklist — placa recebida a 2026-12-28
 
 Placa: Waveshare ESP32-S3-Touch-AMOLED-1.75C **com bateria**
 (Worldchips, AliExpress, 60,33€ no total). Objetivo: validar o gadget

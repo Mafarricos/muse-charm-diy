@@ -1,41 +1,34 @@
 From: muse-charm-diy overlay
 Subject: [PATCH] Register the Google TTS provider (opt-in)
 
-Adds CONFIG_MUSE_GOOGLE_TTS (+ language), compiles
-main/google_tts.c and main/google_tts_text.c when it is on, and
-registers the provider in app_main() before muse_glue_start() so it
-is set before the Muse session starts, as muse_tts.h requires.
-
-Apply after copying overlay/ over a muse-gadget-sdk checkout
-(scripts/apply-overlay.sh does both). Paths are relative to the
-SDK repository root; the ESP-IDF project lives in esp32/.
+Regenerated 2026-12-28 against muse-gadget-sdk cda38d4.
+The SDK still ships no TTS provider (muse_tts.h: "the SDK ships none");
+spoken push-to-talk replies still need this overlay. Live voice calls
+(CONFIG_MUSE_REALTIME_VOICE) are the separate experimental native path.
 
 ---
- esp32/main/CMakeLists.txt    |  6 ++++++
- esp32/main/Kconfig.projbuild | 22 ++++++++++++++++++++++
- esp32/main/main.c            |  6 ++++++
- 3 files changed, 34 insertions(+)
-
 diff --git a/esp32/main/CMakeLists.txt b/esp32/main/CMakeLists.txt
+index 9195749..583e2cd 100644
 --- a/esp32/main/CMakeLists.txt
 +++ b/esp32/main/CMakeLists.txt
-@@ -63,6 +63,12 @@ set(GADGET_SRCS
- if(CONFIG_GADGET_SDK_TOKEN_CONSOLE)
+@@ -65,6 +65,11 @@ if(CONFIG_GADGET_SDK_TOKEN_CONSOLE)
      list(APPEND GADGET_SRCS "sdk_token_console.c")
  endif()
-+
+ 
 +# muse-charm-diy overlay: Google Translate TTS provider (opt-in).
 +if(CONFIG_MUSE_GOOGLE_TTS)
 +    list(APPEND GADGET_SRCS "google_tts.c" "google_tts_text.c")
 +endif()
- 
++
  # The ble.* commands, shared with the other firmwares (xplat/ble_commands).
  if(CONFIG_HOMEHUB_BLE_COMMANDS)
+     list(APPEND GADGET_SRCS "../../xplat/ble_commands/src/ble_commands.c")
 diff --git a/esp32/main/Kconfig.projbuild b/esp32/main/Kconfig.projbuild
+index d3da9ca..29b910a 100644
 --- a/esp32/main/Kconfig.projbuild
 +++ b/esp32/main/Kconfig.projbuild
-@@ -1153,4 +1153,26 @@ config MUSE_GADGET_TEST_BUILD
-         token proof, allows bench streams, and notifies every factory-test press. Muse's
+@@ -1246,4 +1246,23 @@ config MUSE_GADGET_TEST_BUILD
+         the token proof, allows bench streams, and notifies every factory-test press. Muse's
          phone setup service (components/muse/muse_ble.c) works the same in every build.
  
 +config MUSE_GOOGLE_TTS
@@ -59,6 +52,7 @@ diff --git a/esp32/main/Kconfig.projbuild b/esp32/main/Kconfig.projbuild
 +
  endmenu
 diff --git a/esp32/main/main.c b/esp32/main/main.c
+index 3ea5956..bc268fc 100644
 --- a/esp32/main/main.c
 +++ b/esp32/main/main.c
 @@ -41,6 +41,9 @@
@@ -71,8 +65,8 @@ diff --git a/esp32/main/main.c b/esp32/main/main.c
  #else
  #include "button.h"
  #endif
-@@ -169,6 +172,9 @@ void app_main(void) {
-     }
+@@ -168,6 +171,9 @@ void app_main(void) {
+ #endif
      muse_boot_mark("guard");
  #if CONFIG_MUSE_ENABLED
 +#if CONFIG_MUSE_GOOGLE_TTS
@@ -81,5 +75,3 @@ diff --git a/esp32/main/main.c b/esp32/main/main.c
      muse_glue_start();   /* the board's SAFE key watch first (muse_bootguard_entry_watch) */
  #else
      button_safe_entry_watch();   /* the Link button: the way into SAFE from the boot's start */
--- 
-muse-charm-diy
