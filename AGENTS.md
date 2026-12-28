@@ -124,3 +124,18 @@ sair. Não sigas o HEAD sem testar: o SDK muda várias vezes ao dia.
 - Scripts podem não ter bit executável no repo: corre com `bash`.
 - Não declares «funciona» sem prova: compilação, gravação e teste na
   placa são estados diferentes.
+
+## Línguas / traduções (comunidade)
+
+A interface vem em PT-PT por omissão; nas Settings, «Língua» alterna
+EN/PT-PT e fica guardado na placa. As traduções vivem em
+`i18n/pt-PT.txt` (texto inglês <TAB> tradução, por secções
+[status]/[messages]/[menu]) e são geradas para o firmware no build
+(`scripts/gen-i18n.py`, chamado por `scripts/apply-overlay.sh`) — sem
+tocar em código C.
+
+Para corrigir ou melhorar: editar `i18n/pt-PT.txt` e abrir PR. Não
+mudar o lado esquerdo nem os `%s`/`%d`. Para uma língua nova: copiar o
+ficheiro para `i18n/<código>.txt`, traduzir o lado direito e abrir PR
+a dizer a língua; a ligação ao seletor faz-se depois, no overlay.
+

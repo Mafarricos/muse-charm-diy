@@ -6,7 +6,7 @@
 #
 # O que faz:
 #   1. copia overlay/esp32/... para <clone>/esp32/...
-#   2. aplica patches/0001-register-google-tts.patch na raiz do clone
+#   2. aplica patches/0001-*.patch e 0002-ui-pt-pt.patch na raiz do clone
 # É idempotente o suficiente para repetir: se o patch já estiver
 # aplicado, diz isso e não falha.
 set -euo pipefail
@@ -35,18 +35,22 @@ cp -v "$REPO_DIR/overlay/esp32/main/google_tts.c" \
 cp -v "$REPO_DIR/overlay/esp32/devices/sdkconfig.muse-charm-google-tts" \
       "$SDK_DIR/esp32/devices/"
 
+python3 "$REPO_DIR/scripts/gen-i18n.py" "$REPO_DIR/i18n/pt-PT.txt" \
+    "$SDK_DIR/esp32/components/muse/muse_lang_table_pt.h"
+
 cd "$SDK_DIR"
-if git apply --check "$REPO_DIR/patches/0001-register-google-tts.patch" 2>/dev/null; then
-    git apply "$REPO_DIR/patches/0001-register-google-tts.patch"
-    echo "Patch aplicado."
-elif git apply --check --reverse "$REPO_DIR/patches/0001-register-google-tts.patch" 2>/dev/null; then
-    echo "Patch já estava aplicado; nada a fazer."
-else
-    echo "ERRO: o patch não aplica limpo. O SDK mudou desde que foi feito;" >&2
-    echo "resolve à mão os 3 pontos (CMakeLists, Kconfig.projbuild, main.c)" >&2
-    echo "seguindo patches/0001-register-google-tts.patch." >&2
-    exit 1
-fi
+for PATCH in 0001-register-google-tts 0002-ui-pt-pt; do
+    if git apply --check "$REPO_DIR/patches/$PATCH.patch" 2>/dev/null; then
+        git apply "$REPO_DIR/patches/$PATCH.patch"
+        echo "Patch $PATCH aplicado."
+    elif git apply --check --reverse "$REPO_DIR/patches/$PATCH.patch" 2>/dev/null; then
+        echo "Patch $PATCH já estava aplicado; nada a fazer."
+    else
+        echo "ERRO: o patch $PATCH não aplica limpo. O SDK mudou desde" >&2
+        echo "que foi feito; resolve à mão seguindo patches/$PATCH.patch." >&2
+        exit 1
+    fi
+done
 
 echo
 echo "Pronto. Compila com: scripts/build-175c.sh"

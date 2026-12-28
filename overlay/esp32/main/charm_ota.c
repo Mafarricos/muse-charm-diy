@@ -12,6 +12,8 @@
 #include "sdkconfig.h"
 
 static const char *TAG = "charm_ota";
+static TaskHandle_t s_task;
+static volatile int s_state; /* see charm_ota_state() */
 
 /* Extract "key":"value" from a flat JSON object. Returns false if absent. */
 static bool json_str(const char *json, const char *key, char *out, size_t cap) {
@@ -58,32 +60,36 @@ static bool fetch_manifest(char *buf, size_t cap) {
 }
 
 static void check_once(void) {
+    s_state = 1;
     char manifest[512];
     if (!fetch_manifest(manifest, sizeof(manifest))) {
         ESP_LOGW(TAG, "manifest fetch failed");
+        s_state = 4;
         return;
     }
     char version[64], url[256];
     if (!json_str(manifest, "version", version, sizeof(version)) ||
         !json_str(manifest, "url", url, sizeof(url))) {
         ESP_LOGW(TAG, "manifest parse failed");
+        s_state = 4;
         return;
     }
     ESP_LOGI(TAG, "running %s, published %s", CONFIG_MUSE_CHARM_VERSION,
              version);
-    if (strcmp(version, CONFIG_MUSE_CHARM_VERSION) == 0) return;
+    if (strcmp(version, CONFIG_MUSE_CHARM_VERSION) == 0) { s_state = 2; return; }
     /* url may be relative to the manifest (firmware/muse-gadget.bin). */
     char full[384];
     if (strncmp(url, "https://", 8) == 0) {
         snprintf(full, sizeof(full), "%s", url);
     } else {
         const char *slash = strrchr(CONFIG_MUSE_CHARM_OTA_MANIFEST_URL, '/');
-        if (!slash) return;
+        if (!slash) { s_state = 4; return; }
         snprintf(full, sizeof(full), "%.*s/%s",
                  (int)(slash - CONFIG_MUSE_CHARM_OTA_MANIFEST_URL),
                  CONFIG_MUSE_CHARM_OTA_MANIFEST_URL, url);
     }
     ESP_LOGI(TAG, "updating from %s", full);
+    s_state = 3;
     ota_start(full, true, ota_done, NULL);
 }
 
@@ -97,15 +103,30 @@ static bool have_ip(void) {
 static void charm_ota_task(void *arg) {
     (void)arg;
     for (;;) {
-        /* Wait for Wi-Fi, settle, then check; repeat daily. */
-        while (!have_ip()) vTaskDelay(pdMS_TO_TICKS(10000));
-        vTaskDelay(pdMS_TO_TICKS(60000));
+        /* Wait for Wi-Fi, settle, then check; repeat daily. A manual
+         * check (task notification) skips the settle/daily waits. */
+        while (!have_ip()) {
+            if (ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(10000))) {
+                s_state = 4; /* asked, but no Wi-Fi yet */
+            }
+        }
+        if (!ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(60000)) && !have_ip())
+            continue;
         if (have_ip() && ota_is_enabled() && !ota_wifi_refused())
             check_once();
-        vTaskDelay(pdMS_TO_TICKS(24 * 60 * 60 * 1000));
+        else if (s_state == 1)
+            s_state = 4;
+        ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(24 * 60 * 60 * 1000));
     }
 }
 
 void charm_ota_start(void) {
-    xTaskCreate(charm_ota_task, "charm_ota", 6144, NULL, 3, NULL);
+    xTaskCreate(charm_ota_task, "charm_ota", 6144, NULL, 3, &s_task);
 }
+
+void charm_ota_check_now(void) {
+    s_state = 1;
+    if (s_task) xTaskNotifyGive(s_task);
+}
+
+int charm_ota_state(void) { return s_state; }

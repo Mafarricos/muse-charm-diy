@@ -193,3 +193,18 @@ token contém-no: não partilhes o `.bin` nem a pasta de build.
 O overlay e os scripts deste repo são código nosso, para uso do Carlos.
 O Muse Gadget SDK é da Meta, Apache-2.0, e **não** está incluído aqui —
 é clonado à parte por `scripts/apply-overlay.sh`.
+
+## Línguas / traduções (comunidade)
+
+A interface vem em PT-PT por omissão; nas Settings, «Língua» alterna
+EN/PT-PT e fica guardado na placa. As traduções vivem em
+`i18n/pt-PT.txt` (texto inglês <TAB> tradução, por secções
+[status]/[messages]/[menu]) e são geradas para o firmware no build
+(`scripts/gen-i18n.py`, chamado por `scripts/apply-overlay.sh`) — sem
+tocar em código C.
+
+Para corrigir ou melhorar: editar `i18n/pt-PT.txt` e abrir PR. Não
+mudar o lado esquerdo nem os `%s`/`%d`. Para uma língua nova: copiar o
+ficheiro para `i18n/<código>.txt`, traduzir o lado direito e abrir PR
+a dizer a língua; a ligação ao seletor faz-se depois, no overlay.
+

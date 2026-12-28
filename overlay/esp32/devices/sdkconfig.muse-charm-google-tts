@@ -12,3 +12,8 @@ CONFIG_MUSE_GOOGLE_TTS_LANG="pt-PT"
 # stamps CONFIG_MUSE_CHARM_VERSION; a different published version installs
 # itself via the SDK's ota_start(). Token-free images only.
 CONFIG_MUSE_CHARM_OTA=y
+
+# muse-charm-diy: interface em português europeu. O SDK traz tabelas
+# PT-BR + fonte latina (CONFIG_MUSE_UI_LANG_PT_BR); o patch
+# 0002-ui-pt-pt.patch adapta os termos para PT-PT.
+CONFIG_MUSE_UI_LANG_PT_BR=y

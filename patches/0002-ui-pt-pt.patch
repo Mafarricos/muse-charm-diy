@@ -1,0 +1,435 @@
+diff --git a/esp32/components/muse/muse_lang.c b/esp32/components/muse/muse_lang.c
+index 72ca51cd..c9fe5fbb 100644
+--- a/esp32/components/muse/muse_lang.c
++++ b/esp32/components/muse/muse_lang.c
+@@ -21,6 +21,7 @@
+ #include <string.h>
+ 
+ #include "muse_text.h"
++#include "nvs.h"
+ #include "sdkconfig.h"
+ #if !CONFIG_MUSE_UI_FREEINK
+ #include "lvgl.h"
+@@ -217,319 +218,41 @@ static const muse_lang_entry_t MENU[] = {
+ };
+ 
+ #elif CONFIG_MUSE_UI_LANG_PT_BR
+-/* Short names, in sentence case like the English (READY: muse_ui.c sizes
+- * the state row with it): they head the screen. No accents, so the unscii
+- * status font draws them as it is. */
+-static const muse_lang_entry_t STATUS[] = {
+-    { "Waking up", "Iniciando" },
+-    { "READY", "PRONTO" },
+-    { "Ready", "Pronto" },
+-    { "Error", "Erro" },
+-    { "Goodbye", "Tchau" },
+-    { "Wi-Fi off", "Wi-Fi desligado" },
+-    { "Set up Wi-Fi", "Configure o Wi-Fi" },
+-    { "No Wi-Fi", "Sem Wi-Fi" },
+-    { "Reconnecting", "Reconectando" },
+-    { "Connecting", "Conectando" },
+-    { "Can't reach Muse", "Sem conexao" },
+-    { "USB power", "Energia USB" },
+-    { "Charging %d%%", "Carregando %d%%" },
+-    { "Battery %d%%", "Bateria %d%%" },
+-};
+-
+-/* Upper case like the English; accented capitals come from the caption
+- * font (CONFIG_MUSE_LATIN_FONT). */
+-static const muse_lang_entry_t MESSAGES[] = {
+-    /* The voice path */
+-    { "Waking up...", "INICIANDO..." },
+-    { "LISTENING...", "OUVINDO..." },
+-    { "Recording...", "GRAVANDO..." },
+-    { "LISTENING %.1fs", "OUVINDO %.1fs" },
+-    { "Recording %.1fs", "GRAVANDO %.1fs" },
+-    { "Sending voice note", "ENVIANDO ÁUDIO" },
+-    { "Note sent, waiting for Muse", "ENVIADO - AGUARDANDO O MUSE" },
+-    { "Hold to talk", "SEGURE MAIS PARA FALAR" },
+-    { "Record a longer note", "GRAVE UM ÁUDIO MAIS LONGO" },
+-    { "Microphone error, try again", "ERRO NO MICROFONE - TENTE DE NOVO" },
+-    { "SET UP MUSE FIRST", "CONFIGURE O MUSE PRIMEIRO" },
+-    { "Set up Muse first", "CONFIGURE O MUSE PRIMEIRO" },
+-    { "Not now", "AGORA NÃO" },
+-    { "No Wi-Fi", "SEM WI-FI" },
+-    { "Audio didn't start", "FALHA AO INICIAR O ÁUDIO" },
+-    { "Muse has an answer", "O MUSE TEM UMA RESPOSTA" },
+-    { "No reply yet", "AINDA SEM RESPOSTA" },
+-    { "One moment...", "UM MOMENTO..." },
+-    { "Input lost, press again", "ENTRADA PERDIDA - APERTE DE NOVO" },
+-    { "Mic buffer full, release and retry", "MIC CHEIO - SOLTE E TENTE DE NOVO" },
+-    { "Reply missed, hold to try again", "RESPOSTA PERDIDA - SEGURE E REPITA" },
+-    /* Notes saved to send later */
+-    { "Couldn't save the note", "NÃO DEU PARA SALVAR O ÁUDIO" },
+-    { "Saved, will try again", "SALVO, VOU TENTAR DE NOVO" },
+-    { "Saved, sends when online", "SALVO, ENVIA QUANDO TIVER REDE" },
+-    { "Sending saved note", "ENVIANDO ÁUDIO SALVO" },
+-    { "Saved note sent", "ÁUDIO SALVO ENVIADO" },
+-    { "COULDN'T SEND A SAVED NOTE", "NÃO DEU PARA ENVIAR O ÁUDIO SALVO" },
+-    { "Saved note: will try again", "ÁUDIO SALVO: VOU TENTAR DE NOVO" },
+-    { "Notes still waiting to send", "ÁUDIOS AINDA AGUARDANDO ENVIO" },
+-    { "MAY HAVE SENT - SEE MUSE APP", "PODE TER SIDO ENVIADO: VEJA NO APP" },
+-    /* A turn that failed */
+-    { "CAN'T REACH MUSE", "SEM CONEXÃO COM O MUSE" },
+-    { "Can't reach Muse", "SEM CONEXÃO COM O MUSE" },
+-    { "MUSE NOT SET UP", "MUSE NÃO CONFIGURADO" },
+-    { "LOST CONNECTION TO MUSE", "CONEXÃO COM O MUSE PERDIDA" },
+-    { "NO REPLY FROM MUSE", "O MUSE NÃO RESPONDEU" },
+-    { "DIDN'T CATCH THAT", "NÃO ENTENDI, FALE DE NOVO" },
+-    { "Didn't catch that", "NÃO ENTENDI, FALE DE NOVO" },
+-    { "Missed that. Say it again.", "NÃO ENTENDI, FALE DE NOVO" },
+-    { "MUSE STOPPED LISTENING", "O MUSE PAROU DE OUVIR" },
+-    { "MUSE COULDN'T LISTEN", "O MUSE NÃO CONSEGUIU OUVIR" },
+-    { "MUSE DIDN'T TAKE IT", "O MUSE NÃO RECEBEU" },
+-    { "INTERRUPTED", "INTERROMPIDO" },
+-    { "CANCELLED", "CANCELADO" },
+-    { "SETTINGS CHANGED", "CONFIGURAÇÕES ALTERADAS" },
+-    { "REPLY TOO LONG", "RESPOSTA LONGA DEMAIS" },
+-    { "REPLY TOO LONG: SEE MUSE APP", "RESPOSTA LONGA: VEJA NO APP" },
+-    { "REPLY BUFFER LIMIT - TRY AGAIN", "LIMITE DE RESPOSTA - TENTE DE NOVO" },
+-    { "MUSE REPLY ACCESS DENIED (403)", "ACESSO NEGADO PELO MUSE (403)" },
+-    { "MUSE REPLY AUTH REQUIRED (401)", "O MUSE PEDIU LOGIN (401)" },
+-    { "CAN'T SUBSCRIBE TO MUSE", "SEM RECEBER MENSAGENS DO MUSE" },
+-    { "CAN'T KEEP UP", "NÃO ESTOU DANDO CONTA" },
+-    { "OUT OF MEMORY", "SEM MEMÓRIA" },
+-    /* Live calls */
+-    { "Connecting to Muse...", "CONECTANDO AO MUSE..." },
+-    { "Hanging up...", "DESLIGANDO..." },
+-    { "Hold yellow to talk", "SEGURE O AMARELO PARA FALAR" },
+-    { "In a call, press to hang up", "EM CHAMADA - APERTE P/ DESLIGAR" },
+-    /* Buttons and power */
+-    { "Speaker on", "ALTO-FALANTE LIGADO" },
+-    { "Speaker off", "ALTO-FALANTE DESLIGADO" },
+-    { "Hold to mute", "SEGURE PARA SILENCIAR" },
+-    { "Hold to unmute", "SEGURE PARA ATIVAR O SOM" },
+-    { "Hold to power off", "SEGURE PARA DESLIGAR" },
+-    { "Goodbye!", "TCHAU!" },
+-    { "Couldn't power off", "NÃO DEU PARA DESLIGAR" },
+-    { "Phone setup on", "CONFIG. PELO CELULAR LIGADA" },
+-    { "Phone setup: %s", "CONFIG. CELULAR: %s" },
+-    { "Phone setup off", "CONFIG. PELO CELULAR DESLIGADA" },
+-    { "Resetting...", "REDEFININDO..." },
+-    { "RESTARTING...", "REINICIANDO..." },
+-};
+-
+-/* The button menu (muse_menu.c), the pairing card (muse_ui.c), the latest
+- * reply page and the touch settings pages: sentence case, in Montserrat
+- * with its Portuguese letters (fonts/muse_font_pt_<px>.c). */
+-static const muse_lang_entry_t MENU[] = {
+-    /* Rows */
+-    { "Volume", "Volume" },
+-    { "Speaker", "Alto-falante" },
+-    { "Brightness", "Brilho" },
+-    { "Mic gain", "Ganho do mic" },
+-    { "Auto-sleep", "Repouso automático" },
+-    { "Text size", "Tamanho do texto" },
+-    { "Phone setup", "Config. pelo celular" },
+-    { "Status", "Status" },
+-    { "Battery", "Bateria" },
+-    { "Reset pairing", "Refazer pareamento" },
+-    { "Screen off", "Apagar a tela" },
+-    { "Power off", "Desligar" },
+-    { "Close menu", "Fechar menu" },
+-    /* What the talk button does */
+-    { "Change", "Mudar" },
+-    { "Toggle", "Alternar" },
+-    { "Open", "Abrir" },
+-    { "Select", "Escolher" },
+-    { "Close", "Fechar" },
+-    { "Back", "Voltar" },
+-    { "Reset", "Redefinir" },
+-    { "Cancel", "Cancelar" },
+-    { "Esc Back", "Esc Voltar" },
+-    { "Esc Cancel", "Esc Cancelar" },
+-    { LV_SYMBOL_DOWN " Down", LV_SYMBOL_DOWN " Descer" },
+-    { "Down " LV_SYMBOL_RIGHT, "Descer " LV_SYMBOL_RIGHT },
+-    /* Values */
+-    { "On", "Ligado" },
+-    { "Off", "Desligado" },
+-    { "Not set", "Não definido" },
+-    { "Joining", "Entrando" },
+-    { "Failed", "Falhou" },
+-    { "Not found", "Não encontrada" },
+-    { "Never", "Nunca" },
+-    { "30 s", "30 s" },
+-    { "1 min", "1 min" },
+-    { "2 min", "2 min" },
+-    { "5 min", "5 min" },
+-    { "10 min", "10 min" },
+-    { "Small", "Pequeno" },
+-    { "Medium", "Médio" },
+-    { "Large", "Grande" },
+-    { "Extra small", "Muito pequeno" },
+-    { "Extra large", "Muito grande" },
+-    { "Custom", "Personalizado" },
+-    /* Titles: the menu's, upper case; the others are their rows' names above */
+-    { "MENU", "MENU" },
+-    { "MENU  ^v Move  <> Change", "MENU  ^v Mover  <> Mudar" },
+-    /* Pages, their columns lined up as in the English */
+-    { "Wi-Fi %s\nIP    %s\nLink  %s\nMuse  %s\nPhone %s\nPower %s\nVer   %s", "Wi-Fi %s\nIP    %s\nLink  %s\nMuse  %s\nCel   %s\nEnerg %s\nVer   %s" },
+-    { "off", "desl." },
+-    { "offline", "offline" },
+-    { "Connected", "Conectado" },
+-    { "Starting", "Iniciando" },
+-    { "Ready to pair", "Pronto para parear" },
+-    { "App connected", "App conectado" },
+-    { "Confirm pairing", "Confirme o pareamento" },
+-    { "Connecting", "Conectando" },
+-    { "Online", "Online" },
+-    { "Offline", "Offline" },
+-    { "Error", "Erro" },
+-    { "Not set up", "Não configurado" },
+-    { "Saved", "Salvo" },
+-    { "Can't connect", "Sem conexão" },
+-    { "Unplug USB to\nmeasure how\nlong the\nbattery lasts.", "Tire o USB\npara medir\nquanto a\nbateria dura." },
+-    { "%s %s\nBatt  %d>%d%%\nRate  %s\nFull  %s\nOff   %s\nSleep %s\nWakes %s\nBusy  %s", "%s %s\nBat   %d>%d%%\nTaxa  %s\nCheia %s\nApag  %s\nSono  %s\nAcord %s\nOcup  %s" },
+-    { "On batt", "Na bateria" },
+-    { "Last run", "Última" },
+-    { "Turn Muse off?\n\nPress the %s button to turn it back on.", "Desligar o Muse?\n\nAperte o botão %s para religar." },
+-    { "Forget Wi-Fi and the Muse app pairing, then restart?", "Esquecer o Wi-Fi e o pareamento do app Muse e reiniciar?" },
+-    /* The pairing card */
+-    { "Pairing code", "Código de pareamento" },
+-    { "Enter on phone", "Digite no celular" },
+-    { "Enter it on your phone", "Digite no seu celular" },
+-    { "Press", "Aperte" },
+-    { "Press button", "Aperte o botão" },
+-    { "%s button", "Botão %s" },
+-    { "Press the %s button", "Aperte o botão %s" },
+-    { "Muse app", "App Muse" },
+-    { "Pair with Muse", "Parear com o app Muse" },
+-    { "Confirm", "Confirmar" },
+-    { "Tap Confirm to pair", "Toque em Confirmar" },
+-    /* The latest reply page (muse_latest_reply.c) */
+-    { "LATEST REPLY", "ÚLTIMA RESPOSTA" },
+-    { "No reply yet", "Ainda sem resposta" },
+-    { "New reply", "Nova resposta" },
+-    { "Latest reply unavailable", "Última resposta indisponível" },
+-    /* The touch settings pages (muse_settings_ui.c) */
+-    { "Settings", "CONFIGURAÇÕES" },
+-    { "Run apps", "Rodar apps" },
+-    { "Apps", "Apps" },
+-    { "Muse", "Muse" },
+-    { "Bluetooth", "Bluetooth" },
+-    { "Screen", "Tela" },
+-    { "Sound", "Som" },
+-    { "Sleep", "Repouso" },
+-    { "Phone camera", "Câmera do celular" },
+-    { "Not nearby", "Fora de alcance" },
+-    { "Mic only", "Só microfone" },
+-    { "No audio", "Sem áudio" },
+-    { "Muted", "Mudo" },
+-    { "Ready", "Pronto" },
+-    { "No phone", "Sem celular" },
+-    { "30 seconds", "30 segundos" },
+-    { "1 minute", "1 minuto" },
+-    { "2 minutes", "2 minutos" },
+-    { "5 minutes", "5 minutos" },
+-    { "Show", "Mostrar" },
+-    { "Hide", "Ocultar" },
+-    { "Password", "Senha" },
+-    { "Empty if it's open", "Vazio se for aberta" },
+-    { "Other network", "Outra rede" },
+-    { "Network name", "Nome da rede" },
+-    { "Saved networks", "Redes salvas" },
+-    { "Tap to forget", "Toque para esquecer" },
+-    { "Hidden", "Oculta" },
+-    { "saved", "salva" },
+-    { "secured", "protegida" },
+-    { "open", "aberta" },
+-    { "saved  ", "salva  " },
+-    { "open  ", "aberta  " },
+-    { "No networks found", "Nenhuma rede encontrada" },
+-    { "WI-FI", "WI-FI" },
+-    { LV_SYMBOL_REFRESH "  Scan for networks", LV_SYMBOL_REFRESH "  Procurar redes" },
+-    { "Other network...", "Outra rede..." },
+-    { "MAC address", "Endereço MAC" },
+-    { "Muse remembers up to 8 networks and joins the strongest one in range. Tap a saved one twice to forget it.", "O Muse lembra até 8 redes e entra na de sinal mais forte. Toque duas vezes numa rede salva para esquecê-la." },
+-    { "Wi-Fi is off", "Wi-Fi desligado" },
+-    { "No saved networks. Scan and pick one.", "Nenhuma rede salva. Procure e escolha uma." },
+-    { "Joining %s\n%s", "Entrando em %s\n%s" },
+-    { "Connected to %s\n%s", "Conectado a %s\n%s" },
+-    { "Connected to %s\n%s  -  %d dBm", "Conectado a %s\n%s  -  %d dBm" },
+-    { "No saved network nearby\nLooking again within a minute", "Nenhuma rede salva por perto\nProcurando de novo em até 1 minuto" },
+-    { "Couldn't join %s\n%s", "Não deu para entrar em %s\n%s" },
+-    { "Scanning...", "Procurando..." },
+-    { "PROXY", "PROXY" },
+-    { "Configure Proxy", "Configurar proxy" },
+-    { "Port", "Porta" },
+-    { "Username", "Usuário" },
+-    { "Save", "Salvar" },
+-    { "Proxy server", "Servidor proxy" },
+-    { "Host name or IP", "Nome do host ou IP" },
+-    { "Proxy port", "Porta do proxy" },
+-    { "Proxy username", "Usuário do proxy" },
+-    { "Proxy password", "Senha do proxy" },
+-    { "Invalid; select mode", "Inválido; escolha o modo" },
+-    { "Check server, port and authentication", "Confira servidor, porta e autenticação" },
+-    { "Saving...", "Salvando..." },
+-    { "Save failed; try again", "Não deu para salvar; tente de novo" },
+-    { "Busy or network forgotten; try again", "Ocupado ou rede esquecida; tente de novo" },
+-    { "Cloud connections use this network's proxy. Local traffic stays direct.", "As conexões com a nuvem usam o proxy desta rede. O tráfego local continua direto." },
+-    { "SDK token", "Token do SDK" },
+-    { "Empty keeps the current one; a new one restarts", "Vazio mantém o atual; um novo reinicia" },
+-    { "Muse server", "Servidor do Muse" },
+-    { "Empty for the default", "Vazio para o padrão" },
+-    { "VM ID", "ID da VM" },
+-    { "Optional", "Opcional" },
+-    { "Device token", "Token do aparelho" },
+-    { "Empty keeps the current one", "Vazio mantém o atual" },
+-    { "Resetting...", "Redefinindo..." },
+-    { "Tap again to reset", "Toque de novo para redefinir" },
+-    { "MUSE", "MUSE" },
+-    { "Server", "Servidor" },
+-    { "Test connection", "Testar conexão" },
+-    { "not paired", "não pareado" },
+-    { "paired", "pareado" },
+-    { "paired with another SDK token, pair again to use this one", "pareado com outro token do SDK; pareie de novo para usar este" },
+-    { "Muse app: %s\n%s", "App Muse: %s\n%s" },
+-    { "Set here", "Definido aqui" },
+-    { "Set", "Definido" },
+-    { "Not a token", "Não é um token" },
+-    { "Not allowed", "Não permitido" },
+-    { "Not saved", "Não salvo" },
+-    { "Forget paired phones", "Esquecer celulares pareados" },
+-    { "Visible as %s", "Visível como %s" },
+-    { "Phone connected\n%s", "Celular conectado\n%s" },
+-    { "Paired", "Pareado" },
+-    { "Waiting for pairing", "Aguardando pareamento" },
+-    { "Voice notes", "Mensagens de voz" },
+-    { "Off: hold yellow to talk live, release to listen; blue ends the call. On: hold yellow to send a voice note. Applies to the next call.", "Desligado: segure o amarelo para falar ao vivo, solte para ouvir; o azul encerra a chamada. Ligado: segure o amarelo para mandar uma mensagem de voz. Vale a partir da próxima chamada." },
+-    { "Mic level", "Nível do mic" },
+-    { "Talk at arm's length: the bar should reach green (-30 to -15 dBFS) without going orange.", "Fale a um braço de distância: a barra deve chegar ao verde (-30 a -15 dBFS) sem passar para o laranja." },
+-    { LV_SYMBOL_EYE_CLOSE "  Sleep now", LV_SYMBOL_EYE_CLOSE "  Apagar agora" },
+-    { "Screen timeout on battery", "Tempo limite da tela na bateria" },
+-    { "On USB the screen stays on, charging or charged. Tap the screen, press a button or plug in USB to wake.", "No USB a tela fica acesa, carregando ou já carregada. Toque na tela, aperte um botão ou conecte o USB para acordar." },
+-    { "Used", "Usado" },
+-    { "A full charge", "Carga completa" },
+-    { "Chip asleep", "Chip dormindo" },
+-    { "Wakes", "Despertares" },
+-    { "CPU busy", "CPU ocupada" },
+-    { LV_SYMBOL_REFRESH "  Start over", LV_SYMBOL_REFRESH "  Recomeçar" },
+-    { "Measures from unplugging USB until it's plugged back in. The gauge moves in 1% steps, so give it a few hours. Chip asleep is time in light sleep; CPU busy is time a core was running a task.", "Mede do momento em que o USB sai até ele voltar. O medidor anda de 1% sem frações, então espere algumas horas. Chip dormindo é o tempo em sono leve; CPU ocupada é o tempo em que um núcleo executou uma tarefa." },
+-    { "%d h %d min", "%d h %d min" },
+-    { "%d min", "%d min" },
+-    { "No battery", "Sem bateria" },
+-    { "Unplug USB to start measuring.", "Tire o USB para começar a medir." },
+-    { "On battery for %s", "Na bateria há %s" },
+-    { "Last run: %s on battery", "Última vez: %s na bateria" },
+-    { "None", "Nada" },
+-    { "lasts ~%d h", "dura ~%d h" },
+-    { "measuring", "medindo" },
+-    { "%d%% so far", "%d%% até agora" },
+-    { "Also kept awake by: %s", "Também acordado por: %s" },
+-    { LV_SYMBOL_POWER "  Power off", LV_SYMBOL_POWER "  Desligar" },
+-    { "Restart", "Reiniciar" },
+-};
++/* muse-charm-diy: tables generated from i18n/pt-PT.txt in the overlay
++ * repo by scripts/gen-i18n.py (run by apply-overlay.sh). */
++#include "muse_lang_table_pt.h"
+ #endif /* language tables */
+ 
++/* muse-charm-diy: EN/PT selector, kept in NVS (default PT). */
++static int s_pt = -1;
++bool muse_lang_pt(void)
++{
++    if (s_pt < 0) {
++        s_pt = 1;
++        nvs_handle_t h;
++        if (nvs_open("charm", NVS_READONLY, &h) == ESP_OK) {
++            uint8_t v = 1;
++            if (nvs_get_u8(h, "lang_pt", &v) == ESP_OK) s_pt = v ? 1 : 0;
++            nvs_close(h);
++        }
++    }
++    return s_pt != 0;
++}
++void muse_lang_set_pt(bool pt)
++{
++    s_pt = pt ? 1 : 0;
++    nvs_handle_t h;
++    if (nvs_open("charm", NVS_READWRITE, &h) == ESP_OK) {
++        nvs_set_u8(h, "lang_pt", pt ? 1 : 0);
++        nvs_commit(h);
++        nvs_close(h);
++    }
++}
+ static const char *lookup(const muse_lang_entry_t *t, size_t n, const char *en)
+ {
++#if CONFIG_MUSE_UI_LANG_PT_BR
++    if (!muse_lang_pt()) return en;
++#endif
+     for (size_t i = 0; i < n; i++) {
+         if (!strcmp(t[i].en, en)) {
+             return t[i].text;
+diff --git a/esp32/components/muse/muse_lang.h b/esp32/components/muse/muse_lang.h
+index f26ecf92..f04ec0a5 100644
+--- a/esp32/components/muse/muse_lang.h
++++ b/esp32/components/muse/muse_lang.h
+@@ -37,6 +37,8 @@ extern "C" {
+ 
+ /* The state label's short, upper-case names ("READY") and the power label's. */
+ const char *muse_lang_status(const char *en);
++bool muse_lang_pt(void);
++void muse_lang_set_pt(bool pt);
+ 
+ /* Captions ("CAN'T REACH MUSE"). */
+ const char *muse_lang_message(const char *en);
+diff --git a/esp32/components/muse/muse_settings_ui.c b/esp32/components/muse/muse_settings_ui.c
+index 48d160c3..10a09de1 100644
+--- a/esp32/components/muse/muse_settings_ui.c
++++ b/esp32/components/muse/muse_settings_ui.c
+@@ -305,6 +305,26 @@ static bool s_going_back;
+ static lv_obj_t *s_home_wifi, *s_home_muse, *s_home_ble, *s_home_sound, *s_home_sleep, *s_home_battery, *s_about;
+ static lv_obj_t *s_home_talk, *s_home_about, *s_home_power, *s_home_dev, *s_home_pass, *s_home_pass_val;
+ static lv_obj_t *s_home_restart;
++#if CONFIG_MUSE_CHARM_OTA
++static lv_obj_t *s_home_update;
++/* muse-charm-diy (main/charm_ota.c): manual OTA check + state. */
++void charm_ota_check_now(void);
++int charm_ota_state(void);
++static lv_obj_t *s_home_lang;
++static void set_text(lv_obj_t *l, const char *text);
++static void on_lang_row(lv_event_t *e)
++{
++    (void)e;
++    muse_lang_set_pt(!muse_lang_pt());
++    set_text(s_home_lang, muse_lang_pt() ? "PT-PT" : "EN");
++}
++static void on_update_row(lv_event_t *e)
++{
++    (void)e;
++    charm_ota_check_now();
++    set_text(s_home_update, "Checking...");
++}
++#endif
+ static lv_obj_t *s_home_face;   /* Watch face */
+ static int64_t s_power_armed_us, s_restart_armed_us;
+ #if CONFIG_MUSE_VIDEO
+@@ -4196,6 +4216,11 @@ static void build_home(lv_obj_t *tile)
+     }
+ #endif
+     icon_row(list, MUSE_ICON_INFO, "About", &s_home_about, on_nav, (void *)&ABOUT);
++#if CONFIG_MUSE_CHARM_OTA
++    row(list, LV_SYMBOL_REFRESH, "Check for updates", &s_home_update, on_update_row, NULL);
++    row(list, LV_SYMBOL_LIST, "Language", &s_home_lang, on_lang_row, NULL);
++    set_text(s_home_lang, muse_lang_pt() ? "PT-PT" : "EN");
++#endif
+     if (muse_board->power_off) {
+         s_power_armed_us = 0;
+         icon_row(list, MUSE_ICON_POWER, "Power off", &s_home_power, on_power_row, NULL);
+@@ -4325,6 +4350,15 @@ static void tick_home(void)
+     }
+ #endif
+     set_text(s_home_about, esp_app_get_description()->version);
++#if CONFIG_MUSE_CHARM_OTA
++    if (s_home_update) {
++        static const char *const OTA_STATES[] = {
++            "", "Checking...", "Up to date", "Installing...", "Failed - try again",
++        };
++        int st = charm_ota_state();
++        set_text(s_home_update, T(OTA_STATES[st < 0 || st > 4 ? 0 : st]));
++    }
++#endif
+     if (s_home_wifi && w.state == MUSE_WIFI_CONNECTED) {
+         set_text(s_about, w.ip);
+     } else {
