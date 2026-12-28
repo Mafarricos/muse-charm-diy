@@ -14,10 +14,14 @@ set -euo pipefail
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SDK_DIR="${1:-$REPO_DIR/muse-gadget-sdk}"
 SDK_URL="https://github.com/facebookincubator/muse-gadget-sdk.git"
+# Versão do SDK testada. Atualizar de propósito: correr
+# scripts/check-sdk.sh, subir este pin, compilar e só então publicar.
+SDK_PIN="cda38d43"
 
 if [ ! -d "$SDK_DIR/esp32" ]; then
     echo "A clonar o Muse Gadget SDK para $SDK_DIR ..."
     git clone "$SDK_URL" "$SDK_DIR"
+    git -C "$SDK_DIR" checkout -q "$SDK_PIN"
 fi
 
 echo "A copiar o overlay para $SDK_DIR/esp32 ..."
@@ -25,6 +29,8 @@ cp -v "$REPO_DIR/overlay/esp32/main/google_tts.c" \
       "$REPO_DIR/overlay/esp32/main/google_tts.h" \
       "$REPO_DIR/overlay/esp32/main/google_tts_text.c" \
       "$REPO_DIR/overlay/esp32/main/google_tts_text.h" \
+      "$REPO_DIR/overlay/esp32/main/charm_ota.c" \
+      "$REPO_DIR/overlay/esp32/main/charm_ota.h" \
       "$SDK_DIR/esp32/main/"
 cp -v "$REPO_DIR/overlay/esp32/devices/sdkconfig.muse-charm-google-tts" \
       "$SDK_DIR/esp32/devices/"

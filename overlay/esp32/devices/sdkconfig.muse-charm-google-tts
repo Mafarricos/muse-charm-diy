@@ -7,3 +7,8 @@
 # command (or set CONFIG_MUSE_GOOGLE_TTS=n) for text-only replies.
 CONFIG_MUSE_GOOGLE_TTS=y
 CONFIG_MUSE_GOOGLE_TTS_LANG="pt-PT"
+
+# muse-charm-diy: self-update from GitHub Pages (ota.json). The CI build
+# stamps CONFIG_MUSE_CHARM_VERSION; a different published version installs
+# itself via the SDK's ota_start(). Token-free images only.
+CONFIG_MUSE_CHARM_OTA=y

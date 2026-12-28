@@ -46,6 +46,11 @@ if [ "${WIFI_PORTAL:-1}" = "1" ]; then
     DEFAULTS="$DEFAULTS;devices/sdkconfig.muse-waveshare-s3-175c-wifi-portal"
     BUILD_DIR="$BUILD_DIR-portal"
 fi
+if [ -n "${CHARM_VERSION:-}" ]; then
+    printf 'CONFIG_MUSE_CHARM_VERSION="%s"\n' "$CHARM_VERSION" \
+        > "$SDK_DIR/esp32/devices/sdkconfig.charm-version"
+    DEFAULTS="$DEFAULTS;devices/sdkconfig.charm-version"
+fi
 if [ -f "$TOKEN_FRAGMENT" ]; then
     DEFAULTS="$DEFAULTS;$TOKEN_FRAGMENT"
 else

@@ -1,17 +1,17 @@
 From: muse-charm-diy overlay
-Subject: [PATCH] Register the Google TTS provider (opt-in)
+Subject: [PATCH] Register Google TTS provider + charm OTA (opt-in)
 
 Regenerated 2026-12-28 against muse-gadget-sdk cda38d4.
-The SDK still ships no TTS provider (muse_tts.h: "the SDK ships none");
-spoken push-to-talk replies still need this overlay. Live voice calls
-(CONFIG_MUSE_REALTIME_VOICE) are the separate experimental native path.
+TTS: SDK ships no provider; live voice is the separate experimental path.
+OTA: polls the project GitHub Pages ota.json and installs a different
+published version via the SDK ota_start(). Token-free builds only.
 
 ---
 diff --git a/esp32/main/CMakeLists.txt b/esp32/main/CMakeLists.txt
-index 9195749..583e2cd 100644
+index 9195749a..c8e1c5f7 100644
 --- a/esp32/main/CMakeLists.txt
 +++ b/esp32/main/CMakeLists.txt
-@@ -65,6 +65,11 @@ if(CONFIG_GADGET_SDK_TOKEN_CONSOLE)
+@@ -65,6 +65,14 @@ if(CONFIG_GADGET_SDK_TOKEN_CONSOLE)
      list(APPEND GADGET_SRCS "sdk_token_console.c")
  endif()
  
@@ -19,15 +19,18 @@ index 9195749..583e2cd 100644
 +if(CONFIG_MUSE_GOOGLE_TTS)
 +    list(APPEND GADGET_SRCS "google_tts.c" "google_tts_text.c")
 +endif()
++if(CONFIG_MUSE_CHARM_OTA)
++    list(APPEND GADGET_SRCS "charm_ota.c")
++endif()
 +
  # The ble.* commands, shared with the other firmwares (xplat/ble_commands).
  if(CONFIG_HOMEHUB_BLE_COMMANDS)
      list(APPEND GADGET_SRCS "../../xplat/ble_commands/src/ble_commands.c")
 diff --git a/esp32/main/Kconfig.projbuild b/esp32/main/Kconfig.projbuild
-index d3da9ca..29b910a 100644
+index d3da9ca7..2ecc69d8 100644
 --- a/esp32/main/Kconfig.projbuild
 +++ b/esp32/main/Kconfig.projbuild
-@@ -1246,4 +1246,23 @@ config MUSE_GADGET_TEST_BUILD
+@@ -1246,4 +1246,40 @@ config MUSE_GADGET_TEST_BUILD
          the token proof, allows bench streams, and notifies every factory-test press. Muse's
          phone setup service (components/muse/muse_ble.c) works the same in every build.
  
@@ -50,27 +53,50 @@ index d3da9ca..29b910a 100644
 +        distinct European Portuguese voice; "pt" and "pt-BR" give
 +        the Brazilian one.
 +
++config MUSE_CHARM_OTA
++    bool "Self-update from muse-charm-diy GitHub Pages"
++    default n
++    help
++        Polls the project ota.json daily; a different published version
++        installs itself through ota_start(). Token-free builds only.
++
++config MUSE_CHARM_OTA_MANIFEST_URL
++    string "OTA manifest URL"
++    depends on MUSE_CHARM_OTA
++    default "https://mafarricos.github.io/muse-charm-diy/ota.json"
++
++config MUSE_CHARM_VERSION
++    string "muse-charm-diy build version"
++    depends on MUSE_CHARM_OTA
++    default "dev"
++
  endmenu
 diff --git a/esp32/main/main.c b/esp32/main/main.c
-index 3ea5956..bc268fc 100644
+index 3ea5956c..89082455 100644
 --- a/esp32/main/main.c
 +++ b/esp32/main/main.c
-@@ -41,6 +41,9 @@
+@@ -41,6 +41,12 @@
  #if CONFIG_MUSE_ENABLED
  #include "muse_charge_dark.h"
  #include "muse_glue.h"
 +#if CONFIG_MUSE_GOOGLE_TTS
 +#include "google_tts.h"
 +#endif
++#if CONFIG_MUSE_CHARM_OTA
++#include "charm_ota.h"
++#endif
  #else
  #include "button.h"
  #endif
-@@ -168,6 +171,9 @@ void app_main(void) {
+@@ -168,6 +174,12 @@ void app_main(void) {
  #endif
      muse_boot_mark("guard");
  #if CONFIG_MUSE_ENABLED
 +#if CONFIG_MUSE_GOOGLE_TTS
 +    google_tts_register();  /* muse-charm-diy: before the session starts */
++#endif
++#if CONFIG_MUSE_CHARM_OTA
++    charm_ota_start();
 +#endif
      muse_glue_start();   /* the board's SAFE key watch first (muse_bootguard_entry_watch) */
  #else
