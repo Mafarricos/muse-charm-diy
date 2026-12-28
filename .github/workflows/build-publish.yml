@@ -20,6 +20,8 @@ jobs:
         shell: bash
         run: |
           . /opt/esp/idf/export.sh
+          export CHARM_VERSION="$(date -u +%Y.%m.%d)-${GITHUB_SHA::7}"
+          echo "CHARM_VERSION=$CHARM_VERSION" >> "$GITHUB_ENV"
           bash scripts/apply-overlay.sh
           REALTIME=1 bash scripts/build-175c.sh
       - name: Assemble site (flasher + OTA)
@@ -29,7 +31,7 @@ jobs:
           mkdir -p site/firmware
           cp docs/index.html site/
           cp $B/bootloader/bootloader.bin $B/partition_table/partition-table.bin $B/ota_data_initial.bin $B/muse-gadget.bin site/firmware/
-          VER="$(date -u +%Y.%m.%d)-${GITHUB_SHA::7}"
+          VER="$CHARM_VERSION"
           printf '{"name":"Muse Charm DIY","version":"%s","new_install_prompt_erase":true,"builds":[{"chipFamily":"ESP32-S3","parts":[{"path":"firmware/bootloader.bin","offset":0},{"path":"firmware/partition-table.bin","offset":65536},{"path":"firmware/ota_data_initial.bin","offset":118784},{"path":"firmware/muse-gadget.bin","offset":131072}]}]}' "$VER" > site/manifest.json
           SHA="$(sha256sum site/firmware/muse-gadget.bin | cut -d' ' -f1)"
           SIZE="$(stat -c%s site/firmware/muse-gadget.bin)"
