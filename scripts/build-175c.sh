@@ -8,6 +8,8 @@
 #   GOOGLE_TTS=0 scripts/build-175c.sh    # compila SEM voz (só legendas)
 #   REALTIME=1 scripts/build-175c.sh      # + live voice calls (experimental,
 #                                         #   voz nativa; toque inicia chamada)
+#   WIFI_PORTAL=0 scripts/build-175c.sh   # sem portal Wi-Fi pelo telemóvel
+#                                         #   (ligado por omissão)
 #
 # Requer ESP-IDF v6.0.3 ativo no terminal (. ~/esp/esp-idf-v6/export.sh)
 # e o overlay aplicado (scripts/apply-overlay.sh).
@@ -39,6 +41,10 @@ fi
 if [ "${REALTIME:-0}" = "1" ]; then
     DEFAULTS="$DEFAULTS;devices/sdkconfig.muse-realtime-voice"
     BUILD_DIR="$BUILD_DIR-realtime"
+fi
+if [ "${WIFI_PORTAL:-1}" = "1" ]; then
+    DEFAULTS="$DEFAULTS;devices/sdkconfig.muse-waveshare-s3-175c-wifi-portal"
+    BUILD_DIR="$BUILD_DIR-portal"
 fi
 if [ -f "$TOKEN_FRAGMENT" ]; then
     DEFAULTS="$DEFAULTS;$TOKEN_FRAGMENT"
