@@ -20,8 +20,8 @@ jobs:
         shell: bash
         run: |
           . /opt/esp/idf/export.sh
-          scripts/apply-overlay.sh
-          REALTIME=1 scripts/build-175c.sh
+          bash scripts/apply-overlay.sh
+          REALTIME=1 bash scripts/build-175c.sh
       - name: Assemble site (flasher + OTA)
         shell: bash
         run: |
