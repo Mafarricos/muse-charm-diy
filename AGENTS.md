@@ -105,6 +105,17 @@ novidade a vigiar é um provider TTS nativo no SDK (hoje: "the SDK
 ships none" em muse_tts.h); quando existir, o overlay Google pode
 sair. Não sigas o HEAD sem testar: o SDK muda várias vezes ao dia.
 
+## Reset para oferecer / mudar de dono
+
+1. Settings > Reset pairing (ou segurar o botão 5 s): apaga o
+   emparelhamento e volta ao estado de setup.
+2. Revogar o token em gadgets.muse.ai/settings/sdk-tokens — sem isto
+   o token antigo continua válido na conta de quem o gerou.
+3. Para limpeza total (token na NVS, redes Wi-Fi guardadas, avatar
+   personalizado): regravar pelo flashador web com «apagar flash»
+   assinalado. Fica como nova, sem token; quem recebe gera o seu e
+   segue os passos do token + emparelhamento.
+
 ## Regras que não se quebram
 
 - Nunca commitar token do SDK, passwords Wi-Fi nem dados pessoais.
