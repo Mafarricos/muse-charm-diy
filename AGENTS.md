@@ -15,7 +15,9 @@ app Muse depois de gravar.
 ## Comprar a placa
 
 https://link.amazon/B05M6wA8R — a bateria é comprada à parte
-(conector MX1.25); sem bateria funciona por USB-C.
+(conector MX1.25); sem bateria funciona por USB-C. Bateria certa
+(3,7V 500mAh, 1,25-2P): https://link.amazon/B03xVMNNc — confirmar a
+polaridade antes de fechar a caixa (vermelho no +).
 
 ## Instalação (caminho preferido: flashador web)
 
