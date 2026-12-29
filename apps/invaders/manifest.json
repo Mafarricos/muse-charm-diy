@@ -1,0 +1,1 @@
+{"name": "invaders", "desc": "Invasores a descer e a disparar; arrasta a nave, tiro automático, vidas, níveis e recorde guardado.", "requires": [], "uses": ["speaker", "vibration"]}

@@ -1,0 +1,1 @@
+{"name": "tabata", "desc": "HIIT por intervalos com presets, rondas e aviso com som e ecrã nas transições. Ideia nova.", "requires": [], "uses": ["vibration", "speaker"]}

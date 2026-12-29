@@ -1,0 +1,1 @@
+{"name": "nivel-bolha", "desc": "Nível de bolha com o acelerómetro, graus de roll/pitch e calibração do zero guardada.", "requires": ["accel"], "uses": ["orientation"]}

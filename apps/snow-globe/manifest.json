@@ -1,0 +1,1 @@
+{"name": "snow-globe", "desc": "Globo de neve com ~120 flocos: a gravidade segue a inclinação da placa e abanar levanta a neve.", "requires": ["accel"], "uses": []}

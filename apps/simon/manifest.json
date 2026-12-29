@@ -1,0 +1,1 @@
+{"name": "simon", "desc": "Repete a sequência de cores e sons; acelera a cada nível e guarda o recorde.", "requires": [], "uses": ["speaker"]}

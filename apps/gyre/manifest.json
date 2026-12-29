@@ -1,0 +1,1 @@
+{"name": "gyre", "desc": "Shooter circular: nave no centro, inimigos vêm da borda, tocar/arrastar aponta e dispara; recorde guardado.", "requires": [], "uses": ["speaker", "vibration"]}

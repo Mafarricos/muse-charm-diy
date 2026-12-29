@@ -1,0 +1,1 @@
+{"name": "ruido", "desc": "Ruído branco, rosa e castanho gerado na app em loop contínuo, volume e temporizador de desligar.", "requires": [], "uses": ["speaker"]}

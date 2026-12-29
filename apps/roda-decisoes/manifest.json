@@ -1,0 +1,1 @@
+{"name": "roda-decisoes", "desc": "Roda de decisões com conjuntos pré-definidos; toque gira, toque longo muda o conjunto. Ideia nova.", "requires": [], "uses": ["speaker", "vibration"]}

@@ -1,0 +1,1 @@
+{"name": "pong", "desc": "Pong contra IA: arrasta a raquete na vertical, primeiro a 7 ganha.", "requires": [], "uses": ["speaker"]}
