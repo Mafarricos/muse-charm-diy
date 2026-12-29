@@ -8,6 +8,7 @@
 #include "esp_heap_caps.h"
 #include "esp_netif.h"
 #include "esp_pm.h"
+#include "esp_system.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "esp_timer.h"
