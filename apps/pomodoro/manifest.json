@@ -1,1 +1,0 @@
-{"name": "pomodoro", "desc": "25 min de foco e 5 de pausa (15 a cada 4 ciclos); toque pausa/retoma, arrastar muda a duração do foco, ciclos guardados. Aviso com som e ecrã.", "requires": [], "uses": ["vibration", "speaker"]}
