@@ -1,0 +1,133 @@
+--- a/esp32/main/ota.h
++++ b/esp32/main/ota.h
+@@ -91,6 +91,12 @@
+ // minutes, is FAILED ("download stalled..." / "download took longer...").
+ void ota_start(const char *url, bool force, ota_status_cb cb, void *user);
+ 
++// muse-charm-diy: download progress of the running Wi-Fi OTA, 0-100
++// (bytes written / Content-Length; 0 before the body starts). The
++// stock SDK exposed no byte progress, so the screen could only show
++// elapsed time while installing.
++int ota_progress_pct(void);
++
+ // For a product's remote update command (app_start_remote_ota). Rather than
+ // downloading alongside the running session, keeps the request in RAM that
+ // survives a restart, reports RESTARTING and restarts; the next boot runs it
+--- a/esp32/main/ota.c
++++ b/esp32/main/ota.c
+@@ -270,6 +270,17 @@
+ // Why a download ended early.
+ enum { OTA_STOP_NONE, OTA_STOP_STALLED, OTA_STOP_DEADLINE, OTA_STOP_LOST, OTA_STOP_NO_LOCATION };
+ 
++/* muse-charm-diy: OTA download progress (ota_progress_pct). */
++static volatile int s_ota_bytes_done;
++static volatile int s_ota_bytes_total;
++int ota_progress_pct(void)
++{
++    int total = s_ota_bytes_total;
++    if (total <= 0) return 0;
++    int pct = (int)((int64_t)s_ota_bytes_done * 100 / total);
++    return pct < 0 ? 0 : pct > 100 ? 100 : pct;
++}
++
+ typedef struct {
+     char *url;
+     bool force;
+@@ -613,6 +624,8 @@
+         snprintf(msg, sizeof(msg), "server answered HTTP %d", status);
+         goto done;
+     }
++    s_ota_bytes_done = 0;
++    s_ota_bytes_total = esp_http_client_get_content_length(client);
+     ctx->read_timeout_ms = OTA_READ_TIMEOUT_MS;   // the body
+     clamp_read_timeout(ctx, client);
+ 
+@@ -692,6 +705,7 @@
+     writing = true;
+     for (int n = head; n > 0; n = read_body(ctx, client, buf, OTA_CHUNK_BYTES)) {
+         err = esp_ota_write(update, buf, (size_t)n);
++        if (err == ESP_OK) s_ota_bytes_done += n;
+         if (err != ESP_OK) {
+             snprintf(msg, sizeof(msg), "write failed: %s", esp_err_to_name(err));
+             goto done;
+--- a/esp32/components/muse/muse_ui.c
++++ b/esp32/components/muse/muse_ui.c
+@@ -5181,12 +5181,13 @@
+ static lv_obj_t *drawer_build(lv_obj_t *root)
+ {
+     /* muse-charm-diy: native only where WASM cannot go (CSI radar,
+-     * phone camera, diagnostics, flashlight) + the WASM catalog.
++     * phone camera, diagnostics, flashlight, Wi-Fi scan) + catalog.
+      * Noise/Steps/Breathing/Metronome/Timer live as WASM apps. */
+-    static const struct { const char *icon; const char *label; int mode; uint32_t color; } tiles[5] = {
++    static const struct { const char *icon; const char *label; int mode; uint32_t color; } tiles[6] = {
+         {LV_SYMBOL_EYE_OPEN, "Flashlight", 1, 0xf2c14e}, {LV_SYMBOL_WIFI, "Radar", 8, 0x4ef2c8},
+         {LV_SYMBOL_SETTINGS, "Diagnostics", 4, 0x9fb4c8},
+-        {LV_SYMBOL_IMAGE, "Camera", 12, 0xf2e14e}, {LV_SYMBOL_LIST, "Apps", 11, 0x6ea8f2},
++        {LV_SYMBOL_IMAGE, "Camera", 12, 0xf2e14e}, {LV_SYMBOL_WIFI, "Wi-Fi", 13, 0x4ec9f2},
++        {LV_SYMBOL_LIST, "Apps", 11, 0x6ea8f2},
+     };
+     lv_obj_t *grid = lv_obj_create(root);
+     lv_obj_set_size(grid, 466, 466);
+@@ -5203,11 +5204,11 @@
+     /* 466x466 round, centre (233,233): 10 tiles (incl. Camera) in
+      * 3 cols x 4 rows of 80px, 8px gaps -> 256x344, origin
+      * x=(466-256)/2=105, y=72 under the title; worst corner r=207. */
+-    /* 5 native tiles, 110px, 3+2 centred; worst corner r=214. */
+-    for (int i = 0; i < 5; i++) {
++    /* 6 native tiles, 110px, 3x2 centred; worst corner r=214. */
++    for (int i = 0; i < 6; i++) {
+         lv_obj_t *btn = lv_btn_create(grid);
+         lv_obj_set_size(btn, 110, 110);
+-        lv_obj_set_pos(btn, (i < 3 ? 58 : 118) + (i % 3) * 120, 105 + (i / 3) * 120);
++        lv_obj_set_pos(btn, 58 + (i % 3) * 120, 105 + (i / 3) * 120);
+         lv_obj_set_style_radius(btn, 24, 0);
+         lv_obj_set_style_bg_color(btn, lv_color_hex(0x10161d), 0);
+         lv_obj_set_style_bg_opa(btn, LV_OPA_COVER, 0);
+@@ -5377,12 +5378,15 @@
+               } else if (tool == 4) {
+                   extern const char *charm_diag_label(void);
+                   snprintf(buf, sizeof(buf), "%s", charm_diag_label());
++              } else if (tool == 13) {
++                  extern const char *charm_wifi_label(void);
++                  snprintf(buf, sizeof(buf), "%s", charm_wifi_label());
+               } else {
+                   extern unsigned muse_motion_steps(void);
+                   snprintf(buf, sizeof(buf), "Steps\n%u", muse_motion_steps());
+               }
+               lv_label_set_text(tool_lbl, buf);
+-              lv_obj_set_style_text_font(tool_lbl, muse_lang_montserrat(tool == 4 ? &lv_font_montserrat_14 : &lv_font_montserrat_28), 0), lv_obj_set_width(tool_lbl, tool == 4 ? 360 : 466), lv_obj_set_style_text_align(tool_lbl, tool == 4 ? LV_TEXT_ALIGN_LEFT : LV_TEXT_ALIGN_CENTER, 0), lv_obj_center(tool_lbl);
++              lv_obj_set_style_text_font(tool_lbl, muse_lang_montserrat(tool == 4 || tool == 13 ? &lv_font_montserrat_14 : &lv_font_montserrat_28), 0), lv_obj_set_width(tool_lbl, tool == 4 || tool == 13 ? 360 : 466), lv_obj_set_style_text_align(tool_lbl, tool == 4 || tool == 13 ? LV_TEXT_ALIGN_LEFT : LV_TEXT_ALIGN_CENTER, 0), lv_obj_center(tool_lbl);
+           }
+           { /* ring gauge: noise / radar / breathing / metronome */
+               int pct = -1; uint32_t col = 0x4ec9f2;
+@@ -5416,6 +5420,7 @@
+                   lv_obj_add_flag(s_drawer_grid, LV_OBJ_FLAG_HIDDEN);
+                   lv_obj_remove_flag(s_catalog_grid, LV_OBJ_FLAG_HIDDEN);
+                   lv_obj_move_foreground(s_catalog_grid);
++                  { extern void charm_catalog_tick(void); charm_catalog_tick(); }
+               }
+           } else {
+               lv_obj_add_flag(s_drawer_grid, LV_OBJ_FLAG_HIDDEN);
+--- a/esp32/components/muse/muse_settings_ui.c
++++ b/esp32/components/muse/muse_settings_ui.c
+@@ -326,6 +326,7 @@
+ void charm_ota_check_now(void);
+ int charm_ota_state(void);
+ int charm_ota_install_secs(void); const char *charm_ota_target(void); const char *charm_ota_error(void);
++int charm_ota_progress_pct(void);
+ static lv_obj_t *s_home_lang;
+ static void set_text(lv_obj_t *l, const char *text);
+ static void on_lang_row(lv_event_t *e)
+@@ -4568,8 +4569,9 @@
+         };
+         int st = charm_ota_state();
+         if (st == 3) { /* installing: target version + elapsed (no byte progress in SDK) */
+-            char t[96]; snprintf(t, sizeof(t), "%s %s %d:%02d", T("Installing..."),
+-                                 charm_ota_target(), charm_ota_install_secs() / 60,
++            char t[96]; snprintf(t, sizeof(t), "%s %d%% %d:%02d", T("Installing..."),
++                                 charm_ota_progress_pct(),
++                                 charm_ota_install_secs() / 60,
+                                  charm_ota_install_secs() % 60);
+             set_text(s_home_update, t);
+         } else if (st == 4) { /* short reason, never clipped: "Failed: Wi-Fi" */

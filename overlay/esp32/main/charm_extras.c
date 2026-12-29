@@ -28,6 +28,7 @@
 #include "muse_app_view.h"
 #include "muse_avatar.h"
 #include "muse_board.h"
+#include "muse_lang.h"
 #include "muse_link.h"
 #include "muse_clock.h"
 #include "muse_state.h"
@@ -275,6 +276,7 @@ void charm_tool_open(int mode)
     if (mode == 2) muse_voice_set_monitor(true);
     if (mode == 3) { extern void muse_motion_set_accel_want(bool); muse_motion_set_accel_want(true); }
     { extern void charm_csi_set(bool); charm_csi_set(mode == 8); }
+    if (mode == 13) { extern void charm_wifi_scan_start(void); charm_wifi_scan_start(); }
     muse_state_poke();
 }
 void charm_tool_close_cb(void *e)
@@ -329,7 +331,7 @@ const char *charm_diag_label(void)
     static char buf[640];
     muse_power_t p = muse_state_power();
     int n = snprintf(buf, sizeof(buf),
-             "Diag %s bat %d%%\nheap %uK min %uK blk %uK\npsram %uK livres\nOTA auto %s up %dm\nsessao %s\navatar %s\n%s\n-- log --",
+             "Diag %s bat %d%%\nheap %uK min %uK blk %uK\npsram %uK livres\nOTA auto %s up %dm OTA %d%%\nsessao %s\navatar %s\n%s\n-- log --",
 #ifdef CONFIG_MUSE_CHARM_VERSION
              CONFIG_MUSE_CHARM_VERSION,
 #else
@@ -342,6 +344,7 @@ const char *charm_diag_label(void)
              (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024),
              charm_pref_get("ota_auto") ? "on" : "off",
              (int)(esp_timer_get_time() / 60000000LL),
+             charm_ota_progress_pct(),
              muse_link_state_name(muse_link_state()),
              muse_avatar_status() ? muse_avatar_status() : "?",
              charm_ota_diag());
@@ -401,6 +404,119 @@ void charm_csi_set(bool on)
         atomic_store(&s_csi_frames, 0);
     }
     ESP_LOGI(TAG, "csi %s", on ? "on" : "off");
+}
+
+
+/* ---------- Wi-Fi scan viewer (tool mode 13, native) ----------
+ * SSID / channel / RSSI graph without joining anything: the WASM
+ * sandbox has no scan API, so this is native like radar/camera.
+ * Scan runs on its own task while the tool is open (blocking scan,
+ * repeat every 10 s, stops on exit). Scanning while connected can
+ * briefly pause traffic; the session recovers on its own. */
+#define WIFI_SCAN_MAX 10
+typedef struct { char ssid[33]; int8_t rssi; uint8_t ch; uint8_t auth; } wifi_ap_t;
+static wifi_ap_t s_wifi_aps[WIFI_SCAN_MAX];
+static atomic_int s_wifi_n = -1; /* -1 scanning/none yet */
+static atomic_bool s_wifi_task_on;
+static uint8_t s_wifi_ch_count[14];
+
+static void wifi_scan_task(void *arg)
+{
+    (void)arg;
+    while (charm_tool_mode() == 13) {
+        wifi_scan_config_t cfg = { .show_hidden = false,
+            .scan_type = WIFI_SCAN_TYPE_ACTIVE };
+        if (esp_wifi_scan_start(&cfg, true) == ESP_OK) {
+            uint16_t num = 0;
+            esp_wifi_scan_get_ap_num(&num);
+            static wifi_ap_record_t recs[32];
+            uint16_t want = num > 32 ? 32 : num;
+            if (want && esp_wifi_scan_get_ap_records(&want, recs) == ESP_OK) {
+                memset(s_wifi_ch_count, 0, sizeof(s_wifi_ch_count));
+                int n = 0;
+                for (int i = 0; i < want; i++) {
+                    if (recs[i].primary >= 1 && recs[i].primary <= 13)
+                        s_wifi_ch_count[recs[i].primary]++;
+                    if (!recs[i].ssid[0]) continue;
+                    int j;
+                    for (j = 0; j < n; j++)
+                        if (!strcmp(s_wifi_aps[j].ssid, (char *)recs[i].ssid)) break;
+                    if (j < n) { /* same SSID: keep strongest */
+                        if (recs[i].rssi > s_wifi_aps[j].rssi) {
+                            s_wifi_aps[j].rssi = recs[i].rssi;
+                            s_wifi_aps[j].ch = recs[i].primary;
+                            s_wifi_aps[j].auth = recs[i].authmode;
+                        }
+                        continue;
+                    }
+                    if (n < WIFI_SCAN_MAX) {
+                        strlcpy(s_wifi_aps[n].ssid, (char *)recs[i].ssid, 33);
+                        s_wifi_aps[n].rssi = recs[i].rssi;
+                        s_wifi_aps[n].ch = recs[i].primary;
+                        s_wifi_aps[n].auth = recs[i].authmode;
+                        n++;
+                    } else { /* replace weakest if stronger */
+                        int w = 0;
+                        for (int k = 1; k < n; k++)
+                            if (s_wifi_aps[k].rssi < s_wifi_aps[w].rssi) w = k;
+                        if (recs[i].rssi > s_wifi_aps[w].rssi) {
+                            strlcpy(s_wifi_aps[w].ssid, (char *)recs[i].ssid, 33);
+                            s_wifi_aps[w].rssi = recs[i].rssi;
+                            s_wifi_aps[w].ch = recs[i].primary;
+                            s_wifi_aps[w].auth = recs[i].authmode;
+                        }
+                    }
+                }
+                for (int i = 0; i < n; i++) /* sort RSSI desc */
+                    for (int j = i + 1; j < n; j++)
+                        if (s_wifi_aps[j].rssi > s_wifi_aps[i].rssi) {
+                            wifi_ap_t t = s_wifi_aps[i];
+                            s_wifi_aps[i] = s_wifi_aps[j]; s_wifi_aps[j] = t;
+                        }
+                atomic_store(&s_wifi_n, n);
+            }
+        }
+        for (int i = 0; i < 20 && charm_tool_mode() == 13; i++)
+            vTaskDelay(pdMS_TO_TICKS(500));
+    }
+    atomic_store(&s_wifi_task_on, false);
+    vTaskDelete(NULL);
+}
+void charm_wifi_scan_start(void)
+{
+    if (atomic_exchange(&s_wifi_task_on, true)) return;
+    atomic_store(&s_wifi_n, -1);
+    /* PSRAM stack: scan writes no flash. */
+    if (xTaskCreateWithCaps(wifi_scan_task, "wifi_scan", 4096, NULL, 3,
+                            NULL, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS &&
+        xTaskCreate(wifi_scan_task, "wifi_scan", 4096, NULL, 3, NULL) != pdPASS)
+        atomic_store(&s_wifi_task_on, false);
+}
+const char *charm_wifi_label(void)
+{
+    static char buf[640];
+    int n = atomic_load(&s_wifi_n);
+    if (n < 0) {
+        snprintf(buf, sizeof(buf), "Wi-Fi\nA procurar redes...");
+        return buf;
+    }
+    int o = snprintf(buf, sizeof(buf), "Wi-Fi (%d redes)\n", n);
+    for (int i = 0; i < n && o < (int)sizeof(buf) - 48; i++) {
+        int bars = (s_wifi_aps[i].rssi + 90) / 5;
+        if (bars < 0) bars = 0;
+        if (bars > 10) bars = 10;
+        char bar[11]; memset(bar, '#', bars); bar[bars] = 0;
+        o += snprintf(buf + o, sizeof(buf) - o, "%-13.13s c%-2u %4d %s%s\n",
+                      s_wifi_aps[i].ssid, s_wifi_aps[i].ch,
+                      s_wifi_aps[i].rssi, bar,
+                      s_wifi_aps[i].auth == WIFI_AUTH_OPEN ? " aberta" : "");
+    }
+    o += snprintf(buf + o, sizeof(buf) - o, "Canais:");
+    for (int c = 1; c <= 13 && o < (int)sizeof(buf) - 16; c++)
+        if (s_wifi_ch_count[c])
+            o += snprintf(buf + o, sizeof(buf) - o, " %d:%u", c,
+                          s_wifi_ch_count[c]);
+    return buf;
 }
 
 /* ---------- tools drawer icons (drawn, not font symbols) ---------- */
@@ -536,6 +652,12 @@ void charm_drawer_icon(lv_obj_t *btn, int mode, uint32_t color)
         icon_disc(b, 24, 27, 8, color, false);
         icon_disc(b, 24, 27, 3, color, true);
         break;
+    case 13: /* wifi scan: arcs + dot */
+        icon_arc(b, 24, 34, 20, 200, 340, color);
+        icon_arc(b, 24, 34, 13, 200, 340, color);
+        icon_arc(b, 24, 34, 6, 200, 340, color);
+        icon_disc(b, 24, 38, 3, color, true);
+        break;
     default: /* apps: four rounded squares */
         for (int i = 0; i < 4; i++) {
             lv_obj_t *s = lv_obj_create(b);
@@ -571,8 +693,28 @@ extern bool muse_apps_store_open(const charm_origin_t *o, const char *id);
 extern bool muse_apps_store_remove(const charm_origin_t *o, const char *id);
 #include "charm_apps_wasm.h" /* 29 apps embedded: install offline */
 #define CATALOG_N (sizeof(s_catalog) / sizeof(s_catalog[0]))
+/* Catalog i18n: English is the default/fallback, pt-PT when selected
+ * in Settings (same muse_lang_code as the rest of the UI). App names
+ * in s_catalog are pt-PT; EN names parallel by index. WASM app
+ * internals have no language host API yet (sys_info has no locale),
+ * so their own strings stay as authored for now. */
+static const char *const s_catalog_name_en[CATALOG_N] = {
+    "Pomodoro", "Level", "Dice", "Stopwatch", "Metronome", "Simon",
+    "Reflexes", "Snow Globe", "Pet", "Radar", "Slot", "Gyre",
+    "Runner", "Flappy", "Balance", "Snake", "Pong", "Invaders",
+    "2048", "Tetris", "Noise", "Breathing", "Steps", "Magic 8-Ball",
+    "Tabata", "Morse", "Seismograph", "Flashlight", "Decision Wheel",
+};
+static bool cat_pt(void) { return strcmp(muse_lang_code(), "EN") != 0; }
+static const char *cat_name(int i)
+{ return cat_pt() ? s_catalog[i].name : s_catalog_name_en[i]; }
+static const char *cat_tr(const char *en, const char *pt)
+{ return cat_pt() ? pt : en; }
 static lv_obj_t *s_cat_rows[CATALOG_N];
 static char s_cat_status[64] = "";
+static lv_obj_t *s_cat_status_lbl;
+static char s_cat_shown_status[64] = "\x01"; /* force first tick */
+static atomic_int s_cat_busy_idx = -1;
 static atomic_bool s_cat_busy;
 /* Installed set cached: reading the store (LittleFS) for every row on
  * every frame froze the UI in the Apps menu. Read once per entry. */
@@ -599,9 +741,14 @@ static bool catalog_installed(const char *id)
 static void catalog_row_text(int i)
 {
     if (!s_cat_rows[i]) return;
-    lv_label_set_text_fmt(s_cat_rows[i], "%s\n%s", s_catalog[i].name,
-        catalog_installed(s_catalog[i].id) ? "Instalada - tocar abre, segurar remove"
-                                           : "Por instalar - tocar instala");
+    const char *st = catalog_installed(s_catalog[i].id)
+        ? cat_tr("Installed - tap opens, hold removes",
+                 "Instalada - tocar abre, segurar remove")
+        : (atomic_load(&s_cat_busy) && atomic_load(&s_cat_busy_idx) == i
+               ? cat_tr("Installing...", "A instalar...")
+               : cat_tr("Not installed - tap installs",
+                        "Por instalar - tocar instala"));
+    lv_label_set_text_fmt(s_cat_rows[i], "%s\n%s", cat_name(i), st);
 }
 void charm_catalog_refresh(void)
 {
@@ -612,7 +759,7 @@ void charm_catalog_refresh(void)
 static void catalog_install_task(void *arg)
 {
     int i = (int)(intptr_t)arg;
-    snprintf(s_cat_status, sizeof(s_cat_status), "A instalar %s...", s_catalog[i].name);
+    snprintf(s_cat_status, sizeof(s_cat_status), cat_tr("Installing %s...", "A instalar %s..."), cat_name(i));
     uint8_t *buf = heap_caps_malloc(s_catalog[i].len, MALLOC_CAP_SPIRAM);
     bool ok = false;
     if (buf) {
@@ -624,9 +771,11 @@ static void catalog_install_task(void *arg)
         if (ok) buf = NULL; /* store owns it */
     }
     snprintf(s_cat_status, sizeof(s_cat_status), ok
-        ? "%s instalada" : "Erro a instalar %s", s_catalog[i].name);
+        ? cat_tr("%s installed", "%s instalada")
+        : cat_tr("Error installing %s", "Erro a instalar %s"), cat_name(i));
     if (buf) heap_caps_free(buf);
     s_cat_cache_valid = false;
+    atomic_store(&s_cat_busy_idx, -1);
     atomic_store(&s_cat_busy, false);
     vTaskDelete(NULL);
 }
@@ -634,10 +783,13 @@ static void catalog_remove_cb(lv_event_t *e)
 {
     int i = (int)(intptr_t)lv_event_get_user_data(e);
     if (!catalog_installed(s_catalog[i].id)) return;
+    snprintf(s_cat_status, sizeof(s_cat_status),
+             cat_tr("Removing %s...", "A remover %s..."), cat_name(i));
     charm_origin_t o = { .from = 2 };
     bool ok = muse_apps_store_remove(&o, s_catalog[i].id);
     snprintf(s_cat_status, sizeof(s_cat_status), ok
-        ? "%s removida" : "Erro a remover %s", s_catalog[i].name);
+        ? cat_tr("%s removed", "%s removida")
+        : cat_tr("Error removing %s", "Erro a remover %s"), cat_name(i));
     s_cat_cache_valid = false;
     charm_catalog_refresh();
 }
@@ -646,19 +798,49 @@ static void catalog_row_cb(lv_event_t *e)
     int i = (int)(intptr_t)lv_event_get_user_data(e);
     if (catalog_installed(s_catalog[i].id)) {
         charm_origin_t o = { .from = 2 };
-        muse_apps_store_open(&o, s_catalog[i].id);
+        snprintf(s_cat_status, sizeof(s_cat_status),
+                 cat_tr("Opening %s...", "A abrir %s..."), cat_name(i));
+        /* Close the tools overlay first (same as Camera): it lives on
+         * lv_layer_top and would cover the running WASM app, which
+         * looked exactly like "installed but does not open". */
+        charm_tool_close_cb(NULL);
+        if (!muse_apps_store_open(&o, s_catalog[i].id)) {
+            snprintf(s_cat_status, sizeof(s_cat_status),
+                     cat_tr("Error opening %s", "Erro a abrir %s"), cat_name(i));
+            charm_tool_open(11); /* back to catalog, error visible */
+        } else {
+            muse_state_set_caption("%s", s_cat_status);
+        }
         return;
     }
     if (atomic_exchange(&s_cat_busy, true)) return;
+    atomic_store(&s_cat_busy_idx, i);
+    snprintf(s_cat_status, sizeof(s_cat_status),
+             cat_tr("Installing %s...", "A instalar %s..."), cat_name(i));
+    catalog_row_text(i); /* immediate feedback, before the task runs */
     /* Internal stack, NOT PSRAM: installing writes LittleFS/flash,
      * which disables the cache; a PSRAM stack would panic mid-write
      * (same root cause as the OTA reboot, 2026-12-29). On failure
      * clear busy instead of wedging. */
     if (xTaskCreate(catalog_install_task, "cat_install", 8192,
                     (void *)(intptr_t)i, 3, NULL) != pdPASS) {
+        atomic_store(&s_cat_busy_idx, -1);
         atomic_store(&s_cat_busy, false);
-        snprintf(s_cat_status, sizeof(s_cat_status), "Erro: sem memoria");
+        snprintf(s_cat_status, sizeof(s_cat_status), "%s", cat_tr("Error: out of memory", "Erro: sem memoria"));
+        catalog_row_text(i);
     }
+}
+/* Called every frame while the catalog is open: when the install
+ * status changes, show it and refresh row states once (installing /
+ * installed / error must be visible without leaving the page). */
+void charm_catalog_tick(void)
+{
+    if (!s_cat_status_lbl) return;
+    if (!strcmp(s_cat_shown_status, s_cat_status)) return;
+    strlcpy(s_cat_shown_status, s_cat_status, sizeof(s_cat_shown_status));
+    lv_label_set_text(s_cat_status_lbl, s_cat_status);
+    if (!atomic_load(&s_cat_busy)) charm_catalog_refresh();
+    else for (size_t i = 0; i < CATALOG_N; i++) catalog_row_text(i);
 }
 lv_obj_t *charm_catalog_build(lv_obj_t *root)
 {
@@ -671,6 +853,7 @@ lv_obj_t *charm_catalog_build(lv_obj_t *root)
     lv_obj_clear_flag(grid, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_t *title = lv_label_create(grid);
     lv_label_set_text(title, "Apps");
+    lv_obj_set_style_text_font(title, muse_lang_montserrat(&lv_font_montserrat_20), 0);
     lv_obj_set_style_text_color(title, lv_color_hex(0x9fd8e8), 0);
     lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 24);
     { /* Visible way out: never trap the user in Apps. */
@@ -686,12 +869,13 @@ lv_obj_t *charm_catalog_build(lv_obj_t *root)
       lv_obj_add_event_cb(back, (lv_event_cb_t)charm_tool_close_cb,
                           LV_EVENT_CLICKED, NULL);
       lv_obj_t *bl = lv_label_create(back);
-      lv_label_set_text(bl, "<  Voltar");
+      lv_label_set_text(bl, cat_tr("<  Back", "<  Voltar"));
+      lv_obj_set_style_text_font(bl, muse_lang_montserrat(&lv_font_montserrat_20), 0);
       lv_obj_set_style_text_color(bl, lv_color_hex(0x06202b), 0);
       lv_obj_center(bl);
     }
     lv_obj_t *scroll = lv_obj_create(grid);
-    lv_obj_set_size(scroll, 340, 330); lv_obj_set_pos(scroll, 63, 56);
+    lv_obj_set_size(scroll, 340, 296); lv_obj_set_pos(scroll, 63, 56);
     lv_obj_set_style_bg_opa(scroll, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(scroll, 0, 0);
     lv_obj_set_style_pad_all(scroll, 0, 0);
@@ -711,11 +895,24 @@ lv_obj_t *charm_catalog_build(lv_obj_t *root)
         lv_obj_add_event_cb(btn, catalog_remove_cb, LV_EVENT_LONG_PRESSED,
                             (void *)(intptr_t)i);
         s_cat_rows[i] = lv_label_create(btn);
+        /* PT fallback font: app names carry accents (Nivel, Cronometro,
+         * Metronomo) and the default theme font draws them as boxes. */
+        lv_obj_set_style_text_font(s_cat_rows[i],
+            muse_lang_montserrat(&lv_font_montserrat_16), 0);
         lv_obj_set_style_text_align(s_cat_rows[i], LV_TEXT_ALIGN_CENTER, 0);
         lv_obj_set_style_text_color(s_cat_rows[i], lv_color_hex(0xcfe8f2), 0);
         catalog_row_text(i);
         lv_obj_center(s_cat_rows[i]);
     }
+    s_cat_status_lbl = lv_label_create(grid);
+    lv_obj_set_style_text_font(s_cat_status_lbl,
+        muse_lang_montserrat(&lv_font_montserrat_16), 0);
+    lv_obj_set_style_text_color(s_cat_status_lbl, lv_color_hex(0xf2e14e), 0);
+    lv_obj_set_style_text_align(s_cat_status_lbl, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_width(s_cat_status_lbl, 360);
+    lv_obj_align(s_cat_status_lbl, LV_ALIGN_TOP_MID, 0, 360);
+    lv_label_set_text(s_cat_status_lbl, s_cat_status);
+    strlcpy(s_cat_shown_status, s_cat_status, sizeof(s_cat_shown_status));
     return grid;
 }
 const char *charm_catalog_status(void) { return s_cat_status; }

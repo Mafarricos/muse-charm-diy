@@ -13,6 +13,9 @@ int charm_ota_state(void);
  * and the version being installed ("" when none). The SDK reports no
  * byte progress, so elapsed time is the visible progress signal. */
 int charm_ota_install_secs(void);
+/* Download progress 0-100 (patch 0013 exposes bytes in the SDK OTA
+ * task); 0 before the body starts / when not installing. */
+int charm_ota_progress_pct(void);
 const char *charm_ota_target(void);
 /* Short failure reason for the round screen ("Wi-Fi", "network",
  * "download"); "" when none. Kept tiny so the row never clips. */

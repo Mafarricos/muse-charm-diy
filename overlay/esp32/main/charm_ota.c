@@ -63,6 +63,11 @@ int charm_ota_install_secs(void)
     return (int)((esp_timer_get_time() - s_install_start_us) / 1000000);
 }
 const char *charm_ota_target(void) { return s_target; }
+int charm_ota_progress_pct(void)
+{
+    extern int ota_progress_pct(void); /* SDK, patch 0013 */
+    return s_state == 3 ? ota_progress_pct() : 0;
+}
 const char *charm_ota_error(void) { return s_error; }
 
 /* Extract "key":"value" from a flat JSON object. Returns false if absent. */
