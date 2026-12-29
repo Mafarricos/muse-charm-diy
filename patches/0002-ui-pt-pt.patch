@@ -1,8 +1,46 @@
+diff --git a/esp32/components/muse/muse_app_view.c b/esp32/components/muse/muse_app_view.c
+index 16af64ac..5b2aa885 100644
+--- a/esp32/components/muse/muse_app_view.c
++++ b/esp32/components/muse/muse_app_view.c
+@@ -15,6 +15,7 @@
+  */
+ 
+ #include "muse_app_view.h"
++#include "muse_lang.h"
+ 
+ #include <stdatomic.h>
+ #include <string.h>
+@@ -185,7 +186,7 @@ bool muse_app_view_open(const muse_app_view_cbs_t *cbs)
+         if (label) {
+             lv_obj_set_size(s_close, 64, 34);
+             lv_obj_align(s_close, LV_ALIGN_TOP_MID, 0, 8);
+-            lv_label_set_text(label, "Close");
++            lv_label_set_text(label, muse_lang_menu("Close"));
+             lv_obj_center(label);
+             lv_obj_add_event_cb(s_close, on_close_click, LV_EVENT_CLICKED, NULL);
+         } else {
+diff --git a/esp32/components/muse/muse_home.c b/esp32/components/muse/muse_home.c
+index e10f1994..0e60182c 100644
+--- a/esp32/components/muse/muse_home.c
++++ b/esp32/components/muse/muse_home.c
+@@ -1190,6 +1190,7 @@ int muse_home_line_y(void)
+ 
+ static void set_label(lv_obj_t *l, const char *text)
+ {
++    text = muse_lang_status(text);   /* muse-charm-diy: home state lines */
+     if (strcmp(lv_label_get_text(l), text) != 0) {
+         lv_label_set_text(l, text);
+     }
 diff --git a/esp32/components/muse/muse_lang.c b/esp32/components/muse/muse_lang.c
-index 72ca51cd..a3a7bb58 100644
+index 72ca51cd..2d69dbcb 100644
 --- a/esp32/components/muse/muse_lang.c
 +++ b/esp32/components/muse/muse_lang.c
-@@ -21,6 +21,7 @@
+@@ -17,10 +17,12 @@
+ #include "muse_lang.h"
+ 
+ #include <stddef.h>
++#include <stdio.h>
+ #include <stdint.h>
  #include <string.h>
  
  #include "muse_text.h"
@@ -10,7 +48,7 @@ index 72ca51cd..a3a7bb58 100644
  #include "sdkconfig.h"
  #if !CONFIG_MUSE_UI_FREEINK
  #include "lvgl.h"
-@@ -217,319 +218,41 @@ static const muse_lang_entry_t MENU[] = {
+@@ -217,324 +219,61 @@ static const muse_lang_entry_t MENU[] = {
  };
  
  #elif CONFIG_MUSE_UI_LANG_PT_BR
@@ -361,7 +399,27 @@ index 72ca51cd..a3a7bb58 100644
      for (size_t i = 0; i < n; i++) {
          if (!strcmp(t[i].en, en)) {
              return t[i].text;
-@@ -589,11 +312,21 @@ const lv_font_t *muse_lang_montserrat(const lv_font_t *font)
+         }
+     }
++#if CONFIG_MUSE_UI_LANG_PT_BR
++    /* muse-charm-diy: a leading LVGL symbol (3-byte UTF-8, e.g. the back
++     * chevron page() puts before a sub-page title) must not defeat the
++     * lookup: translate the rest and put the symbol back. The caller
++     * copies the text into its label at once. */
++    const unsigned char *u = (const unsigned char *)en;
++    if (u[0] == 0xEF && u[1] >= 0x81 && u[1] <= 0x83 && u[3] == ' ') {
++        const char *rest = lookup(t, n, en + 4);
++        if (rest != en + 4) {
++            static char buf[160];
++            snprintf(buf, sizeof(buf), "%.4s%s", en, rest);
++            return buf;
++        }
++    }
++#endif
+     return en;
+ }
+ 
+@@ -589,11 +328,21 @@ const lv_font_t *muse_lang_montserrat(const lv_font_t *font)
          { &lv_font_montserrat_28, &LANG_FONT(28) },
      };
      static lv_font_t copies[sizeof(SIZES) / sizeof(SIZES[0])];
@@ -398,8 +456,112 @@ index f26ecf92..f04ec0a5 100644
  
  /* Captions ("CAN'T REACH MUSE"). */
  const char *muse_lang_message(const char *en);
+diff --git a/esp32/components/muse/muse_menu.c b/esp32/components/muse/muse_menu.c
+index 61b2b656..d02ef67e 100644
+--- a/esp32/components/muse/muse_menu.c
++++ b/esp32/components/muse/muse_menu.c
+@@ -364,7 +364,7 @@ static void value_text(int item, char *buf, size_t n)
+         int secs;
+         muse_call_phase_t call = muse_call_phase(&secs);
+         if (call == MUSE_CALL_LIVE) {
+-            snprintf(buf, n, "End %d:%02d", secs / 60, secs % 60);
++            snprintf(buf, n, muse_lang_menu("End %d:%02d"), secs / 60, secs % 60);
+         } else {
+             strlcpy(buf, call != MUSE_CALL_NONE ? "End" : muse_call_available() ? "Start" : "No phone", n);
+         }
+diff --git a/esp32/components/muse/muse_options_ui.c b/esp32/components/muse/muse_options_ui.c
+index 3a5643dc..b97ea97a 100644
+--- a/esp32/components/muse/muse_options_ui.c
++++ b/esp32/components/muse/muse_options_ui.c
+@@ -16,6 +16,7 @@
+ 
+ #include "muse_theme_lvgl.h"
+ #include "muse_options_ui.h"
++#include "muse_lang.h"
+ #include "muse_options.h"
+ #include "muse_state.h"
+ #include <stdint.h>
+@@ -86,7 +87,7 @@ static void select_option(lv_event_t *e)
+ static lv_obj_t *label(lv_obj_t *parent, const char *text)
+ {
+     lv_obj_t *obj = lv_label_create(parent);
+-    lv_label_set_text(obj, text);
++    lv_label_set_text(obj, muse_lang_menu(text));
+     lv_obj_set_width(obj, lv_pct(100));
+     lv_label_set_long_mode(obj, LV_LABEL_LONG_MODE_WRAP);
+     lv_obj_set_style_text_font(obj, s_font, 0);
+diff --git a/esp32/components/muse/muse_passcode_ui.c b/esp32/components/muse/muse_passcode_ui.c
+index d358d8dd..0fe5c546 100644
+--- a/esp32/components/muse/muse_passcode_ui.c
++++ b/esp32/components/muse/muse_passcode_ui.c
+@@ -15,6 +15,7 @@
+  */
+ 
+ #include "muse_passcode_ui.h"
++#include "muse_lang.h"
+ 
+ #include <math.h>
+ #include <stdio.h>
+@@ -151,7 +152,7 @@ static lv_obj_t *text_at(lv_obj_t *parent, const lv_font_t *f, uint32_t color, c
+     lv_obj_set_style_text_font(l, f, 0);
+     lv_obj_set_style_text_color(l, lv_color_hex(color), 0);
+     lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+-    lv_label_set_text(l, t);
++    lv_label_set_text(l, muse_lang_menu(t));
+     lv_obj_align(l, LV_ALIGN_TOP_MID, (int)lround(x - s_g.cx), caps_top - muse_type_ink_top(f, 'H'));
+     return l;
+ }
+@@ -243,7 +244,7 @@ static void set_prompt(const char *text, uint32_t color)
+     char two[96];
+     int n = prompt_lines(text, bottom);
+     if (n == 2 && !split2(s_f_prompt, text, two, sizeof(two))) n = 1;
+-    lv_label_set_text(s_prompt, n == 2 ? two : text);
++    lv_label_set_text(s_prompt, n == 2 ? two : muse_lang_menu(text));
+     lv_obj_set_style_text_color(s_prompt, lv_color_hex(color), 0);
+     lv_obj_set_style_text_line_space(s_prompt, pitch - lv_font_get_line_height(s_f_prompt), 0);
+     int first = bottom - s_prompt_caps - (n - 1) * pitch;
+@@ -545,7 +546,7 @@ static void wrong(const char *text, after_t after)
+ 
+ static void toast(const char *text)
+ {
+-    lv_label_set_text(lv_obj_get_child(s_toast, 0), text);
++    lv_label_set_text(lv_obj_get_child(s_toast, 0), muse_lang_menu(text));
+     lv_obj_remove_flag(s_toast, LV_OBJ_FLAG_HIDDEN);
+     lv_obj_move_foreground(s_toast);
+     s_toast_up = true;
+@@ -752,8 +753,8 @@ static void reset_text(bool armed)
+     int vw = text_w(G.value, "Tap twice") + vgap;
+     bool value = text_w(G.label, "Reset pairing") <= colw - 2 * G.pad - G.icon_px - G.icon_gap - vw;
+     lv_obj_set_flag(s_reset_val, LV_OBJ_FLAG_HIDDEN, !value);
+-    lv_label_set_text(s_reset_val, armed ? "Tap again" : "Tap twice");
+-    lv_label_set_text(label, armed && !value ? "Tap again" : "Reset pairing");
++    lv_label_set_text(s_reset_val, muse_lang_menu(armed ? "Tap again" : "Tap twice"));
++    lv_label_set_text(label, muse_lang_menu(armed && !value ? "Tap again" : "Reset pairing"));
+     muse_settings_ui_card_fit(s_reset_card, colw, value ? vw : 0);
+ }
+ 
+@@ -761,7 +762,7 @@ static void on_reset(lv_event_t *e)
+ {
+     (void)e;
+     if (s_reset_armed && since(s_t_reset) < T_RESET_MS) {
+-        lv_label_set_text(lv_obj_get_child(s_reset_card, 1), "Resetting...");
++        lv_label_set_text(lv_obj_get_child(s_reset_card, 1), muse_lang_menu("Resetting..."));
+         lv_obj_add_flag(s_reset_val, LV_OBJ_FLAG_HIDDEN);
+         ESP_LOGI(TAG, "Forgot passcode: Reset pairing");
+         muse_link_reset_setup();   /* erases the passcode with the pairing (app.c), then restarts */
+@@ -813,8 +814,8 @@ static void open_forgot(void)
+     lv_obj_set_style_text_line_space(body, pitch - lv_font_get_line_height(s_f_small), 0);
+     lv_obj_set_width(body, w);
+     lv_label_set_long_mode(body, LV_LABEL_LONG_MODE_WRAP);
+-    lv_label_set_text(body, "Reset pairing erases the passcode and this gadget's pairing. Then set it up again in the "
+-                            "Muse app.");
++    lv_label_set_text(body, muse_lang_menu("Reset pairing erases the passcode and this gadget's pairing. Then set it up again in the "
++                            "Muse app."));
+     lv_obj_align(body, LV_ALIGN_TOP_MID, 0, G.list_top - muse_type_ink_top(s_f_small, 'H'));
+     lv_obj_update_layout(body);
+     int lines = (lv_obj_get_height(body) + pitch / 2) / pitch;
 diff --git a/esp32/components/muse/muse_settings_ui.c b/esp32/components/muse/muse_settings_ui.c
-index 48d160c3..27375ca9 100644
+index 48d160c3..23aba328 100644
 --- a/esp32/components/muse/muse_settings_ui.c
 +++ b/esp32/components/muse/muse_settings_ui.c
 @@ -305,6 +305,26 @@ static bool s_going_back;
@@ -429,6 +591,83 @@ index 48d160c3..27375ca9 100644
  static lv_obj_t *s_home_face;   /* Watch face */
  static int64_t s_power_armed_us, s_restart_armed_us;
  #if CONFIG_MUSE_VIDEO
+@@ -1531,7 +1551,7 @@ static void tick_phone(void)
+                 lv_qrcode_set_light_color(qr, lv_color_white());
+                 if (lv_qrcode_update(qr, text, strlen(text)) != LV_RESULT_OK) lv_obj_delete(qr);
+             }
+-            snprintf(text, sizeof(text), "%s\nPassword: %s", v.ssid, v.key);
++            snprintf(text, sizeof(text), "%s\n%s: %s", v.ssid, T("Password"), v.key);
+             note(s_phone_list, text);
+             network_proxy_wipe(text, sizeof(text));
+             note(s_phone_list, "No page? Open http://192.168.4.1\nBack to cancel");
+@@ -2051,7 +2071,7 @@ static void tick_muse(void)
+     char sdk_fp[MUSE_LINK_FP_HEX];
+     bool sdk = muse_link_sdk_token_fp(&sdk_len, sdk_fp);
+     if (sdk) {
+-        snprintf(buf, sizeof(buf), sdk_fp[0] ? "Set, %u chars\n%s" : "Set, %u chars", sdk_len, sdk_fp);
++        snprintf(buf, sizeof(buf), T(sdk_fp[0] ? "Set, %u chars\n%s" : "Set, %u chars"), sdk_len, sdk_fp);
+     }
+     if (s_sdk_token_bad_us && esp_timer_get_time() - s_sdk_token_bad_us < 5000000) {
+         set_text(s_muse_sdk_token, "Not a token");
+@@ -2431,7 +2451,7 @@ static void on_rotation_choice(lv_event_t *e)
+     static const char *const PHRASES[] = { "held upright", "turned 90\xc2\xb0 clockwise", "turned upside down",
+                                            "turned 90\xc2\xb0 counterclockwise" };
+     char prompt[128];
+-    snprintf(prompt, sizeof(prompt), "Set up the screen for the watch %s? Confirming restarts the watch.", PHRASES[q]);
++    snprintf(prompt, sizeof(prompt), T("Set up the screen for the watch %s? Confirming restarts the watch."), T(PHRASES[q]));
+     /* A modal over the Display page, freed with it; the dim layer takes every touch outside the card,
+      * and the screen's own overlays (the sleep cover, the passcode) stay above it. */
+     s_rot_popup = lv_obj_create(s_sleep);
+@@ -2504,7 +2524,7 @@ static lv_obj_t *s_angle_label, *s_upright_label;
+ static void show_angle(void)
+ {
+     static const char *const names[] = {"Upright", "90°", "180°", "270°", "Auto"};
+-    lv_label_set_text(s_angle_label, names[muse_settings_orientation()]);
++    set_text(s_angle_label, names[muse_settings_orientation()]);
+ }
+ 
+ static void on_angle(lv_event_t *e)
+@@ -2514,7 +2534,7 @@ static void on_angle(lv_event_t *e)
+     if (!muse_board->round && (next & 1)) ++next;
+     muse_settings_set_orientation(next);
+     show_angle();
+-    lv_label_set_text(s_upright_label, "Set upright");
++    set_text(s_upright_label, "Set upright");
+ }
+ 
+ static void on_upright(lv_event_t *e)
+@@ -2522,11 +2542,11 @@ static void on_upright(lv_event_t *e)
+     (void)e;
+     int edge = muse_motion_edge();
+     if (muse_settings_orientation() != MUSE_ROTATE_AUTO || edge < 0) {
+-        lv_label_set_text(s_upright_label, "Use Auto and hold upright");
++        set_text(s_upright_label, "Use Auto and hold upright");
+         return;
+     }
+     muse_settings_set_upright(edge);
+-    lv_label_set_text(s_upright_label, "Upright saved");
++    set_text(s_upright_label, "Upright saved");
+ }
+ #endif
+ 
+@@ -2769,7 +2789,7 @@ static void on_chat_new(lv_event_t *e)
+         ESP_LOGI("muse_settings_ui", "chat: %s", id);
+         /* Nothing is sent yet: Muse makes the chat on its first message. */
+         char text[96];
+-        snprintf(text, sizeof(text), "New side chat %.*s starts with your next note.", CHAT_TAG, id);
++        snprintf(text, sizeof(text), T("New side chat %.*s starts with your next note."), CHAT_TAG, id);
+         set_text(s_chat_note, text);
+     }
+     tick_chat();
+@@ -2797,7 +2817,7 @@ static void build_talk_page(lv_obj_t *tile)
+         lv_obj_set_style_text_color(s_talk_checks[i], lv_color_hex(COLOR_ACCENT), 0);
+     }
+     char text[128];
+-    snprintf(text, sizeof(text), "Hold Muse on the screen, or the %s button, to talk.", muse_board->talk_button);
++    snprintf(text, sizeof(text), T("Hold Muse on the screen, or the %s button, to talk."), muse_board->talk_button);
+     note(list, text);
+     if (muse_board->buzz) {
+         s_haptics_sw = switch_row(list, "Vibrate to talk", muse_settings_haptics(), on_haptics_sw);
 @@ -2960,6 +2980,9 @@ static void build_pass_lock_page(lv_obj_t *tile)
  /* ---------- About ---------- */
  
@@ -460,6 +699,42 @@ index 48d160c3..27375ca9 100644
      muse_ble_status_t b;
      muse_ble_status(&b);
      set_text(s_about_id, b.name);
+@@ -3383,7 +3413,7 @@ static void build_vib_page(lv_obj_t *tile)
+     lv_obj_set_style_pad_row(h, 2, 0);
+     mght_actuator_text(&s_vib_caps, buf, sizeof(buf));
+     label(h, s_font_label, COLOR_TEXT, buf);
+-    snprintf(buf, sizeof(buf), "Shortest pulse %u ms", (unsigned)s_vib_caps.min_on_ms);
++    snprintf(buf, sizeof(buf), T("Shortest pulse %u ms"), (unsigned)s_vib_caps.min_on_ms);
+     label(h, s_font_value, COLOR_DIM, buf);
+ 
+     note(list, "Pulses");
+@@ -3395,7 +3425,7 @@ static void build_vib_page(lv_obj_t *tile)
+             /* Shorter than the actuator renders: drawn dim, played lengthened. */
+             lv_obj_set_style_text_color(row_label(s_vib_pulse[i]), lv_color_hex(COLOR_DIM), 0);
+             lv_obj_set_style_max_width(v, s_list_w * 2 / 3, 0);
+-            snprintf(buf, sizeof(buf), "lengthened to %u ms", (unsigned)mght_pulse_played_ms(&s_vib_caps, VIB_PULSES[i]));
++            snprintf(buf, sizeof(buf), T("lengthened to %u ms"), (unsigned)mght_pulse_played_ms(&s_vib_caps, VIB_PULSES[i]));
+             set_text(v, buf);
+         }
+     }
+@@ -3407,7 +3437,7 @@ static void build_vib_page(lv_obj_t *tile)
+         uint32_t ms = mght_preset_ms(&s_vib_caps, (uint8_t)p);
+         if (p == MGHT_PRESET_RING) {
+             s_vib_ring_val = v;
+-            snprintf(buf, sizeof(buf), "up to %u s", (unsigned)(ms / 1000));
++            snprintf(buf, sizeof(buf), T("up to %u s"), (unsigned)(ms / 1000));
+         } else {
+             snprintf(buf, sizeof(buf), "%u ms", (unsigned)ms);
+         }
+@@ -3450,7 +3480,7 @@ static void tick_vib(void)
+         lv_obj_set_style_border_width(ring, ringing ? 2 : 0, 0);
+     }
+     char buf[24];
+-    snprintf(buf, sizeof(buf), "up to %u s", (unsigned)(mght_preset_ms(&s_vib_caps, MGHT_PRESET_RING) / 1000));
++    snprintf(buf, sizeof(buf), T("up to %u s"), (unsigned)(mght_preset_ms(&s_vib_caps, MGHT_PRESET_RING) / 1000));
+     set_text(s_vib_ring_val, ringing ? "tap to stop" : buf);
+ }
+ #else
 @@ -3464,6 +3494,9 @@ static void forget_controls(lv_obj_t *p)
  {
      if (p == s_aboutp) {
@@ -470,6 +745,37 @@ index 48d160c3..27375ca9 100644
          s_fw_taps = 0;
      } else if (p == s_dev) {
          s_dev_sw = s_dev_tests = NULL;
+@@ -3534,10 +3567,10 @@ static void format_wg1200_telemetry(char *buf, size_t cap)
+                      (double)st.uv_index);
+         }
+     } else if (st.bmp390_valid) {
+-        snprintf(buf, cap, "%.1fhPa (waiting for outdoor station).",
++        snprintf(buf, cap, T("%.1fhPa (waiting for outdoor station)."),
+                  (double)st.indoor_pressure_hpa);
+     } else {
+-        snprintf(buf, cap, "Sensors initializing.");
++        snprintf(buf, cap, T("Sensors initializing."));
+     }
+ }
+ 
+@@ -3886,7 +3919,7 @@ static void on_tests_img(lv_event_t *e)
+     char why[96];
+     if (!muse_link_image_ask(why, sizeof(why)) && s_tests_img_note) {
+         char line[128];
+-        snprintf(line, sizeof(line), "Can't ask: %s.", why);
++        snprintf(line, sizeof(line), T("Can't ask: %s."), why);
+         set_text(s_tests_img_note, line);
+     }
+ }
+@@ -4070,7 +4103,7 @@ static void on_about_fw(lv_event_t *e)
+     }
+     char buf[48];
+     int left = DEV_TAPS - s_fw_taps;
+-    snprintf(buf, sizeof(buf), "%d more tap%s for developer mode", left, left == 1 ? "" : "s");
++    snprintf(buf, sizeof(buf), T("%d more tap%s for developer mode"), left, left == 1 ? "" : "s");
+     set_text(s_about_note, buf);
+ }
+ 
 @@ -4196,6 +4229,11 @@ static void build_home(lv_obj_t *tile)
      }
  #endif
@@ -482,7 +788,15 @@ index 48d160c3..27375ca9 100644
      if (muse_board->power_off) {
          s_power_armed_us = 0;
          icon_row(list, MUSE_ICON_POWER, "Power off", &s_home_power, on_power_row, NULL);
-@@ -4324,7 +4362,20 @@ static void tick_home(void)
+@@ -4317,14 +4355,27 @@ static void tick_home(void)
+         muse_call_phase_t call = muse_call_phase(&call_s);
+         if (call == MUSE_CALL_LIVE) {
+             char t[32];
+-            snprintf(t, sizeof(t), "End %d:%02d", call_s / 60, call_s % 60);
++            snprintf(t, sizeof(t), T("End %d:%02d"), call_s / 60, call_s % 60);
+             set_text(s_home_call, t);
+         } else {
+             set_text(s_home_call, call != MUSE_CALL_NONE ? "End" : muse_call_available() ? "Start" : "No phone");
          }
      }
  #endif
@@ -503,3 +817,173 @@ index 48d160c3..27375ca9 100644
      if (s_home_wifi && w.state == MUSE_WIFI_CONNECTED) {
          set_text(s_about, w.ip);
      } else {
+diff --git a/esp32/components/muse/muse_ui.c b/esp32/components/muse/muse_ui.c
+index ec8300c9..970dc153 100644
+--- a/esp32/components/muse/muse_ui.c
++++ b/esp32/components/muse/muse_ui.c
+@@ -3747,7 +3747,7 @@ static void build_overlays(void)
+     lv_obj_set_style_radius(s_camera_hint, 18, 0);
+     lv_obj_add_flag(s_camera_hint, LV_OBJ_FLAG_HIDDEN);
+     lv_obj_t *hint_text = lv_label_create(s_camera_hint);
+-    lv_label_set_text(hint_text, "Tap to take a photo");
++    lv_label_set_text(hint_text, muse_lang_menu("Tap to take a photo"));
+     lv_obj_center(hint_text);
+     lv_obj_add_event_cb(s_camera_hint, on_camera_hint_clicked, LV_EVENT_CLICKED, NULL);
+ #endif
+@@ -3766,7 +3766,7 @@ static void build_overlays(void)
+         s_end_hint_lbl = make_label(scr, &lv_font_montserrat_14, 0x70baff);
+         lv_obj_set_style_text_align(s_talk_hint_lbl, LV_TEXT_ALIGN_CENTER, 0);
+         lv_obj_set_style_text_align(s_end_hint_lbl, LV_TEXT_ALIGN_CENTER, 0);
+-        lv_label_set_text(s_end_hint_lbl, "End call");
++        lv_label_set_text(s_end_hint_lbl, muse_lang_menu("End call"));
+         lv_obj_add_flag(s_talk_hint_lbl, LV_OBJ_FLAG_HIDDEN);
+         lv_obj_add_flag(s_end_hint_lbl, LV_OBJ_FLAG_HIDDEN);
+ #endif
+@@ -3798,7 +3798,7 @@ static void build_overlays(void)
+     lv_obj_set_width(s_notify_title, lv_pct(100));
+     lv_label_set_long_mode(s_notify_title, LV_LABEL_LONG_MODE_WRAP);
+     lv_obj_remove_flag(s_notify_title, LV_OBJ_FLAG_CLICKABLE);
+-    lv_label_set_text(s_notify_title, "MUSE NOTIFICATION");
++    lv_label_set_text(s_notify_title, muse_lang_menu("MUSE NOTIFICATION"));
+ 
+     s_notify_msg = make_label(s_notify_card, font_pick(&lv_font_montserrat_20, FONT_COMPACT), COLOR_LIT);
+     lv_obj_set_width(s_notify_msg, lv_pct(100));
+@@ -3809,7 +3809,7 @@ static void build_overlays(void)
+ 
+     s_notify_footer = make_label(s_notify_card, font_pick(&lv_font_montserrat_14, FONT_COMPACT), COLOR_DIM);
+     lv_obj_remove_flag(s_notify_footer, LV_OBJ_FLAG_CLICKABLE);
+-    lv_label_set_text(s_notify_footer, "Tap to dismiss");
++    lv_label_set_text(s_notify_footer, muse_lang_menu("Tap to dismiss"));
+ #endif
+ 
+ #if CONFIG_MUSE_VOICE_SESSION
+@@ -4303,8 +4303,8 @@ static void update_chrome(float now)
+          * download mode (the physical recovery tier, kept as it is). */
+         const char *hint = s_small ? "Power on" : "4 s starts update mode";
+         if (strcmp("Let go", lv_label_get_text(s_pair_code)) != 0 || strcmp(hint, lv_label_get_text(s_pair_hint)) != 0) {
+-            lv_label_set_text(s_pair_code, "Let go");
+-            lv_label_set_text(s_pair_title, "Power");
++            lv_label_set_text(s_pair_code, muse_lang_menu("Let go"));
++            lv_label_set_text(s_pair_title, muse_lang_menu("Power"));
+             lv_label_set_text(s_pair_hint, hint);
+         }
+     } else if (b.passkey || confirm) {
+diff --git a/esp32/components/muse_apps/muse_apps_launcher.c b/esp32/components/muse_apps/muse_apps_launcher.c
+index 7d6838af..68165ff0 100644
+--- a/esp32/components/muse_apps/muse_apps_launcher.c
++++ b/esp32/components/muse_apps/muse_apps_launcher.c
+@@ -45,6 +45,7 @@
+ #include "muse_apps_icons.h"
+ #include "muse_apps_priv.h"
+ #include "muse_board.h"
++#include "muse_lang.h"
+ #include "muse_text.h"
+ 
+ #define NOTE_MS 3500
+@@ -325,7 +326,7 @@ static void build_rows(void)
+     lv_obj_clean(s_list);
+     memset(s_rows, 0, sizeof(s_rows));
+     if (!s_count) {
+-        lv_obj_t *empty = label(s_list, L.font, COLOR_DIM, "No apps yet.\nAsk Muse to make you one.");
++        lv_obj_t *empty = label(s_list, L.font, COLOR_DIM, muse_lang_menu("No apps yet.\nAsk Muse to make you one."));
+         lv_obj_set_width(empty, lv_pct(100));
+         lv_label_set_long_mode(empty, LV_LABEL_LONG_MODE_WRAP);
+         lv_obj_set_style_text_align(empty, LV_TEXT_ALIGN_CENTER, 0);
+@@ -339,7 +340,7 @@ static void build_rows(void)
+         s_rows[i] = add_row(i, name, &s_looks[i], initial);
+     }
+     s_looks[s_count] = (look_t){.glyph = NULL, .disc = COLOR_CHIP, .ink = COLOR_DIM};
+-    s_rows[s_count] = add_row(s_count, "Close", &s_looks[s_count], LV_SYMBOL_CLOSE);
++    s_rows[s_count] = add_row(s_count, muse_lang_menu("Close"), &s_looks[s_count], LV_SYMBOL_CLOSE);
+ }
+ 
+ static void show_selection(void)
+@@ -384,12 +385,12 @@ static void set_hints(void)
+     }
+     bool kb = muse_board->keyboard;
+     if (s_view == VIEW_ASK) {
+-        lv_label_set_text(s_hint_down, kb ? "Esc Cancel" : "Cancel");
+-        lv_label_set_text(s_hint_select, kb ? "Enter Remove" : "Remove");
++        lv_label_set_text(s_hint_down, muse_lang_menu(kb ? "Esc Cancel" : "Cancel"));
++        lv_label_set_text(s_hint_select, muse_lang_menu(kb ? "Enter Remove" : "Remove"));
+         lv_obj_set_style_text_color(s_hint_select, lv_color_hex(COLOR_DANGER), 0);
+     } else {
+-        lv_label_set_text(s_hint_down, kb ? "Esc Close" : LV_SYMBOL_DOWN " Next");
+-        lv_label_set_text(s_hint_select, kb ? "Enter Open" : s_sel == s_count ? "Close" : "Open");
++        lv_label_set_text(s_hint_down, muse_lang_menu(kb ? "Esc Close" : LV_SYMBOL_DOWN " Next"));
++        lv_label_set_text(s_hint_select, muse_lang_menu(kb ? "Enter Open" : s_sel == s_count ? "Close" : "Open"));
+         lv_obj_set_style_text_color(s_hint_select, lv_color_hex(COLOR_TEXT), 0);
+     }
+ }
+@@ -411,7 +412,7 @@ static void build_ask(void)
+     lv_obj_set_width(s_ask_name, lv_pct(100));
+     lv_obj_set_style_text_align(s_ask_name, LV_TEXT_ALIGN_CENTER, 0);
+     lv_label_set_long_mode(s_ask_name, LV_LABEL_LONG_MODE_DOTS);
+-    lv_obj_t *q = label(s_ask, L.small ? FONT_SMALL : &lv_font_montserrat_14, COLOR_DIM, "Remove from this gadget?");
++    lv_obj_t *q = label(s_ask, L.small ? FONT_SMALL : &lv_font_montserrat_14, COLOR_DIM, muse_lang_menu("Remove from this gadget?"));
+     lv_obj_set_width(q, lv_pct(100));
+     lv_obj_set_style_text_align(q, LV_TEXT_ALIGN_CENTER, 0);
+     lv_label_set_long_mode(q, LV_LABEL_LONG_MODE_WRAP);
+@@ -470,7 +471,7 @@ bool muse_apps_launcher_show(void)
+         int hint_h = L.touch ? 0 : (L.small ? 15 : 40);
+         int title_h = L.small ? 14 : L.row_h * 3 / 4;
+         int top = L.round ? L.inset : title_h, bottom = L.round ? L.inset : hint_h;
+-        s_title = label(s_screen, L.small ? FONT_SMALL : &lv_font_montserrat_20, COLOR_DIM, "Apps");
++        s_title = label(s_screen, L.small ? FONT_SMALL : &lv_font_montserrat_20, COLOR_DIM, muse_lang_menu("Apps"));
+         lv_obj_align(s_title, LV_ALIGN_TOP_MID, 0, L.round ? (L.inset - lv_font_get_line_height(L.small ? FONT_SMALL : &lv_font_montserrat_20)) / 2 + L.pad : L.pad / 2);
+ 
+         s_list = lv_obj_create(s_screen);
+@@ -583,9 +584,9 @@ static void open_row(int row)
+     snprintf(s_last_id, sizeof(s_last_id), "%s", s_apps[row].id);
+     char note[MUSE_APPS_NAME_MAX + 16];
+     if (muse_apps_store_open(&s_origin, s_apps[row].id)) {
+-        snprintf(note, sizeof(note), "Opening %s...", s_apps[row].name);
++        snprintf(note, sizeof(note), muse_lang_menu("Opening %s..."), s_apps[row].name);
+     } else {
+-        snprintf(note, sizeof(note), "Busy: try again");
++        snprintf(note, sizeof(note), "%s", muse_lang_menu("Busy: try again"));
+     }
+     note_locked(note);
+ }
+@@ -611,7 +612,7 @@ static void answer(bool remove)
+     int i = find(s_ask_id);
+     if (remove && i >= 0) {
+         char note[MUSE_APPS_NAME_MAX + 16];
+-        snprintf(note, sizeof(note), muse_apps_store_remove(&s_origin, s_ask_id) ? "Removed %s" : "Busy: try again",
++        snprintf(note, sizeof(note), muse_lang_menu(muse_apps_store_remove(&s_origin, s_ask_id) ? "Removed %s" : "Busy: try again"),
+                  s_apps[i].name);
+         note_locked(note);
+     }
+diff --git a/esp32/main/wifi_portal.html b/esp32/main/wifi_portal.html
+index 04d94d2f..1f2fb3d5 100644
+--- a/esp32/main/wifi_portal.html
++++ b/esp32/main/wifi_portal.html
+@@ -107,4 +107,28 @@ window.addEventListener('pagehide',clearPassword);
+ fetch('/networks',{cache:'no-store'}).then(r=>r.json()).then(data=>{
+   ticket=data.ticket; $('list').textContent=''; data.aps.forEach(row); row(null);
+ }).catch(()=>{$('list').textContent='Could not reach the gadget. Reconnect to the hotspot and reopen http://192.168.4.1.';});
++/* muse-charm-diy: PT-PT when the phone is in Portuguese. */
++if((navigator.language||'').toLowerCase().startsWith('pt')){
++const PT={'Wi-Fi setup':'Configurar Wi-Fi','Choose a network':'Escolhe uma rede',
++'2.4 GHz networks only. Stay connected to this hotspot during setup.':'Só redes de 2,4 GHz. Mantém-te ligado a este hotspot durante a configuração.',
++'Looking for networks…':'A procurar redes…','Network name':'Nome da rede','Wi-Fi password':'Palavra-passe do Wi-Fi',
++'Show password':'Mostrar palavra-passe','Hide password':'Ocultar palavra-passe','No password':'Sem palavra-passe',
++'Send to gadget':'Enviar para o aparelho','Sending…':'A enviar…',
++'The hotspot will close. Confirm the network on your gadget.':'O hotspot vai fechar. Confirma a rede no aparelho.',
++'Check the network name on the gadget and tap Join network. If the name is wrong, use Back to cancel.':'Verifica o nome da rede no aparelho e toca em Entrar na rede. Se o nome estiver errado, volta atrás para cancelar.',
++'Local setup · Your password goes directly to the gadget.':'Configuração local · A palavra-passe vai diretamente para o aparelho.',
++'Join this Wi-Fi network':'Entrar nesta rede Wi-Fi','Other network':'Outra rede','Other network…':'Outra rede…',
++'Secured':'Protegida','Open':'Aberta','Use a network name of 1–32 bytes.':'Usa um nome de rede de 1 a 32 bytes.',
++'Enter 8–63 bytes or a 64-digit hexadecimal key.':'Introduz 8 a 63 bytes ou uma chave hexadecimal de 64 dígitos.',
++'Check the network details and try again.':'Verifica os detalhes da rede e tenta de novo.',
++'Check your gadget':'Verifica o aparelho','The hotspot disconnected.':'O hotspot desligou-se.',
++'Details received. Confirm on your gadget within one minute.':'Detalhes recebidos. Confirma no aparelho dentro de um minuto.',
++'Could not reach the gadget. Reconnect to the hotspot and reopen http://192.168.4.1.':'Não deu para chegar ao aparelho. Volta a ligar-te ao hotspot e reabre http://192.168.4.1.'};
++document.documentElement.lang='pt-PT'; document.title=PT[document.title]||document.title;
++const tr=n=>{if(n.nodeType===3&&PT[n.nodeValue.trim()])n.nodeValue=n.nodeValue.replace(n.nodeValue.trim(),PT[n.nodeValue.trim()]);
++ if(n.childNodes)n.childNodes.forEach(tr);};
++tr(document.body);
++new MutationObserver(ms=>ms.forEach(m=>{tr(m.target);m.addedNodes.forEach(tr);}))
++ .observe(document.body,{subtree:true,childList:true,characterData:true});
++}
+ </script></html>
