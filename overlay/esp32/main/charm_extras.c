@@ -35,8 +35,9 @@ int charm_press_y;
 bool charm_pref_get(const char *key)
 {
     /* Defaults when never set: idle clock, night mode and reactions on
-     * (they are the visible extras); all-messages and beta stay opt-in
-     * (battery / test channel). A stored choice always wins. */
+     * (they are the visible extras); all-messages, beta and AEC
+     * (barge-in, uncalibrated: it cut Muse off) stay opt-in.
+     * A stored choice always wins. */
     bool dflt = !strcmp(key, "idle_clock") || !strcmp(key, "night") ||
                 !strcmp(key, "react");
     nvs_handle_t h;
@@ -134,7 +135,7 @@ void charm_reset_settings(void)
         nvs_commit(h);
         nvs_close(h);
     }
-    static const char *const prefs[] = {"all_msgs", "idle_clock", "night", "beta", "react"};
+    static const char *const prefs[] = {"all_msgs", "idle_clock", "night", "beta", "react", "aec"};
     if (nvs_open("charm", NVS_READWRITE, &h) == ESP_OK) {
         for (size_t i = 0; i < sizeof(prefs) / sizeof(prefs[0]); i++) nvs_erase_key(h, prefs[i]);
         nvs_commit(h);
