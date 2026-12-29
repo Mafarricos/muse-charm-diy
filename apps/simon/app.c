@@ -36,12 +36,12 @@ static void draw_score(void)
 {
     char buf[32], num[12];
     int32_t n = 0;
-    const char *pre = "Nível ";
+    const char *pre = T("Level ");
     while (*pre) buf[n++] = *pre++;
     fmt_int(num, level);
     const char *p = num;
     while (*p) buf[n++] = *p++;
-    pre = "  Recorde ";
+    pre = T("  Best ");
     while (*pre) buf[n++] = *pre++;
     fmt_int(num, best);
     p = num;
@@ -55,7 +55,7 @@ static void show_next(void)
     if (shown >= level) {
         state = 1;
         input_pos = 0;
-        ui_set_text(status_label, P_TEXT, "A tua vez");
+        ui_set_text(status_label, P_TEXT, T("Your turn"));
         return;
     }
     int32_t pad = seq[shown++];
@@ -70,7 +70,7 @@ static void new_game(void)
     seq[0] = rand_below(4);
     state = 0;
     shown = 0;
-    ui_set_text(status_label, P_TEXT, "Observa…");
+    ui_set_text(status_label, P_TEXT, T("Watch…"));
     draw_score();
     sys_timer(1, 600, 0);
 }
@@ -85,7 +85,7 @@ static void next_level(void)
         seq[level++] = rand_below(4);
     state = 0;
     shown = 0;
-    ui_set_text(status_label, P_TEXT, "Observa…");
+    ui_set_text(status_label, P_TEXT, T("Watch…"));
     draw_score();
     sys_timer(1, 700, 0);
 }
@@ -107,7 +107,7 @@ GADGET_EXPORT(on_start) void on_start(void)
         ui_on(pads[i], UI_CLICKED);
         flash(i, 0);
     }
-    status_label = make_label(UI_ROOT, "Observa…", FONT_20, COL_TEXT,
+    status_label = make_label(UI_ROOT, T("Watch…"), FONT_20, COL_TEXT,
                               size / 2 + 6);
     score_label = make_label(UI_ROOT, "", FONT_14, COL_DIM, size / 2 + 38);
     speaker = dev_find(DEV_SPEAKER);
@@ -138,7 +138,7 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
         sys_timer(3, 180, 0);
         if (pad != seq[input_pos]) {
             state = 2;
-            ui_set_text(status_label, P_TEXT, "Falhaste! Toque para recomeçar");
+            ui_set_text(status_label, P_TEXT, T("Missed! Tap to restart"));
             return;
         }
         if (++input_pos >= level)

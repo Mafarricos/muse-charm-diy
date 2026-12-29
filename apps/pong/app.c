@@ -161,10 +161,10 @@ static void draw(void)
             ball_r * 2, ball_r * 2, RADIUS_CIRCLE, COL_TEXT);
     if (state == 2) {
         text_c(S / 2 - 52, FONT_28, COL_TEXT,
-               score_p > score_a ? "Ganhaste!" : "Perdeste");
-        text_c(S / 2 + 26, FONT_14, COL_TEXT, "Toca para recomeçar");
+               score_p > score_a ? T("You won!") : T("You lost"));
+        text_c(S / 2 + 26, FONT_14, COL_TEXT, T("Tap to restart"));
     } else if (score_p == 0 && score_a == 0 && state == 0) {
-        text_c(by + P + 6, FONT_14, COL_DIM, "Arrasta para mover a raquete");
+        text_c(by + P + 6, FONT_14, COL_DIM, T("Drag to move the paddle"));
     }
 }
 

@@ -219,15 +219,15 @@ static void draw(int32_t now)
 
     text_center(S * 6 / 100, FONT_28, COL_AMBER, "Slot");
     char buf[48];
-    cat_num(buf, "Créditos ", credits, "");
+    cat_num(buf, T("Credits "), credits, "");
     text_center(S * 17 / 100, FONT_20, COL_TEXT, buf);
     text_center(y0 + reel_h + S * 4 / 100, FONT_20,
                 last_prize > 0 && now < win_until ? COL_GREEN : COL_TEXT,
                 message);
     text_center(S * 82 / 100, FONT_14, COL_DIM,
-                "777=150  estrela=60  sino=30");
+                T("777=150  star=60  bell=30"));
     text_center(S * 88 / 100, FONT_14, COL_DIM,
-                "cereja=15  par=4  aposta=5");
+                T("cherry=15  pair=4  bet=5"));
 }
 
 static void finish_spin(void)
@@ -246,15 +246,15 @@ static void finish_spin(void)
         win_until = sys_millis() + 3000;
         char buf[48];
         cat_num(buf, s0 == s1 && s1 == s2 && s0 == REEL_SEVEN
-                    ? "777! Ganhaste +" : "Ganhaste +", prize, "");
+                    ? T("777! You won +") : T("You won +"), prize, "");
         set_message(buf);
         buzz(prize >= 60 ? 250 : 90);
         sys_timer(1, 140, 1);       /* arpejo de vitória (4 notas) */
     } else if (credits >= BET) {
-        set_message("Sem prémio. Toque para girar");
+        set_message(T("No prize. Tap to spin"));
         tone(220, 160, 35);
     } else {
-        set_message("Sem créditos: toque longo repõe");
+        set_message(T("No credits: long tap resets"));
         tone(196, 260, 40);
         buzz(160);
     }
@@ -266,7 +266,7 @@ static void start_spin(void)
     if (spinning || !loaded)
         return;
     if (credits < BET) {
-        set_message("Sem créditos: toque longo repõe");
+        set_message(T("No credits: long tap resets"));
         tone(196, 200, 40);
         buzz(120);
         draw(sys_millis());
@@ -282,7 +282,7 @@ static void start_spin(void)
     spinning = 1;
     spin_start = sys_millis();
     tick_at = spin_start;
-    set_message("A girar…");
+    set_message(T("Spinning…"));
     tone(880, 70, 40);
     buzz(40);
     save_credits();
@@ -294,7 +294,7 @@ static void reset_credits(void)
         return;
     credits = START_CREDITS;
     last_prize = 0;
-    set_message("Créditos repostos. Toque para girar");
+    set_message(T("Credits reset. Tap to spin"));
     tone(660, 120, 45);
     buzz(80);
     save_credits();
@@ -318,11 +318,11 @@ GADGET_EXPORT(on_start) void on_start(void)
     final_pos[1] = 3;
     final_pos[2] = 2;
     stopped[0] = stopped[1] = stopped[2] = 1;
-    set_message("A carregar…");
+    set_message(T("Loading…"));
     load_op = state_load("credits", &saved_credits, sizeof saved_credits);
     if (load_op < 0) {
         loaded = 1;
-        set_message("Toque para girar");
+        set_message(T("Tap to spin"));
     } else {
         sys_timer(3, 1500, 0);      /* rede de segurança se EV_DONE falhar */
     }
@@ -366,7 +366,7 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
         if (!loaded) {
             loaded = 1;
             load_op = -1;
-            set_message("Toque para girar");
+            set_message(T("Tap to spin"));
             draw(sys_millis());
         }
     } else if (type == EV_BUTTON && b == BTN_DOWN) {
@@ -380,8 +380,8 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
         if (b >= (int32_t)sizeof saved_credits
             && saved_credits >= 0 && saved_credits <= 100000)
             credits = saved_credits;
-        set_message(credits >= BET ? "Toque para girar"
-                                   : "Sem créditos: toque longo repõe");
+        set_message(credits >= BET ? T("Tap to spin")
+                                   : T("No credits: long tap resets"));
         draw(sys_millis());
     }
 }

@@ -1,0 +1,205 @@
+# English (source/fallback) TAB translation. Copy to <code>.txt to add a language.
+   Best 	   Recorde 
+  Best 	  Recorde 
+  Streak 	  Sequência 
+ beats	 tempos
+ beats — tap	 tempos — toque
+ day	 dia
+ days	 dias
+ g · slide to adjust	 g · desliza p/ ajustar
+ ms — tap to retry	 ms — toque para repetir
+ points	 pontos
+ pts · streak 	 pts · sequência 
+ · tap clears	 · toque limpa
+/7 in range	/7 no alcance
+2048! Keep going	2048! Continua
+777! You won +	777! Ganhaste +
+777=150  star=60  bell=30	777=150  estrela=60  sino=30
+Age: 	Idade: 
+Aim with your finger	Aponta com o dedo
+All dirty	Todo sujo
+Amber	Âmbar
+As I see it, yes	A meu ver, sim
+Ask again later	Pergunta mais tarde
+BALANCE	EQUILÍBRIO
+BIRD	PÁSSARO
+Best	Recorde
+Best 	Recorde 
+Best: 	Melhor: 
+Better not tell you now	Melhor não te dizer agora
+Bored	Aborrecido
+Boredom	Tédio
+Box 4-4-4-4	Caixa 4-4-4-4
+Breathe in	Inspira
+Breathe out	Expira
+Brown	Castanho
+Calibrated. Tap to recalibrate	Calibrado. Toque para recalibrar
+Call	Telefonar
+Cannot predict now	Não consigo prever
+Chicken	Frango
+Clean	Limpar
+Coin — tap or shake	Moeda — toque ou abane
+Concentrate and ask again	Concentra-te e pergunta outra vez
+Crash!	Bateu!
+Credits 	Créditos 
+Credits reset. Tap to spin	Créditos repostos. Toque para girar
+Cycles: 	Ciclos: 
+Cycles: 0	Ciclos: 0
+Decision	Decisão
+Dice — tap or shake	Dado — toque ou abane
+Dirty	Sujo
+Dishes	Loiça
+Distance 	Distância 
+Don't count on it	Não contes com isso
+Done!	Feito!
+Drag the ship	Arrasta a nave
+Drag to move the paddle	Arrasta para mover a raquete
+Drag: preset	Arrasta: preset
+Dragon Radar	Radar das Esferas
+Eat	Comer
+Everything points to yes	Tudo indica que sim
+Focus	Foco
+Game over	Fim do jogo
+Get ready	Prepara
+Goal 	Meta 
+Goal reached!	Meta atingida!
+Happy!	Feliz!
+Heads	Cara
+Hold	Segura
+Hold 1 s to clear	Segurar 1 s limpa
+Hunger	Fome
+Hungry	Com fome
+Interrupted — tap to resume	Interrompido — toque para retomar
+It is very likely	É muito provável
+Just for fun: no GPS	Brincadeira: sem GPS
+Laundry	Roupa
+Level 	Nível 
+Level cleared! +100	Nível limpo! +100
+Level? Tap to start	Nivelada? Toca para começar
+Lines 	Linhas 
+Listen...	Ouve...
+Loading…	A carregar…
+Long tap: change set	Toque longo: mudar conjunto
+Lunch	Almoço
+Lv 	Nv 
+Missed! Tap to restart	Falhaste! Toque para recomeçar
+Morse · Key	Morse · Chave
+Morse · Listen	Morse · Ouvir
+Most likely	Provavelmente
+My reply is no	A minha resposta é não
+Needs you!	Precisa de ti!
+New	Novo
+Next	Seguinte
+Night red	Vermelho noturno
+No	Não
+No accelerometer on this board	Sem acelerómetro nesta placa
+No accelerometer…	Sem acelerómetro…
+No credits: long tap resets	Sem créditos: toque longo repõe
+No motion	Sem movimentos
+No prize. Tap to spin	Sem prémio. Toque para girar
+No record yet	Sem registo ainda
+No step counter	Sem contador de passos
+No way	Nem pensar
+Noise	Ruído
+Not a letter A-Z	Não é uma letra A-Z
+OK	Está bem
+Off in 	Desligar em 
+Off: never	Desligar: nunca
+Outlook not so good	As perspetivas não são boas
+Pasta	Massa
+Pause	Pausa
+Pause to decode...	Pausa para descodificar...
+Paused	Em pausa
+Paused — tap to resume	Pausa — toque para retomar
+Peak 	Pico 
+Pink	Rosa
+Pizza	Pizza
+Play	Brincar
+Play 	Brincar 
+Press anywhere	Prime em qualquer sítio
+RUNNER	CORREDOR
+Reading accelerometer...	A ler o acelerómetro...
+Reply hazy, try again	Resposta nebulosa, tenta outra vez
+Rest	Descansar
+Round 	Ronda 
+Salad	Salada
+Score	Pontos
+Score 	Pontos 
+Seismograph	Sismógrafo
+Shake or tap	Abana ou toca
+Shake or tap again	Abana ou toca outra vez
+Short tap = dot · long = dash	Toque curto = ponto · longo = traço
+Sides move, centre rotates. Drag moves/drops; swipe down 	Lados move, centro roda. Arrastar move/desce; deslizar baixo 
+Signs point to no	Os sinais dizem que não
+Signs point to yes	Os sinais dizem que sim
+Sleep	Sono
+Sleeping…	A dormir…
+Sleepy	Com sono
+Slide to start	Desliza para começar
+Snow	Neve
+Soup	Sopa
+Speaker busy…	Altifalante ocupado…
+Spinning…	A girar…
+Stopwatch	Cronómetro
+Study	Estudar
+TAP!	TOCA!
+TREMOR!	TREMOR!
+Tails	Coroa
+Tap -/+ or drag	Toque -/+ ou arrasta
+Tap jumps, tap again	Toque salta, toque outra
+Tap to calibrate	Toque para calibrar
+Tap to continue	Toque para continuar
+Tap to flap	Toque para bater a asa
+Tap to restart	Toque para recomeçar
+Tap to retry	Toca para repetir
+Tap to run	Toca para correr
+Tap to spin	Toque para girar
+Tap to start	Toque para começar
+Tap “New”	Toca em «Novo»
+Tap: colour · Long tap: level	Toque: cor · Toque longo: nível
+Tap: pattern	Toque: padrão
+Tap: pause	Toque: pausa
+Tap: type · drag: volume · long: pause	Toque: tipo · arrastar: volume · longo: pausa
+Targets 	Alvos 
+Tasks	Tarefas
+Think of a question…	Pensa numa pergunta…
+Threshold 	Limiar 
+Tilt the board and guide	Inclina a placa e leva
+Time up	Tempo esgotado
+Time! Tap to retry	Tempo! Toque para repetir
+Timer	Temporizador
+Timer: off	Temporizador: desligado
+Too soon! Tap to retry	Cedo demais! Toque para repetir
+Train	Treinar
+Tremors: 	Tremores: 
+Turn face up to wake	Vira para cima p/ acordar
+Very doubtful	Muito duvidoso
+Volume 	Volume 
+Wait for green…	Espera pelo verde…
+Watch…	Observa…
+Wave 	Onda 
+Which letter? (circle repeats)	Que letra foi? (círculo repete)
+White	Branco
+Work!	Trabalha!
+Workouts: 	Treinos: 
+Yes	Sim
+Yes, definitely	Sim, sem dúvida
+You lost	Perdeste
+You may rely on it	Podes contar com isso
+You tripped!	Tropeçaste!
+You won +	Ganhaste +
+You won!	Ganhaste!
+Your turn	A tua vez
+Zoom x	Zoom x
+and hold to shoot	e mantém para disparar
+and pass between the pipes	e passar entre os canos
+born	nascença
+cherry=15  pair=4  bet=5	cereja=15  par=4  aposta=5
+day	dia
+drops now.	cai já.
+g (magnitude)	g (magnitude)
+slide to change mode	desliza para mudar de modo
+steps today	passos hoje
+the ball to the green target	a bola até ao alvo verde
+time in air double-jumps	vez no ar salta duplo
+Sides move, centre rotates. Drag moves/drops; swipe down drops now.	Lados move, centro roda. Arrastar move/desce; deslizar baixo cai já.

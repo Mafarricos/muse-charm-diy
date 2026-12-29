@@ -161,10 +161,10 @@ static void draw(void)
     circle(cx, cy, 3, 0x3DFF7A);
 
     cv_text(canvas, s / 5, s * 4 / 100, s * 3 / 5, FONT_16, 0x3DFF7A,
-            TEXT_ALIGN_CENTER, "Radar das Esferas");
+            TEXT_ALIGN_CENTER, T("Dragon Radar"));
     char buf[48], num[12];
     int32_t n = 0;
-    const char *pre = "Zoom x";
+    const char *pre = T("Zoom x");
     while (*pre) buf[n++] = *pre++;
     fmt_int(num, (int32_t)zoom_factor());
     const char *p = num;
@@ -174,13 +174,13 @@ static void draw(void)
     fmt_int(num, visible);
     p = num;
     while (*p) buf[n++] = *p++;
-    pre = "/7 no alcance";
+    pre = T("/7 in range");
     while (*pre) buf[n++] = *pre++;
     buf[n] = '\0';
     cv_text(canvas, s / 6, s * 90 / 100, s * 2 / 3, FONT_14, 0x2E9E57,
             TEXT_ALIGN_CENTER, buf);
     cv_text(canvas, s / 6, s * 95 / 100, s * 2 / 3, FONT_14, 0x1E7A44,
-            TEXT_ALIGN_CENTER, "Brincadeira: sem GPS");
+            TEXT_ALIGN_CENTER, T("Just for fun: no GPS"));
 }
 
 /* O feixe cruzou a esfera i entre prev_deg e sweep_deg? Compara o sinal

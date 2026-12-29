@@ -1,0 +1,1 @@
+# English is the source language and fallback: keys in code, no entries needed.

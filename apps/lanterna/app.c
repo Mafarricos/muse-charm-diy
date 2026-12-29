@@ -6,7 +6,7 @@
  * Implementação própria. */
 #include "../common.h"
 
-GADGET_MANIFEST("{\"api\":\"1.5\",\"name\":\"lanterna\",\"title\":\"Lanterna\","
+GADGET_MANIFEST("{\"api\":\"1.5\",\"name\":\"lanterna\",\"title\":\"Flashlight\","
                 "\"icon\":\"bolt\",\"color\":\"yellow\",\"uses\":[]}");
 
 #define N_COLORS 3
@@ -14,7 +14,7 @@ GADGET_MANIFEST("{\"api\":\"1.5\",\"name\":\"lanterna\",\"title\":\"Lanterna\","
 
 static const int32_t mode_color[N_COLORS] = {0xFFFFFF, 0xFFAA33, 0x8F1010};
 static const int32_t mode_text[N_COLORS]  = {0x333333, 0x4A2E00, 0xFFD9D0};
-static const char *mode_name[N_COLORS] = {"Branco", "Âmbar", "Vermelho noturno"};
+static const char *mode_name[N_COLORS] = {"White", "Amber", "Night red"};
 static const int32_t level_pct[N_LEVELS] = {100, 60, 30, 12};
 
 static int32_t mode;                   /* 0 branco, 1 âmbar, 2 vermelho */
@@ -26,7 +26,7 @@ static void show_labels(void)
 {
     char buf[48], num[12];
     int32_t n = 0;
-    const char *p = mode_name[mode];
+    const char *p = T(mode_name[mode]);
     while (*p) buf[n++] = *p++;
     buf[n++] = ' ';
     buf[n++] = '-';
@@ -71,7 +71,7 @@ GADGET_EXPORT(on_start) void on_start(void)
     down_at = 0;
     int32_t size = screen_min();
     title_label = make_label(UI_ROOT, "", FONT_20, mode_text[0], size / 4);
-    hint_label = make_label(UI_ROOT, "Toque: cor · Toque longo: nível",
+    hint_label = make_label(UI_ROOT, T("Tap: colour · Long tap: level"),
                             FONT_14, mode_text[0], size / 4 + 32);
     sys_keep_awake(1);
     apply();                           /* branco, brilho 100% */

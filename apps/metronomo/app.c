@@ -4,7 +4,7 @@
  * Implementação própria. */
 #include "../common.h"
 
-GADGET_MANIFEST("{\"api\":\"1.5\",\"name\":\"metronomo\",\"title\":\"Metrónomo\","
+GADGET_MANIFEST("{\"api\":\"1.5\",\"name\":\"metronomo\",\"title\":\"Metronome\","
                 "\"icon\":\"music\",\"color\":\"orange\",\"uses\":[\"speaker\"]}");
 
 static const int32_t beats_options[4] = {2, 3, 4, 6};
@@ -21,7 +21,7 @@ static void draw(void)
     fmt_int(num, beats_options[beats_idx]);
     const char *p = num;
     while (*p) bbuf[n++] = *p++;
-    const char *suf = running ? " tempos" : " tempos — toque";
+    const char *suf = running ? T(" beats") : T(" beats — tap");
     while (*suf) bbuf[n++] = *suf++;
     bbuf[n] = '\0';
     ui_set_text(beats_label, P_TEXT, bbuf);

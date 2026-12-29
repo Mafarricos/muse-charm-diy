@@ -7,7 +7,7 @@
  * Implementação própria. */
 #include "../common.h"
 
-GADGET_MANIFEST("{\"api\":\"1.5\",\"name\":\"tamagotchi\",\"title\":\"Bichinho\","
+GADGET_MANIFEST("{\"api\":\"1.5\",\"name\":\"tamagotchi\",\"title\":\"Pet\","
                 "\"icon\":\"game\",\"color\":\"green\","
                 "\"uses\":[\"accel\",\"speaker\",\"vibration\"]}");
 
@@ -23,7 +23,7 @@ typedef struct {
     int32_t need_x10[N_NEEDS];
     int32_t age_days;
     int32_t sleeping;
-    int64_t born_ms;                   /* sys_time da "nascença", 0 se sem relógio */
+    int64_t born_ms;                   /* sys_time da T("born"), 0 se sem relógio */
     int64_t last_ms;                   /* sys_time do último save */
 } save_t;
 
@@ -102,15 +102,15 @@ static float worst_need(void)
 
 static const char *mood_text(void)
 {
-    if (sleeping) return "A dormir…";
+    if (sleeping) return T("Sleeping…");
     float w = worst_need();
-    if (w >= 85.0f) return "Precisa de ti!";
-    if (need[NEED_FOME] >= 65.0f) return "Com fome";
-    if (need[NEED_SONO] >= 65.0f) return "Com sono";
-    if (need[NEED_SUJO] >= 65.0f) return "Todo sujo";
-    if (need[NEED_TEDIO] >= 65.0f) return "Aborrecido";
-    if (w < 35.0f) return "Feliz!";
-    return "Está bem";
+    if (w >= 85.0f) return T("Needs you!");
+    if (need[NEED_FOME] >= 65.0f) return T("Hungry");
+    if (need[NEED_SONO] >= 65.0f) return T("Sleepy");
+    if (need[NEED_SUJO] >= 65.0f) return T("All dirty");
+    if (need[NEED_TEDIO] >= 65.0f) return T("Bored");
+    if (w < 35.0f) return T("Happy!");
+    return T("OK");
 }
 
 static void circle(int32_t cx, int32_t cy, int32_t r, int32_t color)
@@ -133,12 +133,12 @@ static void draw(void)
     cv_fill(canvas, COL_BG);
 
     /* Barras de necessidades (dentro do círculo inscrito). */
-    static const char *labels[N_NEEDS] = {"Fome", "Tédio", "Sujo", "Sono"};
+    static const char *labels[N_NEEDS] = {"Hunger", "Boredom", "Dirty", "Sleep"};
     int32_t bar_x = s * 30 / 100, bar_w = s * 42 / 100;
     for (int32_t i = 0; i < N_NEEDS; i++) {
         int32_t y = s * 11 / 100 + i * s * 7 / 100;
         cv_text(canvas, s * 14 / 100, y - 2, s * 16 / 100, FONT_14,
-                COL_DIM, TEXT_ALIGN_RIGHT, labels[i]);
+                COL_DIM, TEXT_ALIGN_RIGHT, T(labels[i]));
         cv_rect(canvas, bar_x, y, bar_w, s / 36 + 3, 4, COL_TRACK);
         int32_t fill = (int32_t)(bar_w * clampf(need[i], 0.0f, 100.0f) / 100.0f);
         int32_t col = need[i] >= 85.0f ? COL_RED
@@ -236,15 +236,15 @@ static void draw(void)
             TEXT_ALIGN_CENTER, mood_text());
     char buf[40], num[12];
     int32_t n = 0;
-    append_str(buf, &n, "Idade: ");
+    append_str(buf, &n, T("Age: "));
     fmt_int(num, age_days);
     append_str(buf, &n, num);
-    append_str(buf, &n, age_days == 1 ? " dia" : " dias");
+    append_str(buf, &n, age_days == 1 ? T(" day") : T(" days"));
     cv_text(canvas, s / 5, s * 75 / 100, s * 3 / 5, FONT_14, COL_DIM,
             TEXT_ALIGN_CENTER, buf);
 
     /* Botões: Comer / Brincar / Limpar. */
-    static const char *btns[3] = {"Comer", "Brincar", "Limpar"};
+    static const char *btns[3] = {"Eat", "Play", "Clean"};
     int32_t bw = s * 24 / 100, bh = s * 11 / 100;
     int32_t bx0 = s / 2 - (3 * bw + 2 * s / 50) / 2;
     int32_t by = s * 83 / 100;
@@ -256,11 +256,11 @@ static void draw(void)
         cv_border(canvas, x, by, bw, bh, bh / 3, 2,
                   sleeping ? COL_DIM : COL_GREEN);
         cv_text(canvas, x, by + bh / 2 - s / 36, bw, FONT_14,
-                sleeping ? COL_DIM : COL_TEXT, TEXT_ALIGN_CENTER, btns[i]);
+                sleeping ? COL_DIM : COL_TEXT, TEXT_ALIGN_CENTER, T(btns[i]));
     }
     if (sleeping)
         cv_text(canvas, s / 5, s * 95 / 100, s * 3 / 5, FONT_14, COL_DIM,
-                TEXT_ALIGN_CENTER, "Vira para cima p/ acordar");
+                TEXT_ALIGN_CENTER, T("Turn face up to wake"));
 }
 
 static void do_action(int32_t which)   /* 0 comer 1 brincar 2 limpar */

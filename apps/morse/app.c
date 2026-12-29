@@ -185,7 +185,7 @@ static void draw_listen(void)
                 flash ? COL_BG : COL_TEXT, TEXT_ALIGN_CENTER,
                 playing ? "..." : "?");
         text_center(S * 50 / 100, FONT_14, COL_DIM,
-                    playing ? "Ouve..." : "Que letra foi? (círculo repete)");
+                    playing ? T("Listen...") : T("Which letter? (circle repeats)"));
     }
 
     for (int32_t i = 0; i < 4; i++) {
@@ -205,7 +205,7 @@ static void draw_listen(void)
                     ? COL_BG : COL_TEXT,
                 TEXT_ALIGN_CENTER, letter);
     }
-    cat2(buf, "Pontos ", score, "  Sequência ", streak, "");
+    cat2(buf, T("Score "), score, T("  Streak "), streak, "");
     text_center(S * 90 / 100, FONT_14, COL_DIM, buf);
 }
 
@@ -233,7 +233,7 @@ static void draw_key(int32_t now)
 {
     char buf[64];
     text_center(S * 24 / 100, FONT_14, COL_DIM,
-                "Toque curto = ponto · longo = traço");
+                T("Short tap = dot · long = dash"));
     /* Símbolos registados, grandes. */
     char pretty[24];
     int32_t n = 0;
@@ -263,15 +263,15 @@ static void draw_key(int32_t now)
     } else if (decoded == -2) {
         text_center(S * 48 / 100, FONT_28, COL_RED, "?");
         text_center(S * 66 / 100, FONT_14, COL_DIM,
-                    "Não é uma letra A-Z");
+                    T("Not a letter A-Z"));
     } else {
         text_center(S * 56 / 100, FONT_16, COL_DIM,
-                    key_len ? "Pausa para descodificar..."
-                            : "Prime em qualquer sítio");
+                    key_len ? T("Pause to decode...")
+                            : T("Press anywhere"));
     }
     text_center(S * 78 / 100, FONT_14, COL_DIM,
-                "Segurar 1 s limpa");
-    cat2(buf, "Recorde ", best_score, " pts · sequência ", best_streak, "");
+                T("Hold 1 s to clear"));
+    cat2(buf, T("Best "), best_score, T(" pts · streak "), best_streak, "");
     text_center(S * 90 / 100, FONT_14, COL_DIM, buf);
 }
 
@@ -279,9 +279,9 @@ static void draw(int32_t now)
 {
     cv_fill(canvas, COL_BG);
     text_center(S * 6 / 100, FONT_20, COL_TEXT,
-                mode == 0 ? "Morse · Ouvir" : "Morse · Chave");
+                mode == 0 ? T("Morse · Listen") : T("Morse · Key"));
     text_center(S * 13 / 100, FONT_14, COL_DIM,
-                "desliza para mudar de modo");
+                T("slide to change mode"));
     if (mode == 0) draw_listen();
     else draw_key(now);
 }

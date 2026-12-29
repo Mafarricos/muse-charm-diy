@@ -6,17 +6,17 @@
 #include "../common.h"
 
 GADGET_MANIFEST("{\"api\":\"1.5\",\"name\":\"roda-decisoes\","
-                "\"title\":\"Roda das Decisões\",\"icon\":\"dice\","
+                "\"title\":\"Decision Wheel\",\"icon\":\"dice\","
                 "\"color\":\"purple\",\"uses\":[\"speaker\",\"vibration\"]}");
 
 #define N_SETS 3
 #define N_SLICES 6
 
-static const char *set_name[N_SETS] = {"Decisão", "Almoço", "Tarefas"};
+static const char *set_name[N_SETS] = {"Decision", "Lunch", "Tasks"};
 static const char *options[N_SETS][N_SLICES] = {
-    {"Sim", "Não", "Talvez", "Sim", "Não", "Talvez"},
-    {"Sopa", "Massa", "Pizza", "Salada", "Sushi", "Frango"},
-    {"Loiça", "Roupa", "Estudar", "Treinar", "Telefonar", "Descansar"},
+    {"Yes", "No", "Talvez", "Yes", "No", "Talvez"},
+    {"Soup", "Pasta", "Pizza", "Salad", "Sushi", "Chicken"},
+    {"Dishes", "Laundry", "Study", "Train", "Call", "Rest"},
 };
 static const int32_t slice_color[N_SLICES] = {
     COL_GREEN, COL_RED, COL_AMBER, COL_BLUE, COL_TEAL, 0x8A6FA8,
@@ -148,7 +148,7 @@ static void draw(int32_t now)
     cv_fill(canvas, COL_BG);
 
     cv_text(canvas, 0, S * 4 / 100, S, FONT_20, COL_TEXT,
-            TEXT_ALIGN_CENTER, set_name[set_idx]);
+            TEXT_ALIGN_CENTER, T(set_name[set_idx]));
 
     /* Fatias: leques de triângulos do centro até ao arco. */
     for (int32_t i = 0; i < N_SLICES; i++) {
@@ -186,7 +186,7 @@ static void draw(int32_t now)
         int32_t ly = cy + (int32_t)(fsin_deg(mid) * (float)r * 0.64f);
         int32_t col = (has_result && i == winner) ? 0x121214 : COL_TEXT;
         cv_text(canvas, lx - S / 6, ly - 9, S / 3, FONT_14, col,
-                TEXT_ALIGN_CENTER, options[set_idx][i]);
+                TEXT_ALIGN_CENTER, T(options[set_idx][i]));
     }
 
     /* Cubo central e ponteiro no topo. */
@@ -201,13 +201,13 @@ static void draw(int32_t now)
 
     if (has_result)
         cv_text(canvas, 0, S * 84 / 100, S, FONT_28, COL_AMBER,
-                TEXT_ALIGN_CENTER, options[set_idx][winner]);
+                TEXT_ALIGN_CENTER, T(options[set_idx][winner]));
     else
         cv_text(canvas, 0, S * 86 / 100, S, FONT_16, COL_DIM,
                 TEXT_ALIGN_CENTER,
-                spinning ? "A girar…" : "Toca para girar");
+                spinning ? T("Spinning…") : T("Tap to spin"));
     cv_text(canvas, 0, S * 93 / 100, S, FONT_14, COL_DIM,
-            TEXT_ALIGN_CENTER, "Toque longo: mudar conjunto");
+            TEXT_ALIGN_CENTER, T("Long tap: change set"));
 }
 
 GADGET_EXPORT(on_start) void on_start(void)

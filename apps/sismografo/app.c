@@ -6,7 +6,7 @@
 #include "../common.h"
 
 GADGET_MANIFEST("{\"api\":\"1.5\",\"name\":\"sismografo\","
-                "\"title\":\"Sismógrafo\",\"icon\":\"bolt\","
+                "\"title\":\"Seismograph\",\"icon\":\"bolt\","
                 "\"color\":\"teal\",\"requires\":[\"accel\"],"
                 "\"uses\":[\"speaker\",\"vibration\"]}");
 
@@ -106,11 +106,11 @@ static void draw(int32_t now)
     char buf[48];
     int32_t warning = now < warn_until;
     cv_fill(canvas, warning ? 0x2A1414 : COL_BG);
-    text_center(S * 5 / 100, FONT_20, COL_TEXT, "Sismógrafo");
+    text_center(S * 5 / 100, FONT_20, COL_TEXT, T("Seismograph"));
 
     if (accel <= 0) {
         text_center(S * 42 / 100, FONT_16, COL_RED,
-                    "Sem acelerómetro nesta placa");
+                    T("No accelerometer on this board"));
         return;
     }
 
@@ -126,7 +126,7 @@ static void draw(int32_t now)
         num[n] = '\0';
         text_center(S * 12 / 100, FONT_48,
                     warning ? COL_RED : COL_TEAL, num);
-        text_center(S * 12 / 100 + 52, FONT_14, COL_DIM, "g (magnitude)");
+        text_center(S * 12 / 100 + 52, FONT_14, COL_DIM, T("g (magnitude)"));
     }
 
     /* Área do gráfico. */
@@ -170,26 +170,26 @@ static void draw(int32_t now)
                 warning ? COL_RED : COL_TEXT);
     } else if (!have_data) {
         cv_text(canvas, gx, gy + gh / 2 - 10, gw, FONT_16, COL_DIM,
-                TEXT_ALIGN_CENTER, "A ler o acelerómetro...");
+                TEXT_ALIGN_CENTER, T("Reading accelerometer..."));
     }
 
     if (warning) {
-        text_center(S * 74 / 100, FONT_20, COL_RED, "TREMOR!");
+        text_center(S * 74 / 100, FONT_20, COL_RED, T("TREMOR!"));
     } else {
-        fmt_g(buf, "Pico ", peak_x100, " g");
+        fmt_g(buf, T("Peak "), peak_x100, " g");
         text_center(S * 74 / 100, FONT_16, COL_TEXT, buf);
     }
-    fmt_g(buf, "Limiar ", threshold_x100, " g · desliza p/ ajustar");
+    fmt_g(buf, T("Threshold "), threshold_x100, T(" g · slide to adjust"));
     text_center(S * 81 / 100, FONT_14, COL_DIM, buf);
     {
         char num[12];
         int32_t n = 0;
-        const char *pre = "Tremores: ";
+        const char *pre = T("Tremors: ");
         while (*pre) buf[n++] = *pre++;
         fmt_int(num, tremors);
         const char *p = num;
         while (*p) buf[n++] = *p++;
-        pre = " · toque limpa";
+        pre = T(" · tap clears");
         while (*pre) buf[n++] = *pre++;
         buf[n] = '\0';
     }

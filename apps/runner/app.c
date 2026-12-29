@@ -4,7 +4,7 @@
  * pontos por distância e recorde guardado. Implementação própria. */
 #include "../common.h"
 
-GADGET_MANIFEST("{\"api\":\"1.5\",\"name\":\"runner\",\"title\":\"Corredor\","
+GADGET_MANIFEST("{\"api\":\"1.5\",\"name\":\"runner\",\"title\":\"Runner\","
                 "\"icon\":\"bolt\",\"color\":\"orange\","
                 "\"uses\":[\"speaker\"]}");
 
@@ -288,23 +288,23 @@ static void draw(int32_t now)
     char buf[48];
     cat_num(buf, "", score, " m");
     text_center(S * 8 / 100, FONT_28, COL_TEXT, buf);
-    cat_num(buf, "Recorde ", best, " m");
+    cat_num(buf, T("Best "), best, " m");
     text_center(S * 17 / 100, FONT_14, COL_DIM, buf);
 
     if (state == ST_READY) {
-        text_center(S * 30 / 100, FONT_28, COL_TEXT, "CORREDOR");
+        text_center(S * 30 / 100, FONT_28, COL_TEXT, T("RUNNER"));
         text_center(S * 44 / 100, FONT_16, COL_DIM,
-                    "Toque salta, toque outra");
+                    T("Tap jumps, tap again"));
         text_center(S * 51 / 100, FONT_16, COL_DIM,
-                    "vez no ar salta duplo");
-        text_center(S * 63 / 100, FONT_20, COL_GREEN, "Toca para correr");
+                    T("time in air double-jumps"));
+        text_center(S * 63 / 100, FONT_20, COL_GREEN, T("Tap to run"));
     } else if (state == ST_OVER) {
-        text_center(S * 28 / 100, FONT_28, COL_RED, "Tropeçaste!");
-        cat_num(buf, "Distância ", score, " m");
+        text_center(S * 28 / 100, FONT_28, COL_RED, T("You tripped!"));
+        cat_num(buf, T("Distance "), score, " m");
         text_center(S * 42 / 100, FONT_20, COL_TEXT, buf);
-        cat_num(buf, "Recorde ", best, " m");
+        cat_num(buf, T("Best "), best, " m");
         text_center(S * 52 / 100, FONT_16, COL_AMBER, buf);
-        text_center(S * 64 / 100, FONT_20, COL_GREEN, "Toca para repetir");
+        text_center(S * 64 / 100, FONT_20, COL_GREEN, T("Tap to retry"));
     }
 }
 

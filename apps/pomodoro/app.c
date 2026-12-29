@@ -58,8 +58,8 @@ static void draw(void)
     int32_t color = phase == 0 ? COL_RED : COL_GREEN;
     ui_style(arc, PART_INDICATOR, P_ARC_COLOR, running ? color : COL_DIM);
     ui_set_text(phase_label, P_TEXT,
-                running ? (phase == 0 ? "Foco" : "Pausa") : "Em pausa");
-    char cbuf[24] = "Ciclos: ";
+                running ? (phase == 0 ? T("Focus") : T("Pause")) : T("Paused"));
+    char cbuf[24]; copy_str(cbuf, T("Cycles: "));
     fmt_int(cbuf + 8, cycles);
     ui_set_text(cycles_label, P_TEXT, cbuf);
 }
@@ -103,9 +103,9 @@ GADGET_EXPORT(on_start) void on_start(void)
     ui_style(arc, PART_KNOB, P_BG_OPA, OPA_TRANSP);
     ui_align(arc, ALIGN_CENTER, 0, 0);
 
-    phase_label = make_label(UI_ROOT, "Foco", FONT_20, COL_TEXT, -size / 4);
+    phase_label = make_label(UI_ROOT, T("Focus"), FONT_20, COL_TEXT, -size / 4);
     time_label = make_label(UI_ROOT, "25:00", FONT_48, COL_TEXT, 0);
-    cycles_label = make_label(UI_ROOT, "Ciclos: 0", FONT_16, COL_DIM, size / 4);
+    cycles_label = make_label(UI_ROOT, T("Cycles: 0"), FONT_16, COL_DIM, size / 4);
 
     buzzer = dev_find(DEV_VIBRATION);
     speaker = dev_find(DEV_SPEAKER);

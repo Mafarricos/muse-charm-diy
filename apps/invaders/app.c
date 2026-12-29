@@ -3,7 +3,7 @@
  * baixo. 3 vidas, pontos e recorde guardado. Implementação própria. */
 #include "../common.h"
 
-GADGET_MANIFEST("{\"api\":\"1.5\",\"name\":\"invaders\",\"title\":\"Invasores\","
+GADGET_MANIFEST("{\"api\":\"1.5\",\"name\":\"invaders\",\"title\":\"Invaders\","
                 "\"icon\":\"game\",\"color\":\"purple\","
                 "\"uses\":[\"speaker\",\"vibration\"]}");
 
@@ -277,9 +277,9 @@ static void draw(void)
     cv_fill(canvas, COL_BG);
     cv_rect(canvas, bx, by, P, P, P / 24, COL_TRACK);
     char buf[48];
-    int32_t n = app_str(buf, 0, "Pontos ");
+    int32_t n = app_str(buf, 0, T("Score "));
     n = app_int(buf, n, score);
-    n = app_str(buf, n, "   Recorde ");
+    n = app_str(buf, n, T("   Best "));
     app_int(buf, n, best > score ? best : score);
     text_c(by / 3, FONT_14, COL_DIM, buf);
     /* Vidas e nível dentro do topo da área de jogo. */
@@ -288,7 +288,7 @@ static void draw(void)
         cv_triangle(canvas, x, by + 16, x + ship_w / 4, by + 4,
                     x + ship_w / 2, by + 16, COL_TEAL);
     }
-    n = app_str(buf, 0, "Nv ");
+    n = app_str(buf, 0, T("Lv "));
     app_int(buf, n, level);
     cv_text(canvas, bx + P - 64, by + 2, 56, FONT_14, COL_DIM,
             TEXT_ALIGN_RIGHT, buf);
@@ -320,13 +320,13 @@ static void draw(void)
     }
 
     if (state == 0) {
-        text_c(S / 2 - 16, FONT_20, COL_TEXT, "Arrasta a nave");
-        text_c(S / 2 + 14, FONT_14, COL_DIM, "Toca para começar");
+        text_c(S / 2 - 16, FONT_20, COL_TEXT, T("Drag the ship"));
+        text_c(S / 2 + 14, FONT_14, COL_DIM, T("Tap to start"));
     } else if (state == 3) {
-        text_c(S / 2 - 16, FONT_20, COL_TEXT, "Nível limpo! +100");
+        text_c(S / 2 - 16, FONT_20, COL_TEXT, T("Level cleared! +100"));
     } else if (state == 2) {
-        text_c(S / 2 - 34, FONT_28, COL_TEXT, "Fim do jogo");
-        text_c(S / 2 + 6, FONT_14, COL_TEXT, "Toca para recomeçar");
+        text_c(S / 2 - 34, FONT_28, COL_TEXT, T("Game over"));
+        text_c(S / 2 + 6, FONT_14, COL_TEXT, T("Tap to restart"));
     }
 }
 

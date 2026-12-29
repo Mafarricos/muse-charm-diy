@@ -388,28 +388,28 @@ static void draw(int32_t now)
             cv_border(canvas, lx - r, ly - r, r * 2, r * 2, RADIUS_CIRCLE, 2,
                       COL_TRACK);
     }
-    cat_num(buf, "Onda ", wave, "");
+    cat_num(buf, T("Wave "), wave, "");
     text_center(S * 90 / 100, FONT_14, COL_DIM, buf);
 
     if (state == ST_PLAY && now < banner_until) {
-        cat_num(buf, "Onda ", wave, "");
+        cat_num(buf, T("Wave "), wave, "");
         text_center(S * 30 / 100, FONT_28, COL_AMBER, buf);
     } else if (state == ST_READY) {
         text_center(S * 26 / 100, FONT_28, COL_TEXT, "GYRE");
         text_center(S * 42 / 100, FONT_16, COL_DIM,
-                    "Aponta com o dedo");
+                    T("Aim with your finger"));
         text_center(S * 50 / 100, FONT_16, COL_DIM,
-                    "e mantém para disparar");
-        cat_num(buf, "Recorde ", best, "");
+                    T("and hold to shoot"));
+        cat_num(buf, T("Best "), best, "");
         text_center(S * 62 / 100, FONT_16, COL_AMBER, buf);
-        text_center(S * 72 / 100, FONT_20, COL_GREEN, "Toca para começar");
+        text_center(S * 72 / 100, FONT_20, COL_GREEN, T("Tap to start"));
     } else if (state == ST_OVER) {
-        text_center(S * 28 / 100, FONT_28, COL_RED, "Fim do jogo");
-        cat_num(buf, "Pontos ", score, "");
+        text_center(S * 28 / 100, FONT_28, COL_RED, T("Game over"));
+        cat_num(buf, T("Score "), score, "");
         text_center(S * 44 / 100, FONT_20, COL_TEXT, buf);
-        cat_num(buf, "Recorde ", best, "");
+        cat_num(buf, T("Best "), best, "");
         text_center(S * 54 / 100, FONT_16, COL_AMBER, buf);
-        text_center(S * 68 / 100, FONT_20, COL_GREEN, "Toca para repetir");
+        text_center(S * 68 / 100, FONT_20, COL_GREEN, T("Tap to retry"));
     }
 }
 

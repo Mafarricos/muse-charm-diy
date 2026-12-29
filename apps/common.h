@@ -4,6 +4,7 @@
 #define CHARM_APPS_COMMON_H
 
 #include "sdk/gadget.h"
+#include "i18n_table.h"
 
 #define COL_BG     0x121214
 #define COL_TRACK  0x23232B
@@ -65,6 +66,23 @@ static __attribute__((unused)) int32_t rand_below(int32_t n)
 {
     uint32_t r = (uint32_t)sys_random();
     return (int32_t)(r % (uint32_t)n);
+}
+
+static __attribute__((unused)) void copy_str(char *dst, const char *src)
+{ while ((*dst++ = *src++)) {} }
+
+/* Language: host INFO_LANGUAGE (packed 2-letter code); English fallback. */
+static __attribute__((unused)) const char *T(const char *en)
+{
+    int32_t lang = sys_info(INFO_LANGUAGE);
+    if (lang <= 0) return en;
+    for (unsigned i = 0; i < sizeof(APP_I18N) / sizeof(APP_I18N[0]); i++) {
+        if (APP_I18N[i].lang != lang) continue;
+        const char *a = APP_I18N[i].en, *b = en;
+        while (*a && *a == *b) { a++; b++; }
+        if (*a == *b) return APP_I18N[i].tr;
+    }
+    return en;
 }
 
 #endif

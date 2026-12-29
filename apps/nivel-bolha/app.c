@@ -5,7 +5,7 @@
  * dentro de ~1 grau. Implementação própria. */
 #include "../common.h"
 
-GADGET_MANIFEST("{\"api\":\"1.5\",\"name\":\"nivel-bolha\",\"title\":\"Nível\","
+GADGET_MANIFEST("{\"api\":\"1.5\",\"name\":\"nivel-bolha\",\"title\":\"Level\","
                 "\"icon\":\"target\",\"color\":\"teal\","
                 "\"requires\":[\"accel\"],\"uses\":[\"orientation\"]}");
 
@@ -74,14 +74,14 @@ GADGET_EXPORT(on_start) void on_start(void)
     ui_align(bubble, ALIGN_CENTER, 0, -10);
 
     deg_label = make_label(UI_ROOT, "", FONT_20, COL_TEXT, ring_size / 2 + 18);
-    hint_label = make_label(UI_ROOT, "Toque para calibrar", FONT_14, COL_DIM,
+    hint_label = make_label(UI_ROOT, T("Tap to calibrate"), FONT_14, COL_DIM,
                             ring_size / 2 + 48);
 
     accel = dev_find(DEV_ACCEL);
     if (accel > 0)
         dev_open(accel, 20);
     else
-        ui_set_text(hint_label, P_TEXT, "Sem acelerómetro nesta placa");
+        ui_set_text(hint_label, P_TEXT, T("No accelerometer on this board"));
     orientation = dev_find(DEV_ORIENTATION);
     if (orientation > 0)
         dev_open(orientation, 10);
@@ -126,7 +126,7 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
         zero_buf[0] = zero_x;
         zero_buf[1] = zero_y;
         state_save("zero", zero_buf, sizeof zero_buf);
-        ui_set_text(hint_label, P_TEXT, "Calibrado. Toque para recalibrar");
+        ui_set_text(hint_label, P_TEXT, T("Calibrated. Tap to recalibrate"));
         draw_bubble();
     } else if (type == EV_DONE && a == load_op && b >= 0) {
         zero_x = zero_buf[0];

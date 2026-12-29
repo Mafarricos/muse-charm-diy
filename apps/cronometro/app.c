@@ -6,7 +6,7 @@
  * Implementação própria. */
 #include "../common.h"
 
-GADGET_MANIFEST("{\"api\":\"1.5\",\"name\":\"cronometro\",\"title\":\"Cronómetro\","
+GADGET_MANIFEST("{\"api\":\"1.5\",\"name\":\"cronometro\",\"title\":\"Stopwatch\","
                 "\"icon\":\"clock\",\"color\":\"blue\","
                 "\"uses\":[\"vibration\",\"speaker\"]}");
 
@@ -89,7 +89,7 @@ static void timer_done(void)
         float p[3] = {1046.0f, 400.0f, 70.0f};
         dev_call(speaker, DEV_SPEAKER_TONE, p, sizeof p, "");
     }
-    ui_set_text(mode_label, P_TEXT, "Tempo! Toque para repetir");
+    ui_set_text(mode_label, P_TEXT, T("Time! Tap to retry"));
     draw();
 }
 
@@ -108,7 +108,7 @@ GADGET_EXPORT(on_start) void on_start(void)
     ui_style(arc, PART_KNOB, P_BG_OPA, OPA_TRANSP);
     ui_align(arc, ALIGN_CENTER, 0, -30);
 
-    mode_label = make_label(UI_ROOT, "Cronómetro", FONT_20, COL_TEXT, -30 - size / 4);
+    mode_label = make_label(UI_ROOT, T("Stopwatch"), FONT_20, COL_TEXT, -30 - size / 4);
     time_label = make_label(UI_ROOT, "00:00", FONT_48, COL_TEXT, -30);
     for (int32_t i = 0; i < MAX_LAPS; i++) {
         lap_labels[i] = make_label(UI_ROOT, "", FONT_14, COL_DIM,
@@ -140,7 +140,7 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
                 deadline_ms = start_ms + presets[preset_idx] * 1000;
             running = 1;
             ui_set_text(mode_label, P_TEXT,
-                        mode == 0 ? "Cronómetro" : "Temporizador");
+                        mode == 0 ? T("Stopwatch") : T("Timer"));
         }
         draw();
     } else if (type == EV_BUTTON && b == BTN_DOWN && mode == 0 && running) {
@@ -156,7 +156,7 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
             mode = mode ? 0 : 1;
             reset();
             ui_set_text(mode_label, P_TEXT,
-                        mode == 0 ? "Cronómetro" : "Temporizador");
+                        mode == 0 ? T("Stopwatch") : T("Timer"));
             draw();
         } else if (mode == 1 && (a == GESTURE_UP || a == GESTURE_DOWN)) {
             preset_idx = (preset_idx + (a == GESTURE_UP ? 1 : 3)) % 4;

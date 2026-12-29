@@ -329,7 +329,7 @@ static void draw(void)
     /* Painel lateral: seguinte, pontos, nível, linhas, recorde, ajuda. */
     int32_t ty = well_y;
     cv_text(canvas, panel_x, ty, panel_w, FONT_14, COL_DIM,
-            TEXT_ALIGN_LEFT, "Seguinte");
+            TEXT_ALIGN_LEFT, T("Next"));
     ty += 18;
     int32_t mc = cell - 2 > 6 ? cell - 2 : 6;
     int32_t n_n = piece_n[nxt];
@@ -342,29 +342,28 @@ static void draw(void)
     }
     ty += 4 * mc + 8;
     cv_text(canvas, panel_x, ty, panel_w, FONT_14, COL_DIM,
-            TEXT_ALIGN_LEFT, "Pontos");
+            TEXT_ALIGN_LEFT, T("Score"));
     n = add_int(buf, 0, score);
     cv_text(canvas, panel_x, ty + 16, panel_w, FONT_16, COL_TEXT,
             TEXT_ALIGN_LEFT, buf);
     ty += 42;
-    n = add_str(buf, 0, "Nível ");
+    n = add_str(buf, 0, T("Level "));
     n = add_int(buf, n, level);
     cv_text(canvas, panel_x, ty, panel_w, FONT_14, COL_TEXT,
             TEXT_ALIGN_LEFT, buf);
-    n = add_str(buf, 0, "Linhas ");
+    n = add_str(buf, 0, T("Lines "));
     n = add_int(buf, n, lines);
     cv_text(canvas, panel_x, ty + 18, panel_w, FONT_14, COL_TEXT,
             TEXT_ALIGN_LEFT, buf);
     ty += 44;
     cv_text(canvas, panel_x, ty, panel_w, FONT_14, COL_DIM,
-            TEXT_ALIGN_LEFT, "Recorde");
+            TEXT_ALIGN_LEFT, T("Best"));
     n = add_int(buf, 0, best);
     cv_text(canvas, panel_x, ty + 16, panel_w, FONT_16, COL_AMBER,
             TEXT_ALIGN_LEFT, buf);
     ty += 46;
     cv_text(canvas, panel_x, ty, panel_w, FONT_14, COL_DIM, TEXT_ALIGN_LEFT,
-            "Lados move, centro roda. Arrastar move/desce; deslizar baixo "
-            "cai já.");
+            T("Sides move, centre rotates. Drag moves/drops; swipe down drops now."));
     if (state != ST_PLAY) {
         cv_opa(canvas, 190);
         cv_rect(canvas, well_x - 2, well_y - 2, COLS * cell + 4,
@@ -373,15 +372,15 @@ static void draw(void)
         int32_t mid = well_y + ROWS * cell / 2;
         cv_text(canvas, well_x, mid - 52, COLS * cell, FONT_20, COL_TEXT,
                 TEXT_ALIGN_CENTER,
-                state == ST_OVER ? "Fim do jogo" : "Pausa");
+                state == ST_OVER ? T("Game over") : T("Pause"));
         n = add_int(buf, 0, score);
-        n = add_str(buf, n, " pontos");
+        n = add_str(buf, n, T(" points"));
         cv_text(canvas, well_x, mid - 22, COLS * cell, FONT_16, COL_AMBER,
                 TEXT_ALIGN_CENTER, buf);
         cv_text(canvas, well_x, mid + 6, COLS * cell, FONT_14, COL_DIM,
                 TEXT_ALIGN_CENTER,
-                state == ST_OVER ? "Toque para recomeçar"
-                                 : "Toque para continuar");
+                state == ST_OVER ? T("Tap to restart")
+                                 : T("Tap to continue"));
     }
     dirty = 0;
     (void)n;

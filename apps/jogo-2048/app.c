@@ -172,9 +172,9 @@ static void draw(void)
 {
     cv_fill(canvas, COL_BG);
     char buf[48];
-    int32_t n = app_str(buf, 0, "Pontos ");
+    int32_t n = app_str(buf, 0, T("Score "));
     n = app_int(buf, n, score);
-    n = app_str(buf, n, "   Recorde ");
+    n = app_str(buf, n, T("   Best "));
     app_int(buf, n, best > score ? best : score);
     text_c(by / 3, FONT_14, COL_DIM, buf);
 
@@ -209,20 +209,20 @@ static void draw(void)
     cv_rect(canvas, btn_x, btn_y, btn_w, btn_h, btn_h / 2, 0x2A2A33);
     cv_border(canvas, btn_x, btn_y, btn_w, btn_h, btn_h / 2, 2, COL_DIM);
     cv_text(canvas, btn_x, btn_y + (btn_h - 16) / 2 - 2, btn_w, FONT_16,
-            COL_TEXT, TEXT_ALIGN_CENTER, "Novo");
+            COL_TEXT, TEXT_ALIGN_CENTER, T("New"));
 
     if (won && now < win_until) {
         cv_opa(canvas, 200);
         cv_rect(canvas, S / 4, S / 2 - 24, S / 2, 48, 12, 0x000000);
         cv_opa(canvas, OPA_COVER);
-        text_c(S / 2 - 13, FONT_20, COL_AMBER, "2048! Continua");
+        text_c(S / 2 - 13, FONT_20, COL_AMBER, T("2048! Keep going"));
     }
     if (over) {
         cv_opa(canvas, 170);
         cv_rect(canvas, bx, by, board_px, board_px, gap, 0x000000);
         cv_opa(canvas, OPA_COVER);
-        text_c(S / 2 - 34, FONT_28, COL_TEXT, "Sem movimentos");
-        text_c(S / 2 + 6, FONT_14, COL_TEXT, "Toca em «Novo»");
+        text_c(S / 2 - 34, FONT_28, COL_TEXT, T("No motion"));
+        text_c(S / 2 + 6, FONT_14, COL_TEXT, T("Tap “New”"));
     }
 }
 

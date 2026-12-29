@@ -5,7 +5,7 @@
  * guarda sem data e retoma tal e qual). Implementação própria. */
 #include "../common.h"
 
-GADGET_MANIFEST("{\"api\":\"1.5\",\"name\":\"passos\",\"title\":\"Passos\","
+GADGET_MANIFEST("{\"api\":\"1.5\",\"name\":\"passos\",\"title\":\"Steps\","
                 "\"icon\":\"bolt\",\"color\":\"green\","
                 "\"requires\":[\"steps\"],\"uses\":[\"speaker\",\"vibration\"]}");
 
@@ -44,7 +44,7 @@ static void save(void)
     saved.total = total_today();
     saved.goal = goal;
     saved.celebrated = celebrated;
-    state_save("dia", &saved, sizeof saved);
+    state_save(T("day"), &saved, sizeof saved);
     dirty = 0;
 }
 
@@ -116,8 +116,8 @@ static void draw(void)
     fmt_int(buf, total);
     text_center(cy - S * 16 / 100, FONT_48, COL_TEXT, buf);
     text_center(cy + S * 2 / 100, FONT_16, COL_DIM,
-                done ? "Meta atingida!" : "passos hoje");
-    fmt_label(buf, "Meta ", goal, "");
+                done ? T("Goal reached!") : T("steps today"));
+    fmt_label(buf, T("Goal "), goal, "");
     text_center(cy + S * 11 / 100, FONT_20, done ? COL_GREEN : COL_TEXT, buf);
     fmt_label(buf, "", pct, "%");
     text_center(cy + S * 20 / 100, FONT_16, COL_DIM, buf);
@@ -127,9 +127,9 @@ static void draw(void)
             COL_DIM, TEXT_ALIGN_CENTER, "-");
     cv_text(canvas, S * 80 / 100, cy - S * 4 / 100, S * 14 / 100, FONT_28,
             COL_DIM, TEXT_ALIGN_CENTER, "+");
-    text_center(S * 88 / 100, FONT_14, COL_DIM, "Toque -/+ ou arrasta");
+    text_center(S * 88 / 100, FONT_14, COL_DIM, T("Tap -/+ or drag"));
     if (steps_dev <= 0)
-        text_center(S * 8 / 100, FONT_14, COL_RED, "Sem contador de passos");
+        text_center(S * 8 / 100, FONT_14, COL_RED, T("No step counter"));
 }
 
 static void set_goal(int32_t g)
@@ -169,7 +169,7 @@ GADGET_EXPORT(on_start) void on_start(void)
     speaker = dev_find(DEV_SPEAKER);
     steps_dev = dev_find(DEV_STEPS);
     if (steps_dev > 0) dev_open(steps_dev, 1);
-    load_op = state_load("dia", &saved, sizeof saved);
+    load_op = state_load(T("day"), &saved, sizeof saved);
     sys_timer(2, 5000, 1);      /* save periódico se houver novidades */
     draw();
 }

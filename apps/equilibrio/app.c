@@ -6,7 +6,7 @@
 #include "../common.h"
 
 GADGET_MANIFEST("{\"api\":\"1.5\",\"name\":\"equilibrio\","
-                "\"title\":\"Equilíbrio\",\"icon\":\"target\","
+                "\"title\":\"Balance\",\"icon\":\"target\","
                 "\"color\":\"teal\",\"requires\":[\"accel\"],"
                 "\"uses\":[\"speaker\",\"vibration\"]}");
 
@@ -280,23 +280,23 @@ static void draw(int32_t now)
         }
         cv_rect(canvas, (int32_t)px - br, (int32_t)py - br, br * 2, br * 2,
                 RADIUS_CIRCLE, COL_TEAL);
-        text_center(S * 16 / 100, FONT_28, COL_TEXT, "EQUILÍBRIO");
+        text_center(S * 16 / 100, FONT_28, COL_TEXT, T("BALANCE"));
         text_center(S * 62 / 100, FONT_16, COL_DIM,
-                    "Inclina a placa e leva");
+                    T("Tilt the board and guide"));
         text_center(S * 69 / 100, FONT_16, COL_DIM,
-                    "a bola até ao alvo verde");
-        cat_num(buf, "Recorde ", best, "");
+                    T("the ball to the green target"));
+        cat_num(buf, T("Best "), best, "");
         text_center(S * 78 / 100, FONT_16, COL_AMBER, buf);
         text_center(S * 87 / 100, FONT_16, COL_GREEN,
-                    have_reading ? "Nivelada? Toca para começar"
-                                 : "Sem acelerómetro…");
+                    have_reading ? T("Level? Tap to start")
+                                 : T("No accelerometer…"));
     } else {                           /* ST_OVER */
-        text_center(S * 24 / 100, FONT_28, COL_RED, "Tempo esgotado");
-        cat_num(buf, "Alvos ", score, "");
+        text_center(S * 24 / 100, FONT_28, COL_RED, T("Time up"));
+        cat_num(buf, T("Targets "), score, "");
         text_center(S * 40 / 100, FONT_20, COL_TEXT, buf);
-        cat_num(buf, "Recorde ", best, "");
+        cat_num(buf, T("Best "), best, "");
         text_center(S * 50 / 100, FONT_16, COL_AMBER, buf);
-        text_center(S * 64 / 100, FONT_20, COL_GREEN, "Toca para repetir");
+        text_center(S * 64 / 100, FONT_20, COL_GREEN, T("Tap to retry"));
     }
     (void)now;
 }

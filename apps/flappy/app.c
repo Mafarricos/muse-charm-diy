@@ -4,7 +4,7 @@
  * Implementação própria. */
 #include "../common.h"
 
-GADGET_MANIFEST("{\"api\":\"1.5\",\"name\":\"flappy\",\"title\":\"Pássaro\","
+GADGET_MANIFEST("{\"api\":\"1.5\",\"name\":\"flappy\",\"title\":\"Bird\","
                 "\"icon\":\"game\",\"color\":\"blue\","
                 "\"uses\":[\"speaker\"]}");
 
@@ -281,18 +281,18 @@ static void draw(int32_t now)
         text_center(S * 7 / 100, FONT_48, COL_TEXT, buf);
     }
     if (state == ST_READY) {
-        text_center(S * 20 / 100, FONT_28, COL_TEXT, "PÁSSARO");
+        text_center(S * 20 / 100, FONT_28, COL_TEXT, T("BIRD"));
         text_center(S * 58 / 100, FONT_16, COL_DIM,
-                    "Toque para bater a asa");
+                    T("Tap to flap"));
         text_center(S * 65 / 100, FONT_16, COL_DIM,
-                    "e passar entre os canos");
-        cat_num(buf, "Recorde ", best, "");
+                    T("and pass between the pipes"));
+        cat_num(buf, T("Best "), best, "");
         text_center(S * 74 / 100, FONT_16, COL_AMBER, buf);
     } else if (state == ST_OVER) {
-        text_center(S * 26 / 100, FONT_28, COL_RED, "Bateu!");
-        cat_num(buf, "Recorde ", best, "");
+        text_center(S * 26 / 100, FONT_28, COL_RED, T("Crash!"));
+        cat_num(buf, T("Best "), best, "");
         text_center(S * 52 / 100, FONT_16, COL_AMBER, buf);
-        text_center(S * 62 / 100, FONT_20, COL_GREEN, "Toca para repetir");
+        text_center(S * 62 / 100, FONT_20, COL_GREEN, T("Tap to retry"));
     }
 }
 

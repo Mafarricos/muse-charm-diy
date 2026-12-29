@@ -146,9 +146,9 @@ static void draw(void)
     int32_t board = cell * N;
     cv_rect(canvas, bx, by, board, board, cell / 2, COL_TRACK);
     char buf[40];
-    int32_t n = app_str(buf, 0, "Pontos ");
+    int32_t n = app_str(buf, 0, T("Score "));
     n = app_int(buf, n, score);
-    n = app_str(buf, n, "   Recorde ");
+    n = app_str(buf, n, T("   Best "));
     app_int(buf, n, best > score ? best : score);
     text_c(by / 3, FONT_14, COL_DIM, buf);
     if (foodx >= 0)
@@ -162,10 +162,10 @@ static void draw(void)
                 cell - 2 * inset, cell - 2 * inset, cell / 3, col);
     }
     if (state == 0) {
-        text_c(by + board + 6, FONT_14, COL_TEXT, "Desliza para começar");
+        text_c(by + board + 6, FONT_14, COL_TEXT, T("Slide to start"));
     } else if (state == 2) {
-        text_c(S / 2 - 34, FONT_28, COL_TEXT, won ? "Ganhaste!" : "Fim do jogo");
-        text_c(S / 2 + 6, FONT_14, COL_TEXT, "Toca para recomeçar");
+        text_c(S / 2 - 34, FONT_28, COL_TEXT, won ? T("You won!") : T("Game over"));
+        text_c(S / 2 + 6, FONT_14, COL_TEXT, T("Tap to restart"));
     }
 }
 

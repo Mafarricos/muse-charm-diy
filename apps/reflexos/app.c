@@ -2,7 +2,7 @@
  * Mede o tempo de reação em ms e guarda o melhor. Implementação própria. */
 #include "../common.h"
 
-GADGET_MANIFEST("{\"api\":\"1.5\",\"name\":\"reflexos\",\"title\":\"Reflexos\","
+GADGET_MANIFEST("{\"api\":\"1.5\",\"name\":\"reflexos\",\"title\":\"Reflexes\","
                 "\"icon\":\"bolt\",\"color\":\"yellow\"}");
 
 static int32_t disc, status_label, best_label;
@@ -13,7 +13,7 @@ static void draw_best(void)
 {
     char buf[32], num[12];
     int32_t n = 0;
-    const char *pre = best > 0 ? "Melhor: " : "Sem registo ainda";
+    const char *pre = best > 0 ? T("Best: ") : T("No record yet");
     while (*pre) buf[n++] = *pre++;
     if (best > 0) {
         fmt_int(num, best);
@@ -29,7 +29,7 @@ static void arm(void)
 {
     state = 0;
     ui_set(disc, P_BG_COLOR, COL_RED);
-    ui_set_text(status_label, P_TEXT, "Espera pelo verde…");
+    ui_set_text(status_label, P_TEXT, T("Wait for green…"));
     sys_timer(1, 1200 + rand_below(2800), 0);
 }
 
@@ -57,13 +57,13 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
         state = 1;
         green_at = sys_millis();
         ui_set(disc, P_BG_COLOR, COL_GREEN);
-        ui_set_text(status_label, P_TEXT, "TOCA!");
+        ui_set_text(status_label, P_TEXT, T("TAP!"));
     } else if (type == EV_TOUCH_DOWN) {
         if (state == 0) {
             sys_timer_stop(1);
             state = 2;
             ui_set(disc, P_BG_COLOR, COL_AMBER);
-            ui_set_text(status_label, P_TEXT, "Cedo demais! Toque para repetir");
+            ui_set_text(status_label, P_TEXT, T("Too soon! Tap to retry"));
         } else if (state == 1) {
             int32_t ms = sys_millis() - green_at;
             state = 2;
@@ -76,7 +76,7 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
             int32_t n = 0;
             const char *p = num;
             while (*p) buf[n++] = *p++;
-            const char *suf = " ms — toque para repetir";
+            const char *suf = T(" ms — tap to retry");
             while (*suf) buf[n++] = *suf++;
             buf[n] = '\0';
             ui_set_text(status_label, P_TEXT, buf);

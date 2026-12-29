@@ -1,0 +1,49 @@
+diff --git a/esp32/components/muse_apps/muse_apps_api.h b/esp32/components/muse_apps/muse_apps_api.h
+index 2e908b84..a83766ad 100644
+--- a/esp32/components/muse_apps/muse_apps_api.h
++++ b/esp32/components/muse_apps/muse_apps_api.h
+@@ -156,6 +156,7 @@
+ #define GADGET_INFO_MEM_BUDGET (10)
+ #define GADGET_INFO_MEM_USED (11)
+ #define GADGET_INFO_CONNECTED (12)
++#define GADGET_INFO_LANGUAGE (13)  /* muse-charm-diy: packed 2-letter system language */
+ #define GADGET_STOP_USER (1)
+ #define GADGET_STOP_REPLACED (2)
+ #define GADGET_STOP_CALL (3)
+diff --git a/esp32/components/muse_apps/muse_apps_sys.c b/esp32/components/muse_apps/muse_apps_sys.c
+index d4ccf26b..b4cc9980 100644
+--- a/esp32/components/muse_apps/muse_apps_sys.c
++++ b/esp32/components/muse_apps/muse_apps_sys.c
+@@ -26,6 +26,7 @@
+ #include "muse_app_view.h"
+ #include "muse_apps_priv.h"
+ #include "muse_board.h"
++#include "muse_lang.h"
+ #include "muse_link.h"
+ #include "muse_state.h"
+ #include "muse_ui.h"
+@@ -92,6 +93,12 @@ int32_t gadget_sys_info(wasm_exec_env_t env, int32_t key)
+     case GADGET_INFO_MEM_BUDGET: return (int32_t)muse_apps_mem_budget();
+     case GADGET_INFO_MEM_USED: return (int32_t)muse_apps_mem_used();
+     case GADGET_INFO_CONNECTED: return muse_link_state() == MUSE_LINK_ONLINE;
++    case GADGET_INFO_LANGUAGE: {  /* muse-charm-diy: apps follow system language */
++        const char *c = muse_lang_code();
++        char a = c[0] >= 'A' && c[0] <= 'Z' ? c[0] + 32 : c[0];
++        char b = c[1] >= 'A' && c[1] <= 'Z' ? c[1] + 32 : c[1];
++        return (a << 8) | (uint8_t)b;
++    }
+     default: return GADGET_ERR_ARG;
+     }
+ }
+diff --git a/esp32/components/muse_apps/sdk/gadget.h b/esp32/components/muse_apps/sdk/gadget.h
+index fe7925b4..eb23224c 100644
+--- a/esp32/components/muse_apps/sdk/gadget.h
++++ b/esp32/components/muse_apps/sdk/gadget.h
+@@ -125,6 +125,7 @@
+ #define INFO_MEM_BUDGET 10  /* The app's memory budget in bytes: limits.budget_bytes, or less on a gadget short of PSRAM. */
+ #define INFO_MEM_USED 11  /* Bytes of the budget in use. */
+ #define INFO_CONNECTED 12  /* 1 while the gadget is connected to its VM. */
++#define INFO_LANGUAGE 13  /* System language, packed 2-letter code: ('e'<<8)|'n'. English fallback. */
+ 
+ /*
+  * Why an app is being closed (on_stop).

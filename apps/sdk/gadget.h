@@ -126,6 +126,8 @@
 #define INFO_MEM_USED 11  /* Bytes of the budget in use. */
 #define INFO_CONNECTED 12  /* 1 while the gadget is connected to its VM. */
 
+#define INFO_LANGUAGE 13  /* System language, packed 2-letter code: ('e'<<8)|'n', ('p'<<8)|'t'. English fallback. */
+
 /*
  * Why an app is being closed (on_stop).
  */

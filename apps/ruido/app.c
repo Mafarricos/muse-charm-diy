@@ -7,14 +7,14 @@
  * Implementação própria. */
 #include "../common.h"
 
-GADGET_MANIFEST("{\"api\":\"1.5\",\"name\":\"ruido\",\"title\":\"Ruído\","
+GADGET_MANIFEST("{\"api\":\"1.5\",\"name\":\"ruido\",\"title\":\"Noise\","
                 "\"icon\":\"music\",\"color\":\"blue\","
                 "\"uses\":[\"speaker\"]}");
 
 #define SAMPLES 16000               /* 1 s a 16 kHz */
 #define BARS 28
 enum { NOISE_WHITE, NOISE_PINK, NOISE_BROWN };
-static const char *type_name[3] = {"Branco", "Rosa", "Castanho"};
+static const char *type_name[3] = {"White", "Pink", "Brown"};
 static const int32_t type_color[3] = {COL_TEXT, 0xD48AA6, 0xB08A5E};
 static const int32_t timer_min[4] = {0, 15, 30, 60};
 
@@ -170,7 +170,7 @@ static void start_playback(void)
         set_message("");
     } else {
         speaker_busy = 1;
-        set_message("Altifalante ocupado…");
+        set_message(T("Speaker busy…"));
         sys_timer(2, 700, 0);       /* tenta outra vez */
     }
 }
@@ -198,7 +198,7 @@ static void pause_playback(void)
     speaker_busy = 0;
     sys_timer_stop(2);
     stop_now();
-    set_message("Pausa — toque para retomar");
+    set_message(T("Paused — tap to resume"));
 }
 
 static void arm_deadline(void)
@@ -218,9 +218,9 @@ static void draw(void)
 {
     cv_fill(canvas, COL_BG);
     int32_t color = type_color[noise_type];
-    text_center(S * 7 / 100, FONT_20, COL_DIM, "Ruído");
+    text_center(S * 7 / 100, FONT_20, COL_DIM, T("Noise"));
     text_center(S * 14 / 100, FONT_28, want_play ? color : COL_DIM,
-                type_name[noise_type]);
+                T(type_name[noise_type]));
 
     /* Barras com os picos do último buffer gerado. */
     int32_t area_w = S * 76 / 100, x0 = (S - area_w) / 2;
@@ -237,7 +237,7 @@ static void draw(void)
 
     /* Volume. */
     char buf[48];
-    cat_num(buf, "Volume ", volume, "%");
+    cat_num(buf, T("Volume "), volume, "%");
     text_center(S * 60 / 100, FONT_16, COL_TEXT, buf);
     int32_t bar_w = S * 60 / 100, bar_x = (S - bar_w) / 2;
     int32_t bar_y = S * 67 / 100;
@@ -249,7 +249,7 @@ static void draw(void)
         text_center(S * 72 / 100, FONT_16, COL_AMBER, message);
     else
         text_center(S * 72 / 100, FONT_14, COL_DIM,
-                    "Toque: tipo · arrastar: volume · longo: pausa");
+                    T("Tap: type · drag: volume · long: pause"));
 
     /* Faixa do temporizador (toque aqui muda). */
     int32_t pill_y = S * 82 / 100, pill_h = S * 11 / 100;
@@ -257,7 +257,7 @@ static void draw(void)
     cv_rect(canvas, pill_x, pill_y, pill_w, pill_h, pill_h / 2, COL_TRACK);
     if (timer_min[timer_idx] == 0) {
         text_center(pill_y + pill_h / 2 - 10, FONT_16, COL_DIM,
-                    "Desligar: nunca");
+                    T("Off: never"));
     } else {
         int32_t remain = deadline_ms > 0
             ? (deadline_ms - sys_millis()) / 1000 : timer_min[timer_idx] * 60;
@@ -265,7 +265,7 @@ static void draw(void)
         char mmss[8];
         fmt_mmss(mmss, remain);
         int32_t n = 0;
-        const char *pre = "Desligar em ";
+        const char *pre = T("Off in ");
         while (*pre) buf[n++] = *pre++;
         const char *p = mmss;
         while (*p) buf[n++] = *p++;
@@ -329,7 +329,7 @@ GADGET_EXPORT(on_start) void on_start(void)
     noise_type = NOISE_PINK;
     volume = 50;
     timer_idx = 0;
-    set_message("A carregar…");
+    set_message(T("Loading…"));
     load_op = state_load("settings", saved, sizeof saved);
     if (load_op < 0) {
         loaded = 1;
@@ -356,14 +356,14 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
         if (b == 0) {               /* cortado de fora (chamada, etc.) */
             want_play = 0;
             inflight = 0;
-            set_message("Interrompido — toque para retomar");
+            set_message(T("Interrupted — tap to resume"));
             draw();
             return;
         }
         /* Um buffer acabou: enfileira o seguinte, fila sempre cheia. */
         if (queue_buffer() < 0 && inflight == 0) {
             speaker_busy = 1;
-            set_message("Altifalante ocupado…");
+            set_message(T("Speaker busy…"));
             sys_timer(2, 700, 0);
             draw();
         } else {
@@ -374,7 +374,7 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
             deadline_ms = 0;
             if (want_play)
                 pause_playback();
-            set_message("Temporizador: desligado");
+            set_message(T("Timer: off"));
         }
         draw();
     } else if (type == EV_TIMER && a == 2) {

@@ -4,7 +4,7 @@
  * Abanar a placa (shake) ou tocar no ecrã agita a neve. Implementação própria. */
 #include "../common.h"
 
-GADGET_MANIFEST("{\"api\":\"1.5\",\"name\":\"snow-globe\",\"title\":\"Globo de neve\","
+GADGET_MANIFEST("{\"api\":\"1.5\",\"name\":\"snow-globe\",\"title\":\"Snow Globe\","
                 "\"icon\":\"game\",\"color\":\"blue\",\"requires\":[\"accel\"]}");
 
 #define FLAKES 120
@@ -185,10 +185,10 @@ static void draw(void)
     cv_rect(canvas, cx - r * 3 / 5, base_y + s / 11, r * 6 / 5, s / 28,
             3, 0x3E281C);
     cv_text(canvas, cx - r / 2, base_y + s / 40, r, FONT_14, 0xE8DCC8,
-            TEXT_ALIGN_CENTER, "Neve");
+            TEXT_ALIGN_CENTER, T("Snow"));
 
     cv_text(canvas, s / 5, s * 92 / 100, s * 3 / 5, FONT_14, COL_DIM,
-            TEXT_ALIGN_CENTER, "Abana ou toca");
+            TEXT_ALIGN_CENTER, T("Shake or tap"));
 }
 
 GADGET_EXPORT(on_start) void on_start(void)

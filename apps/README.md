@@ -153,3 +153,12 @@ nem acesso direto a GPIO. E a placa 1.75C não tem motor de vibração
 - Ideias da comunidade (fabioc-aloha/muse-gadget-mods, Tamagooshi e
   outros catálogos) serviram de inspiração de funcionalidades; nenhum
   código foi copiado, por isso não há licenças de terceiros a incluir.
+
+## Línguas / Languages
+
+Apps follow the system language via host `sys_info(INFO_LANGUAGE)`
+(packed 2-letter code). English is the source and fallback; pt-PT is
+guaranteed. Strings in code are English keys wrapped in `T("...")`.
+To add a language: copy `apps/i18n/pt-PT.txt` to `apps/i18n/<code>.txt`,
+translate the right-hand side, run `python3 apps/i18n/gen.py`, then
+`bash apps/build-all.sh`. Missing entries stay English.

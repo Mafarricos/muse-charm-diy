@@ -87,12 +87,12 @@ static int32_t phase_color(void)
 
 static const char *phase_name(void)
 {
-    if (paused) return "Pausa";
+    if (paused) return T("Pause");
     switch (state) {
-    case ST_PREP: return "Prepara";
-    case ST_WORK: return "Trabalha!";
-    case ST_REST: return "Descansa";
-    case ST_DONE: return "Feito!";
+    case ST_PREP: return T("Get ready");
+    case ST_WORK: return T("Work!");
+    case ST_REST: return T("Rest");
+    case ST_DONE: return T("Done!");
     default: return "Tabata";
     }
 }
@@ -118,10 +118,10 @@ static void draw(void)
     text_center(cy - S * 24 / 100, FONT_28, phase_color(), phase_name());
 
     if (state == ST_IDLE) {
-        text_center(cy - S * 8 / 100, FONT_20, COL_TEXT, "Toque para começar");
+        text_center(cy - S * 8 / 100, FONT_20, COL_TEXT, T("Tap to start"));
     } else if (state == ST_DONE) {
         fmt_int(buf, workouts);
-        char label[40] = "Treinos: ";
+        char label[40]; copy_str(label, T("Workouts: "));
         int32_t n = 9;
         const char *q = buf;
         while (*q) label[n++] = *q++;
@@ -134,7 +134,7 @@ static void draw(void)
 
     /* Ronda atual e pontos das rondas. */
     const preset_t *p = &presets[preset_idx];
-    char rbuf[40] = "Ronda ";
+    char rbuf[40]; copy_str(rbuf, T("Round "));
     int32_t n = 6;
     fmt_int(buf, round < 1 ? 1 : round);
     const char *q = buf;
@@ -158,7 +158,7 @@ static void draw(void)
                 i == round - 1 ? phase_color() : COL_TRACK);
     }
     text_center(S * 89 / 100, FONT_14, COL_DIM,
-                state == ST_IDLE ? "Arrasta: preset" : "Toque: pausa");
+                state == ST_IDLE ? T("Drag: preset") : T("Tap: pause"));
 }
 
 static void start_phase(int32_t next, int32_t secs)

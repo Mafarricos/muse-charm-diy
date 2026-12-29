@@ -4,7 +4,7 @@
  * Implementação própria. */
 #include "../common.h"
 
-GADGET_MANIFEST("{\"api\":\"1.5\",\"name\":\"respirar\",\"title\":\"Respirar\","
+GADGET_MANIFEST("{\"api\":\"1.5\",\"name\":\"respirar\",\"title\":\"Breathe\","
                 "\"icon\":\"target\",\"color\":\"teal\","
                 "\"requires\":[],\"uses\":[\"speaker\",\"vibration\"]}");
 
@@ -13,10 +13,10 @@ typedef struct { int32_t kind; int32_t secs; } phase_t;
 typedef struct { const char *name; int32_t n; phase_t ph[4]; } pattern_t;
 static const pattern_t patterns[3] = {
     {"4-4-6",       3, {{0, 4}, {1, 4}, {2, 6}, {3, 0}}},
-    {"Caixa 4-4-4-4", 4, {{0, 4}, {1, 4}, {2, 4}, {3, 4}}},
+    {"Box 4-4-4-4", 4, {{0, 4}, {1, 4}, {2, 4}, {3, 4}}},
     {"4-7-8",       3, {{0, 4}, {1, 7}, {2, 8}, {3, 0}}},
 };
-static const char *phase_name[4] = {"Inspira", "Segura", "Expira", "Segura"};
+static const char *phase_name[4] = {"Breathe in", "Hold", "Breathe out", "Hold"};
 static const int32_t phase_color[4] = {COL_TEAL, COL_BLUE, COL_GREEN, COL_AMBER};
 
 static int32_t canvas, S, buzzer, speaker;
@@ -92,9 +92,9 @@ static void draw(int32_t now)
     cv_border(canvas, cx - r, cy - r, r * 2, r * 2, RADIUS_CIRCLE, 3,
               phase_color[kind]);
 
-    text_center(S * 8 / 100, FONT_16, COL_DIM, pat->name);
+    text_center(S * 8 / 100, FONT_16, COL_DIM, T(pat->name));
     text_center(cy - S * 9 / 100, FONT_28, COL_TEXT,
-                paused ? "Pausa" : phase_name[kind]);
+                paused ? T("Pause") : T(phase_name[kind]));
 
     int32_t left = pat->ph[phase_idx].secs -
                    (int32_t)(p * (float)pat->ph[phase_idx].secs);
@@ -103,10 +103,10 @@ static void draw(int32_t now)
     fmt_int(num, left);
     text_center(cy + S * 3 / 100, FONT_20, COL_DIM, num);
 
-    char buf[32] = "Ciclos: ";
+    char buf[32]; copy_str(buf, T("Cycles: "));
     fmt_int(buf + 8, cycles);
     text_center(S * 82 / 100, FONT_16, COL_DIM, buf);
-    text_center(S * 89 / 100, FONT_14, COL_DIM, "Toque: padrão");
+    text_center(S * 89 / 100, FONT_14, COL_DIM, T("Tap: pattern"));
 }
 
 GADGET_EXPORT(on_start) void on_start(void)

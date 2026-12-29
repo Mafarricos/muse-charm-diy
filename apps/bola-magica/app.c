@@ -4,31 +4,31 @@
 #include "../common.h"
 
 GADGET_MANIFEST("{\"api\":\"1.5\",\"name\":\"bola-magica\","
-                "\"title\":\"Bola Mágica\",\"icon\":\"dice\",\"color\":\"purple\","
+                "\"title\":\"Magic Ball\",\"icon\":\"dice\",\"color\":\"purple\","
                 "\"requires\":[],\"uses\":[\"accel\",\"speaker\"]}");
 
 #define N_ANSWERS 20
 static const char *answers[N_ANSWERS] = {
-    "Sim, sem dúvida",
-    "É muito provável",
-    "Os sinais dizem que sim",
-    "Podes contar com isso",
-    "Sim",
-    "Tudo indica que sim",
-    "Provavelmente",
-    "A meu ver, sim",
-    "Resposta nebulosa, tenta outra vez",
-    "Pergunta mais tarde",
-    "Melhor não te dizer agora",
-    "Não consigo prever",
-    "Concentra-te e pergunta outra vez",
-    "Não contes com isso",
-    "A minha resposta é não",
-    "As perspetivas não são boas",
-    "Muito duvidoso",
-    "Não",
-    "Os sinais dizem que não",
-    "Nem pensar",
+    "Yes, definitely",
+    "It is very likely",
+    "Signs point to yes",
+    "You may rely on it",
+    "Yes",
+    "Everything points to yes",
+    "Most likely",
+    "As I see it, yes",
+    "Reply hazy, try again",
+    "Ask again later",
+    "Better not tell you now",
+    "Cannot predict now",
+    "Concentrate and ask again",
+    "Don't count on it",
+    "My reply is no",
+    "Outlook not so good",
+    "Very doubtful",
+    "No",
+    "Signs point to no",
+    "No way",
 };
 
 static int32_t canvas, S, accel, speaker;
@@ -79,8 +79,8 @@ static void draw(int32_t now)
     if (answer < 0) {
         text_center(cy - S * 12 / 100, FONT_48, COL_TEXT, "8");
         text_center(S * 84 / 100, FONT_16, COL_DIM,
-                    "Pensa numa pergunta…");
-        text_center(S * 91 / 100, FONT_14, COL_DIM, "Abana ou toca");
+                    T("Think of a question…"));
+        text_center(S * 91 / 100, FONT_14, COL_DIM, T("Shake or tap"));
         return;
     }
 
@@ -99,9 +99,9 @@ static void draw(int32_t now)
     /* Resposta na metade larga do triângulo. */
     int32_t w = S * 44 / 100;
     cv_text(canvas, cx - w / 2, cy - S * 2 / 100, w, FONT_16, COL_TEXT,
-            TEXT_ALIGN_CENTER, answers[answer]);
+            TEXT_ALIGN_CENTER, T(answers[answer]));
     cv_opa(canvas, OPA_COVER);
-    text_center(S * 91 / 100, FONT_14, COL_DIM, "Abana ou toca outra vez");
+    text_center(S * 91 / 100, FONT_14, COL_DIM, T("Shake or tap again"));
 }
 
 static void reveal(void)
