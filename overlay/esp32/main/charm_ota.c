@@ -35,9 +35,17 @@ static void ota_done(const ota_event_t *ev, void *user) {
              ev->detail ? ev->detail : "");
 }
 
+bool charm_pref_get(const char *key);
 static bool fetch_manifest(char *buf, size_t cap) {
+    /* Beta channel: ota-beta.json beside the stable manifest. */
+    static char url[192];
+    strlcpy(url, CONFIG_MUSE_CHARM_OTA_MANIFEST_URL, sizeof(url));
+    if (charm_pref_get("beta")) {
+        char *p = strstr(url, "ota.json");
+        if (p && (size_t)(p - url) + strlen("ota-beta.json") < sizeof(url)) strcpy(p, "ota-beta.json");
+    }
     esp_http_client_config_t config = {
-        .url = CONFIG_MUSE_CHARM_OTA_MANIFEST_URL,
+        .url = url,
         .crt_bundle_attach = esp_crt_bundle_attach,
         .timeout_ms = 15000,
     };

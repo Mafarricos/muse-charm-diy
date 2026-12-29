@@ -9,9 +9,11 @@ e acrescentando-lhe **resposta falada** via Google Translate TTS.
 
 ## Comprar a placa
 
-Waveshare ESP32-S3-Touch-AMOLED-1.75C: https://link.amazon/B05M6wA8R
-A bateria pode vir incluída ou ser comprada à parte, conforme o
-vendedor; sem bateria funciona ligada por USB-C. Formato exato da
+Placa completa, com bateria incluída (a que foi mandada vir):
+AliExpress https://a.aliexpress.com/_bM3FCIQC ou Mauser (Waveshare
+33691) https://mauser.pt/095-9590/waveshare-33691-kit-desenvolvimento-esp32-s3-com-ecra-amoled-1-75
+Alternativa Amazon: https://link.amazon/B05M6wA8R — aí a bateria
+compra-se à parte. Sem bateria funciona ligada por USB-C. Formato exato da
 bateria original: **702530** (30×25×7 mm), 3,7V 500mAh, conector
 MX1.25 / 1,25-2P. Antes de fechar a caixa, confirmar a polaridade
 (vermelho no + da placa); há baterias MX1.25 com os fios trocados.
@@ -213,3 +215,37 @@ automaticamente no próximo firmware. Nota: os glifos da fonte cobrem
 o latim básico/ocidental (acentos como ã ç õ í é à ú); caracteres fora
 disso (ex.: cirílico, CJK) saem como caixas até haver fonte para eles.
 
+
+## Extras (commit offline 2026-12-29, por validar na placa)
+
+Settings: All messages (push com legendas+TTS, desligado por omissão),
+Idle clock, Night mode (22h–7h, metade do brilho), Beta updates
+(`ota-beta.json`), Avatar reactions (abanar=tonto, sonolento Zzz,
+cócegas), Timer em segundo plano, Reset settings (mantém
+emparelhamento/token/Wi-Fi/língua), Flashlight, Noise meter, Steps,
+Diagnostics, Breathing, Metronome, Motion radar (Wi-Fi CSI, só
+aberto). Gestos: arrastar vertical na zona central/direita do avatar
+= volume com indicador (como no SDK); swipe para baixo a partir da
+borda superior (primeiros 70 px) = gaveta de ferramentas, sem tocar
+no volume; swipe para cima ou toque fecha a ferramenta e volta ao
+avatar. Histórico:
+tile de última resposta (swipe esquerda). Bateria: tempo restante.
+Watchdogs ligados (janelas do perfil gadget oficial); boot guard
+desligado por agora. Avatar sync, notas offline (resend), AEC
+barge-in (delay 2 chunks), vídeo Wi-Fi (Settings > Phone camera,
+app de testes do SDK) e tema UI ligados. HID/rato BLE NÃO: exige o
+perfil BLE standalone, que mata Wi-Fi/OTA/realtime e cria bonding
+que depois exige link encriptado — modos exclusivos a sério pediam
+firmware separado. Rádio internet, meteorologia e QR de convidados
+ficaram de fora (sem player de streams/encoder QR/serviço de tempo
+nesta placa no SDK). Acelerómetro nas apps WASM: device `accel`
+(ver `apps/README.md`). Encontrar o Charm: mensagem «Find my Charm»
+com All messages ligado toca/flasha 60 s. Padrões de som/luz por
+origem (a placa não tem motor de vibração).
+
+**Partições 32 MB:** slots OTA de 6 MB (`partitions_charm_32mb.csv`),
+nvs/otadata nos mesmos offsets. Quem já tem a placa precisa de UMA
+gravação USB pelo flashador web; apps/ficheiros instalados perdem-se
+nessa migração, emparelhamento/definições ficam (sem apagar flash).
+Depois, OTA normal. Canal beta: publicar `ota-beta.json` + binário
+beta no Pages (branch beta); estável continua `ota.json`.

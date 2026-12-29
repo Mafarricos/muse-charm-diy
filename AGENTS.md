@@ -14,9 +14,11 @@ app Muse depois de gravar.
 
 ## Comprar a placa
 
-https://link.amazon/B05M6wA8R — a bateria pode vir incluída ou ser
-comprada à parte, conforme o vendedor; sem bateria funciona por
-USB-C. Formato exato original: 702530 (30×25×7 mm), 3,7V 500mAh,
+Placa completa com bateria: AliExpress
+https://a.aliexpress.com/_bM3FCIQC ou Mauser (Waveshare 33691)
+https://mauser.pt/095-9590/waveshare-33691-kit-desenvolvimento-esp32-s3-com-ecra-amoled-1-75
+Alternativa Amazon https://link.amazon/B05M6wA8R, com a bateria à
+parte. Sem bateria funciona por USB-C. Formato exato original: 702530 (30×25×7 mm), 3,7V 500mAh,
 conector MX1.25 / 1,25-2P. Confirmar a polaridade antes de fechar
 a caixa (vermelho no +). Formatos parecidos (ex.: 602040) e
 conectores JST 2.0 não são os originais.
@@ -144,3 +146,12 @@ automaticamente no próximo firmware. Nota: os glifos da fonte cobrem
 o latim básico/ocidental (acentos como ã ç õ í é à ú); caracteres fora
 disso (ex.: cirílico, CJK) saem como caixas até haver fonte para eles.
 
+
+## Extras / beta / partições
+
+Ver README «Extras». Beta: opção nas Settings lê `ota-beta.json`;
+publicar beta = binário + manifesto beta no Pages, nunca substituir
+o estável sem decisão. Migração de partições 32 MB: uma gravação USB
+única pelo flashador (instala a tabela nova), apps/ficheiros
+perdem-se, emparelhamento fica se não apagar flash. Workflow
+`sdk-watch.yml` avisa de SDK novo por issue; nunca publica estável.

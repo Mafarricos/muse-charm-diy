@@ -31,15 +31,19 @@ cp -v "$REPO_DIR/overlay/esp32/main/google_tts.c" \
       "$REPO_DIR/overlay/esp32/main/google_tts_text.h" \
       "$REPO_DIR/overlay/esp32/main/charm_ota.c" \
       "$REPO_DIR/overlay/esp32/main/charm_ota.h" \
+      "$REPO_DIR/overlay/esp32/main/charm_extras.c" \
+      "$REPO_DIR/overlay/esp32/main/charm_extras.h" \
       "$SDK_DIR/esp32/main/"
+cp -v "$REPO_DIR/overlay/esp32/partitions_charm_32mb.csv" "$SDK_DIR/esp32/"
 cp -v "$REPO_DIR/overlay/esp32/devices/sdkconfig.muse-charm-google-tts" \
+      "$REPO_DIR/overlay/esp32/devices/sdkconfig.muse-charm" \
       "$SDK_DIR/esp32/devices/"
 
 python3 "$REPO_DIR/scripts/gen-i18n.py" "$REPO_DIR/i18n" \
     "$SDK_DIR/esp32/components/muse/muse_lang_tables.h"
 
 cd "$SDK_DIR"
-for PATCH in 0001-register-google-tts 0002-ui-pt-pt 0003-battery-time-left; do
+for PATCH in 0001-register-google-tts 0002-ui-pt-pt 0003-battery-time-left 0004-charm-extras; do
     if git apply --check "$REPO_DIR/patches/$PATCH.patch" 2>/dev/null; then
         git apply "$REPO_DIR/patches/$PATCH.patch"
         echo "Patch $PATCH aplicado."

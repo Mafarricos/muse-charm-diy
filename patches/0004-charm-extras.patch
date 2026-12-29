@@ -1,0 +1,616 @@
+diff --git a/esp32/components/muse/board_capabilities.c b/esp32/components/muse/board_capabilities.c
+index ed96ac68..46e05cbb 100644
+--- a/esp32/components/muse/board_capabilities.c
++++ b/esp32/components/muse/board_capabilities.c
+@@ -24,6 +24,10 @@
+ #include "capabilities_registry.h"
+ #include "muse_state.h"
+ #include "muse_voice.h"
++#include "muse_motion.h"
++#include <math.h>
++#include "freertos/FreeRTOS.h"
++#include "freertos/task.h"
+ 
+ /* The well-known battery, exactly as components/muse_apps/sdk/api/api.json has it. */
+ static const capability_field_t s_battery_fields[] = {
+@@ -195,11 +199,73 @@ void board_capabilities_capacitive_sample(unsigned owner, bool held, uint32_t po
+     last_us = now_us;
+ }
+ 
++/* muse-charm-diy: QMI8658 accel for WASM apps (well-known "accel").
++ * Reads the motion task's latest sample; start() keeps the sensor on. */
++static const capability_field_t s_accel_fields[] = {
++    {"x", "g", -2, 2}, {"y", "g", -2, 2}, {"z", "g", -2, 2},
++};
++static const char *const s_accel_events[] = {"tap", "double_tap", "shake", "face_up", "face_down", "tilt_left", "tilt_right", "upright", "upside_down"};
++static int accel_read(const capability_t *dev, float *values)
++{
++    (void)dev; int x, y, z;
++    if (!muse_motion_latest(&x, &y, &z)) return -1;
++    values[0] = x / 1000.0f; values[1] = y / 1000.0f; values[2] = z / 1000.0f;
++    return 3;
++}
++static atomic_int s_accel_rate;
++static void accel_task(void *arg)
++{
++    (void)arg; int prev_dev = 0, inv = 0; uint32_t win = 0;
++    for (;;) {
++        int rate = atomic_load(&s_accel_rate);
++        vTaskDelay(pdMS_TO_TICKS(rate > 0 ? (1000 / (rate > 25 ? 25 : rate)) : 200));
++        if (rate <= 0) continue;
++        float v[3];
++        if (accel_read(NULL, v) != 3) continue;
++        extern const capability_t s_accel_dev;
++        capabilities_registry_push(&s_accel_dev, v, 3);
++        float mag = sqrtf(v[0]*v[0] + v[1]*v[1] + v[2]*v[2]);
++        int dev = mag > 1.0f ? 1 : -1;
++        uint32_t now = xTaskGetTickCount() * portTICK_PERIOD_MS;
++        if ((mag > 1.5f || mag < 0.5f) && dev != prev_dev) { inv++; prev_dev = dev; if (!win) win = now; }
++        if (win && now - win > 900) { win = 0; inv = 0; }
++        if (inv >= 3) { capabilities_registry_event(&s_accel_dev, 2); inv = 0; win = 0; }
++        /* poses from gravity */
++        if (v[2] > 0.85f) capabilities_registry_event(&s_accel_dev, 3);
++        else if (v[2] < -0.85f) capabilities_registry_event(&s_accel_dev, 4);
++        else if (v[0] < -0.7f) capabilities_registry_event(&s_accel_dev, 5);
++        else if (v[0] > 0.7f) capabilities_registry_event(&s_accel_dev, 6);
++    }
++}
++static int accel_start(const capability_t *dev, int rate_hz)
++{
++    (void)dev;
++    muse_motion_set_accel_want(true);
++    atomic_store(&s_accel_rate, rate_hz > 0 ? rate_hz : 10);
++    static bool task_started;
++    if (!task_started) { task_started = true; xTaskCreate(accel_task, "charm_accel", 3072, NULL, 3, NULL); }
++    return 0;
++}
++static void accel_stop(const capability_t *dev)
++{
++    (void)dev; atomic_store(&s_accel_rate, 0); muse_motion_set_accel_want(false);
++}
++const capability_t s_accel_dev = {
++    .name = "accel",
++    .desc = "Accelerometer (QMI8658), in g in screen axes: x right, y up, z out of the screen.",
++    .fields = s_accel_fields, .n_fields = 3, .rate = 25,
++    .events = s_accel_events, .n_events = 9,
++    .read = accel_read, .start = accel_start, .stop = accel_stop,
++};
++
+ void board_capabilities_init(void)
+ {
+     if (muse_board && muse_board->read_power) {
+         capabilities_registry_register(&s_battery);
+     }
++    if (muse_board && muse_board->motion_read) {
++        capabilities_registry_register(&s_accel_dev);
++    }
+     if (muse_board && muse_board->audio_init) {   /* a speaker codec (a board with mic_init has none) */
+         capabilities_registry_register(&s_speaker);
+     }
+diff --git a/esp32/components/muse/muse_chat_session.cpp b/esp32/components/muse/muse_chat_session.cpp
+index 0193696b..bac5497e 100644
+--- a/esp32/components/muse/muse_chat_session.cpp
++++ b/esp32/components/muse/muse_chat_session.cpp
+@@ -53,6 +53,7 @@
+  */
+ 
+ #include <atomic>
++extern "C" { bool charm_pref_get(const char *); void charm_pattern(int); void charm_find_start(void); void charm_tool_open(int); void charm_tool_close_cb(void *); }
+ #include <cctype>
+ #include <cerrno>
+ #include <cstdio>
+@@ -3011,14 +3012,31 @@ static const char *reply_text(cJSON *payload, const char *id, char **owned)
+ /* With no turn running: Muse's status, and the reply of a request still waiting on it. */
+ static void pending_event(const char *event, cJSON *payload, cJSON *line)
+ {
++#if CONFIG_MUSE_CHARM_OTA
++    /* All messages (muse-charm-diy, off by default): any finished
++     * assistant row of the followed chat is held and played like a late
++     * reply (captions + Google TTS), deduped by the played-id list. */
++    bool all_msgs = charm_pref_get("all_msgs");
++    if (all_msgs && !strcmp(event, "message.assistant") && !s_pending.active) {
++        const char *parent0 = parent_id(payload);
++        memset(s_pending.ids, 0, sizeof(s_pending.ids));
++        if (parent0) strlcpy(s_pending.ids[0], parent0, sizeof(s_pending.ids[0]));
++        s_pending.armed_us = now_us();
++        s_pending.status_us = now_us();
++        s_pending.active = true;
++    }
++#else
++    bool all_msgs = false;
++#endif
+     if (!s_pending.active) {
+         return;
+     }
+     const char *parent = parent_id(payload);
+     /* The request, or one of its messages (a reply to a reply). */
+-    bool ours = parent && parent[0] &&
++    bool ours = (all_msgs && !strcmp(event, "message.assistant")) ||
++                (parent && parent[0] &&
+                 (!strcmp(parent, s_pending.ids[0]) || !strcmp(parent, s_pending.ids[1]) || pending_played(parent) ||
+-                 pending_held(parent) || pending_emptied(parent));
++                 pending_held(parent) || pending_emptied(parent)));
+     bool status = !strcmp(event, "agent.status") || !strcmp(event, "task.status");
+     if (status && parent && parent[0] && !ours) {
+         return;   /* another request's status */
+@@ -3069,6 +3087,16 @@ static void pending_event(const char *event, cJSON *payload, cJSON *line)
+     free(owned);
+     if (row && cJSON_AddItemToArray(s_pending.replies, row)) {
+         ESP_LOGI(TAG, "the reply to a request that outlived its turn has come: holding it for the voice task");
++#if CONFIG_MUSE_CHARM_OTA
++        if (all_msgs) { muse_state_set_asleep(false); muse_state_poke(); muse_state_nudge();
++            const char *txt = cJSON_GetStringValue(cJSON_GetObjectItem(row, "display_text"));
++            if (txt && (strstr(txt, "abre o radar") || strstr(txt, "open the radar"))) charm_tool_open(8);
++            else if (txt && (strstr(txt, "liga a lanterna") || strstr(txt, "turn on the flashlight"))) charm_tool_open(1);
++            else if (txt && (strstr(txt, "abre as ferramentas") || strstr(txt, "open tools"))) charm_tool_open(7);
++            else if (txt && (strstr(txt, "volta ao avatar") || strstr(txt, "back to avatar"))) charm_tool_close_cb(nullptr);
++            else if (txt && (strstr(txt, "find my charm") || strstr(txt, "Find my Charm") || strstr(txt, "encontrar o charm") || strstr(txt, "Encontrar o Charm"))) charm_find_start();
++            else charm_pattern(1); }
++#endif
+         s_incoming = true;
+     } else {
+         cJSON_Delete(row);
+@@ -4942,7 +4970,11 @@ static void chat_task(void *arg)
+         int64_t t = now_us();
+         if (t - s_conn.last_rx_us > DEAD_US) {
+             drop_connection("server went quiet");
+-        } else if (s_turn.phase == P_IDLE && !call_busy() && !s_pending.active && !muse_options_waiting() && t - s_conn.last_use_us > IDLE_CLOSE_US) {
++        } else if (s_turn.phase == P_IDLE && !call_busy() && !s_pending.active && !muse_options_waiting() && t - s_conn.last_use_us > IDLE_CLOSE_US
++#if CONFIG_MUSE_CHARM_OTA
++               && !charm_pref_get("all_msgs")
++#endif
++               ) {
+             disconnect("idle");
+             muse_chat_report(MUSE_CHAT_UNTESTED, "");
+             s_auto_next_us = INT64_MAX;   /* the next turn connects */
+diff --git a/esp32/components/muse/muse_input.c b/esp32/components/muse/muse_input.c
+index aa042ae5..5132294b 100644
+--- a/esp32/components/muse/muse_input.c
++++ b/esp32/components/muse/muse_input.c
+@@ -1586,6 +1586,9 @@ static bool update_wifi_nap(TickType_t now, bool paused)
+         muse_state_set_as_if_battery(false);
+     }
+     bool nap = paused && !muse_voice_notes_waiting()
++#if CONFIG_MUSE_CHARM_OTA
++               && !( ({ extern bool charm_pref_get(const char *); charm_pref_get("all_msgs"); }) )
++#endif
+                && (s_nap_now || (s_cpu_low && now - low_since >= pdMS_TO_TICKS(WIFI_NAP_MS)));
+     if (nap != napping) {
+         napping = nap;
+diff --git a/esp32/components/muse/muse_motion.c b/esp32/components/muse/muse_motion.c
+index d06c6f34..858b3662 100644
+--- a/esp32/components/muse/muse_motion.c
++++ b/esp32/components/muse/muse_motion.c
+@@ -48,6 +48,16 @@ void muse_display_set_turn(unsigned turn) { atomic_store(&s_turn, turn); }
+ #endif
+ 
+ bool muse_motion_active(void) { return atomic_load(&s_active); }
++static atomic_bool s_accel_want;
++void muse_motion_set_accel_want(bool want) { atomic_store(&s_accel_want, want); }
++static atomic_uint s_steps;
++unsigned muse_motion_steps(void) { return atomic_load(&s_steps); }
++bool muse_motion_latest(int *x, int *y, int *z)
++{
++    if (!muse_motion_active()) return false;
++    *x = atomic_load(&s_x); *y = atomic_load(&s_y); *z = atomic_load(&s_z);
++    return (*x || *y || *z);
++}
+ bool muse_motion_quiet(void) { return atomic_load(&s_quiet); }
+ uint32_t muse_motion_poll_ms(void)
+ {
+@@ -89,6 +99,10 @@ bool muse_motion_tick(uint32_t now)
+     }
+     s_was_asleep = asleep;
+     bool gestures = muse_settings_lift_wake() || muse_settings_face_down_quiet(), wanted = gestures, retry = false;
++#if CONFIG_MUSE_CHARM_OTA
++    { extern bool charm_pref_get(const char *);
++      wanted = wanted || atomic_load(&s_accel_want) || (!asleep && charm_pref_get("react")); }
++#endif
+ #if CONFIG_MUSE_SCREEN_ROTATION
+     /* Auto keeps the sensor on while awake beside the gestures. After a fault, a switch turned back on retries it
+      * as without Auto: both gestures off then one on, or Orientation off Auto and back. */
+@@ -123,9 +137,34 @@ bool muse_motion_tick(uint32_t now)
+         return false;
+     }
+     s_last_sample = now;
++    { /* Step counter: magnitude peaks >1.25g, 300ms refractory. */
++      static uint32_t last_step; static bool above;
++      int mag2 = a.x*a.x + a.y*a.y + a.z*a.z;
++      if (mag2 > 1560000 && !above && now - last_step > 300) { above = true; last_step = now; atomic_fetch_add(&s_steps, 1); }
++      if (mag2 < 1100000) above = false;
++    }
+     atomic_store(&s_x, a.x);
+     atomic_store(&s_y, a.y);
+     atomic_store(&s_z, a.z);
++#if CONFIG_MUSE_CHARM_OTA
++    { /* Shake -> dizzy reaction (awake + idle only, cooldown, no poke). */
++      extern bool charm_pref_get(const char *);
++      static int prev_dev, inversions; static uint32_t win_start, cooldown_until;
++      int mag2 = a.x*a.x + a.y*a.y + a.z*a.z;
++      int dev = mag2 > 1000000 ? 1 : -1;
++      if (charm_pref_get("react") && !asleep && muse_state_mode(NULL) == MUSE_MODE_IDLE &&
++          (mag2 > 2250000 || mag2 < 250000)) {
++          if (dev != prev_dev) { inversions++; prev_dev = dev; }
++          if (!win_start) win_start = now;
++          if (now - win_start > 900) { win_start = now; inversions = 0; }
++          if (inversions >= 3 && now >= cooldown_until) {
++              cooldown_until = now + 5000; inversions = 0; win_start = 0;
++              muse_state_make_happy();
++muse_state_set_caption("%s", "Dizzy...");
++          }
++      }
++    }
++#endif
+ #if CONFIG_MUSE_SCREEN_ROTATION
+     atomic_store(&s_edge, muse_stable_edge(&s_tilt, muse_up_edge(a.x, a.y, a.z), now));
+ #endif
+diff --git a/esp32/components/muse/muse_motion.h b/esp32/components/muse/muse_motion.h
+index 7e906100..3c295187 100644
+--- a/esp32/components/muse/muse_motion.h
++++ b/esp32/components/muse/muse_motion.h
+@@ -23,6 +23,10 @@
+ /* Input-task only. Returns a lift event; caller owns screen waking. */
+ bool muse_motion_tick(uint32_t now_ms);
+ bool muse_motion_active(void);
++/* muse-charm-diy: latest accel sample (mg) + external want (WASM apps). */
++bool muse_motion_latest(int *x, int *y, int *z);
++void muse_motion_set_accel_want(bool want);
++unsigned muse_motion_steps(void);
+ /* Shared with the input task's sleep wait so its cadence cannot delay reads. */
+ uint32_t muse_motion_poll_ms(void);
+ /* Transient playback suppression; never writes the saved speaker setting. */
+diff --git a/esp32/components/muse/muse_settings_ui.c b/esp32/components/muse/muse_settings_ui.c
+index 4b8689c5..5e580d60 100644
+--- a/esp32/components/muse/muse_settings_ui.c
++++ b/esp32/components/muse/muse_settings_ui.c
+@@ -318,6 +318,30 @@ static void on_lang_row(lv_event_t *e)
+     muse_lang_cycle();
+     set_text(s_home_lang, muse_lang_code());
+ }
++bool charm_pref_get(const char *key);
++void charm_pref_set(const char *key, bool on);
++void charm_timer_cycle(void);
++const char *charm_timer_label(void);
++void charm_reset_settings(void);
++static lv_obj_t *s_home_allmsg, *s_home_clock, *s_home_night, *s_home_beta, *s_home_react, *s_home_timer, *s_home_resetset;
++static void pref_row_val(lv_obj_t *l, const char *key) { set_text(l, charm_pref_get(key) ? "On" : "Off"); }
++static void on_pref_row(lv_event_t *e)
++{
++    const char *key = lv_event_get_user_data(e);
++    charm_pref_set(key, !charm_pref_get(key));
++    pref_row_val(key[0]=='a'?s_home_allmsg:key[0]=='i'?s_home_clock:key[0]=='n'?s_home_night:key[0]=='b'?s_home_beta:s_home_react, key);
++}
++static void on_tool_row(lv_event_t *e) { extern void charm_tool_open(int); charm_tool_open((int)(intptr_t)lv_event_get_user_data(e)); }
++static void on_timer_row(lv_event_t *e) { (void)e; charm_timer_cycle(); set_text(s_home_timer, charm_timer_label()); }
++static int64_t s_resetset_armed_us;
++static void on_resetset_row(lv_event_t *e)
++{
++    (void)e;
++    int64_t now = esp_timer_get_time();
++    if (s_resetset_armed_us && now - s_resetset_armed_us < 4000000) { charm_reset_settings(); return; }
++    s_resetset_armed_us = now;
++    set_text(s_home_resetset, "Tap again to confirm");
++}
+ static void on_update_row(lv_event_t *e)
+ {
+     (void)e;
+@@ -4251,6 +4275,27 @@ static void build_home(lv_obj_t *tile)
+     row(list, LV_SYMBOL_REFRESH, "Check for updates", &s_home_update, on_update_row, NULL);
+     row(list, LV_SYMBOL_LIST, "Language", &s_home_lang, on_lang_row, NULL);
+     set_text(s_home_lang, muse_lang_code());
++    row(list, LV_SYMBOL_BELL, "All messages", &s_home_allmsg, on_pref_row, (void *)"all_msgs");
++    pref_row_val(s_home_allmsg, "all_msgs");
++    row(list, LV_SYMBOL_EYE_OPEN, "Idle clock", &s_home_clock, on_pref_row, (void *)"idle_clock");
++    pref_row_val(s_home_clock, "idle_clock");
++    row(list, LV_SYMBOL_EYE_CLOSE, "Night mode", &s_home_night, on_pref_row, (void *)"night");
++    pref_row_val(s_home_night, "night");
++    row(list, LV_SYMBOL_REFRESH, "Beta updates", &s_home_beta, on_pref_row, (void *)"beta");
++    pref_row_val(s_home_beta, "beta");
++    row(list, LV_SYMBOL_WARNING, "Avatar reactions", &s_home_react, on_pref_row, (void *)"react");
++    pref_row_val(s_home_react, "react");
++    row(list, LV_SYMBOL_BELL, "Timer", &s_home_timer, on_timer_row, NULL);
++    set_text(s_home_timer, charm_timer_label());
++    row(list, LV_SYMBOL_SETTINGS, "Reset settings", &s_home_resetset, on_resetset_row, NULL);
++    { extern void charm_tool_open(int);
++      row(list, LV_SYMBOL_EYE_OPEN, "Flashlight", NULL, on_tool_row, (void *)1);
++      row(list, LV_SYMBOL_AUDIO, "Noise meter", NULL, on_tool_row, (void *)2);
++      row(list, LV_SYMBOL_LIST, "Steps", NULL, on_tool_row, (void *)3);
++      row(list, LV_SYMBOL_LIST, "Diagnostics", NULL, on_tool_row, (void *)4);
++      row(list, LV_SYMBOL_EYE_OPEN, "Breathing", NULL, on_tool_row, (void *)5);
++      row(list, LV_SYMBOL_AUDIO, "Metronome", NULL, on_tool_row, (void *)6);
++      row(list, LV_SYMBOL_WIFI, "Motion radar", NULL, on_tool_row, (void *)8); }
+ #endif
+     if (muse_board->power_off) {
+         s_power_armed_us = 0;
+diff --git a/esp32/components/muse/muse_ui.c b/esp32/components/muse/muse_ui.c
+index 970dc153..7096fa1a 100644
+--- a/esp32/components/muse/muse_ui.c
++++ b/esp32/components/muse/muse_ui.c
+@@ -100,6 +100,8 @@ extern uint16_t muse_pixel_cell_rgb565(int x, int y) __attribute__((weak));
+ #endif
+ #endif
+ #include "muse_settings.h"
++#include "muse_clock.h"
++bool muse_ui_notify_show(const char *title, const char *message, int duration_s);
+ #include "muse_settings_ui.h"
+ #include "muse_vol_show.h"
+ #include "muse_ring_clip.h"
+@@ -1496,6 +1498,15 @@ static void on_canvas_clicked(lv_event_t *e)
+ #endif
+     if (!s_volume_swipe.claimed) {
+         muse_state_make_happy();
++#if CONFIG_MUSE_CHARM_OTA
++        { /* Tickle: 4+ quick taps on the face. */
++          static int64_t taps[4]; static int ti;
++          int64_t tnow = esp_timer_get_time(); taps[ti++ & 3] = tnow;
++          extern bool charm_pref_get(const char *);
++          if (charm_pref_get("react") && tnow - taps[ti & 3] < 2000000 && taps[ti & 3]) {
++              muse_state_set_caption("%s", "That tickles"); ti = 0; memset(taps,0,sizeof(taps));
++          } }
++#endif
+ #if CONFIG_MUSE_AVATAR_SYNC
+         s_avatar_reaction_start=(float)esp_timer_get_time()/1e6f;
+ #endif
+@@ -2732,8 +2743,12 @@ static void on_volume_swipe(lv_event_t *e)
+     lv_event_code_t code = lv_event_get_code(e);
+     lv_point_t point;
+     switch (code) {
+-    case LV_EVENT_PRESSED:
+-        s_volume_swipe = (muse_volume_swipe_t){0};
++    case LV_EVENT_PRESSED: {
++        static int dummy; (void)dummy;
++        lv_point_t pp; lv_indev_get_point(lv_indev_active(), &pp);
++        extern int charm_press_y; charm_press_y = pp.y;
++        s_volume_swipe = (muse_volume_swipe_t){0}; }
+-        if (volume_swipe_allowed()) {
++        /* Top edge is the tools drawer; volume owns centre/right. */
++        if (volume_swipe_allowed() && ({ extern int charm_press_y; charm_press_y >= 70; })) {
+             lv_indev_get_point(lv_indev_active(), &point);
+             muse_volume_swipe_begin(&s_volume_swipe, point.x, point.y, s_h, muse_settings_volume());
+@@ -2766,9 +2780,16 @@ static void on_volume_swipe(lv_event_t *e)
+         if (!s_volume_swipe.claimed) s_volume_swipe.tracking = false;
+         break;
+     case LV_EVENT_RELEASED:
+-    case LV_EVENT_PRESS_LOST:
++    case LV_EVENT_PRESS_LOST: {
++        /* Swipe down from the top edge: tools drawer (volume untouched). */
++        lv_point_t rp; lv_indev_get_point(lv_indev_active(), &rp);
++        extern int charm_press_y;
++        int start_y = charm_press_y;
+         finish_volume_swipe();
+-        break;
++        if (code == LV_EVENT_RELEASED && start_y < 70 && rp.y - start_y > 90) {
++            extern void charm_tool_open(int); charm_tool_open(7);
++        }
++        break; }
+     default:
+         break;
+     }
+@@ -3990,6 +4011,9 @@ static bool update_sleep(void)
+     }
+     if (!s_dark) {
+         int target = muse_settings_brightness();
++#if CONFIG_MUSE_CHARM_OTA
++        { extern int charm_brightness_cap(void); int cap = charm_brightness_cap(); if (target > cap) target = cap; }
++#endif
+ #if CONFIG_MUSE_APP_VIEW
+         int app = atomic_load(&s_app_brightness);
+         if (app > 0) {
+@@ -5174,6 +5198,120 @@ static void frame_tick_body(void)
+         ask_hidden();   /* dark: the update card isn't on show, and its presses don't count */
+         return;
+     }
++#if CONFIG_MUSE_CHARM_OTA
++    { /* Tools overlay: flashlight / noise meter / steps. Tap exits. */
++      static lv_obj_t *tool_root, *tool_lbl;
++      extern int charm_tool_mode(void);
++      int tool = charm_tool_mode();
++      if (tool) {
++          if (!tool_root) {
++              tool_root = lv_obj_create(lv_layer_top());
++              lv_obj_set_size(tool_root, LV_PCT(100), LV_PCT(100));
++              lv_obj_set_style_border_width(tool_root, 0, 0);
++              lv_obj_clear_flag(tool_root, LV_OBJ_FLAG_SCROLLABLE);
++              lv_obj_add_flag(tool_root, LV_OBJ_FLAG_CLICKABLE);
++              extern void charm_tool_close_cb(void *);
++              lv_obj_add_event_cb(tool_root, (lv_event_cb_t)charm_tool_close_cb, LV_EVENT_CLICKED, NULL);
++              lv_obj_add_event_cb(tool_root, (lv_event_cb_t)charm_tool_close_cb, LV_EVENT_RELEASED, NULL); /* swipe up / tap closes */
++              tool_lbl = lv_label_create(tool_root);
++              lv_obj_center(tool_lbl);
++          }
++          lv_obj_remove_flag(tool_root, LV_OBJ_FLAG_HIDDEN);
++          lv_obj_move_foreground(tool_root);
++          if (tool == 1) { /* flashlight */
++              lv_obj_set_style_bg_color(tool_root, lv_color_white(), 0);
++              lv_obj_set_style_bg_opa(tool_root, LV_OPA_COVER, 0);
++              lv_label_set_text(tool_lbl, "");
++              extern void charm_idle_clock_set_active(bool); charm_idle_clock_set_active(false);
++              if (muse_board->set_brightness) muse_board->set_brightness(100);
++          } else {
++              lv_obj_set_style_bg_color(tool_root, lv_color_black(), 0);
++              lv_obj_set_style_bg_opa(tool_root, LV_OPA_COVER, 0);
++              lv_obj_set_style_text_color(tool_lbl, lv_color_hex(0x9fd8e8), 0);
++              char buf[192];
++              if (tool == 2) {
++                  extern float muse_voice_monitor_db(void);
++                  float db = muse_voice_monitor_db();
++                  int bars = (int)((db + 90.0f) / 5.0f); if (bars < 0) bars = 0; if (bars > 16) bars = 16;
++                  char bar[20]; memset(bar, '#', bars); bar[bars] = 0;
++                  snprintf(buf, sizeof(buf), "Noise\n%.0f dBFS\n%s", (double)db, bar);
++              } else if (tool == 8) {
++                  extern int charm_csi_score(void);
++                  int sc = charm_csi_score(); int bars = sc / 4; if (bars > 16) bars = 16;
++                  char bar[20]; memset(bar, '#', bars); bar[bars] = 0;
++                  snprintf(buf, sizeof(buf), "Motion radar\n%s\n%d", bar, sc);
++              } else if (tool == 7) {
++                  snprintf(buf, sizeof(buf), "Tools\nFlashlight  Noise  Steps\nBreathing  Metronome\nRadar  Diagnostics\nTap a name in Settings,\nor ask Muse by voice");
++              } else if (tool == 5) {
++                  int ph = (int)(esp_timer_get_time() / 1000000) % 12;
++                  snprintf(buf, sizeof(buf), ph < 4 ? "Breathe in\n%d" : ph < 6 ? "Hold\n%d" : "Breathe out\n%d",
++                           ph < 4 ? ph + 1 : ph < 6 ? ph - 3 : ph - 5);
++              } else if (tool == 6) {
++                  static int64_t last_beat; int64_t now_us = esp_timer_get_time();
++                  if (now_us - last_beat >= 1000000) { last_beat = now_us; extern bool muse_voice_request_tone(int,int,int); muse_voice_request_tone(1200, 60, 50); }
++                  snprintf(buf, sizeof(buf), "Metronome\n60 bpm");
++              } else if (tool == 4) {
++                  extern const char *charm_diag_label(void);
++                  snprintf(buf, sizeof(buf), "%s", charm_diag_label());
++              } else {
++                  extern unsigned muse_motion_steps(void);
++                  snprintf(buf, sizeof(buf), "Steps\n%u", muse_motion_steps());
++              }
++              lv_label_set_text(tool_lbl, buf);
++              lv_obj_center(tool_lbl);
++          }
++          return;
++      } else if (tool_root) {
++          lv_obj_add_flag(tool_root, LV_OBJ_FLAG_HIDDEN);
++      }
++    }
++    { /* Pocket clock idle + sleepy Zzz (muse-charm-diy). Any poke/mode
++       * change leaves it: idle_secs resets and mode gates entry. */
++      static lv_obj_t *clock_root, *clock_lbl;
++      extern bool charm_pref_get(const char *);
++      extern void charm_idle_clock_set_active(bool);
++      float idle = muse_state_idle_secs();
++      int sleep_s = muse_settings_sleep_s();
++      struct tm tmv;
++      bool show_clock = charm_pref_get("idle_clock") && mode == MUSE_MODE_IDLE &&
++                        idle >= 30.0f && muse_clock_local(&tmv) &&
++                        (!s_tv || lv_obj_get_scroll_x(s_tv) == lv_obj_get_x(s_face));
++      bool sleepy = charm_pref_get("react") && mode == MUSE_MODE_IDLE && sleep_s > 30 &&
++                    idle > (float)sleep_s - 18.0f && !show_clock;
++      if (show_clock || sleepy) {
++          if (!clock_root) {
++              clock_root = lv_obj_create(lv_layer_top());
++              lv_obj_set_size(clock_root, LV_PCT(100), LV_PCT(100));
++              lv_obj_set_style_bg_color(clock_root, lv_color_black(), 0);
++              lv_obj_set_style_bg_opa(clock_root, show_clock ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
++              lv_obj_set_style_border_width(clock_root, 0, 0);
++              lv_obj_clear_flag(clock_root, LV_OBJ_FLAG_SCROLLABLE);
++              clock_lbl = lv_label_create(clock_root);
++              lv_obj_set_style_text_color(clock_lbl, lv_color_hex(0x9fd8e8), 0);
++              lv_obj_center(clock_lbl);
++          }
++          lv_obj_set_style_bg_opa(clock_root, show_clock ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
++          lv_obj_remove_flag(clock_root, LV_OBJ_FLAG_HIDDEN);
++          lv_obj_move_foreground(clock_root);
++          if (show_clock) {
++              char buf[16];
++              if (muse_clock_24h()) snprintf(buf, sizeof(buf), "%02d:%02d", tmv.tm_hour, tmv.tm_min);
++              else snprintf(buf, sizeof(buf), "%d:%02d", tmv.tm_hour % 12 ? tmv.tm_hour % 12 : 12, tmv.tm_min);
++              lv_label_set_text(clock_lbl, buf);
++              /* anti burn-in: drift a few px each minute */
++              lv_obj_align(clock_lbl, LV_ALIGN_CENTER, (tmv.tm_min % 5 - 2) * 3, (tmv.tm_min % 3 - 1) * 4);
++          } else {
++              lv_label_set_text(clock_lbl, "Zzz");
++              lv_obj_align(clock_lbl, LV_ALIGN_CENTER, 90, -120);
++          }
++          charm_idle_clock_set_active(show_clock);
++          if (show_clock) return; /* skip avatar render while clock shows */
++      } else if (clock_root) {
++          lv_obj_add_flag(clock_root, LV_OBJ_FLAG_HIDDEN);
++          charm_idle_clock_set_active(false);
++      }
++    }
++#endif
+ #if CONFIG_MUSE_REPLY_NOTIFY
+     {
+         float flash = muse_state_flash_level();
+diff --git a/esp32/components/muse/muse_voice.c b/esp32/components/muse/muse_voice.c
+index 421666cd..42022c41 100644
+--- a/esp32/components/muse/muse_voice.c
++++ b/esp32/components/muse/muse_voice.c
+@@ -1223,6 +1223,7 @@ static bool s_capture_failed;
+  * kept note to fall back on (why says what failed). There is no start chirp:
+  * anything played now would land on top of the first words.
+  */
++static void drop_rec(void);
+ static bool record(bool seeded, bool barge_in, size_t *held, char *why, size_t cap)
+ {
+ #if CONFIG_MUSE_WAKEWORD_ENABLE
+@@ -1250,7 +1251,11 @@ static bool record(bool seeded, bool barge_in, size_t *held, char *why, size_t c
+ #endif
+     s_rec_n = s_sent = 0;
+     s_live = s_tried = false;
+-    if (!s_rec || (muse_chat_ready() && !s_held_count)) {
++    /* Empty-recording protection (muse-charm-diy): with a kept note,
++     * don't stream until the level rises clearly (peak >= -40 dBFS);
++     * a silence-only hold is discarded below, never sent. Wake-word
++     * notes already proved speech, so they stream at once. */
++    if (!s_rec || seeded || (muse_chat_ready() && !s_held_count && !s_rec)) {
+         go_live();
+     }
+ #if CONFIG_MUSE_PHOTO_NOTES
+@@ -1344,7 +1349,8 @@ static bool record(bool seeded, bool barge_in, size_t *held, char *why, size_t c
+         }
+         n += MUSE_AUDIO_CHUNK;
+         bool tick = n % (MUSE_AUDIO_CHUNK * 5) == 0;
+-        if (tick && s_rec && !s_live && !gave_up && !s_held_count && muse_chat_ready() && rec_owner_current()) {
++        if (tick && s_rec && !s_live && !gave_up && !s_held_count && muse_chat_ready() && rec_owner_current() &&
++            (seeded || st.peak >= 400)) {
+             ESP_LOGI(TAG, "Muse in reach: streaming the note so far");
+             go_live();
+         }
+@@ -1411,6 +1417,15 @@ static bool record(bool seeded, bool barge_in, size_t *held, char *why, size_t c
+     if (mg_loud1s_db(&st.loud, &loud_db)) {
+         snprintf(loud, sizeof(loud), ", loud1s %.1f dBFS", (double)loud_db);   /* the loudest 1 s window */
+     }
++    if (!s_live && !seeded && s_rec && st.peak < 400 && ok) {
++        /* Silence only: discard discreetly, send nothing. */
++        ESP_LOGI(TAG, "empty recording discarded (peak %d)", st.peak);
++        drop_rec();
++        muse_state_set_caption("%s", "Didn't catch that");
++        if (cap) strlcpy(why, "Didn't catch that", cap);
++        *held = 0;
++        return false;
++    }
+     ESP_LOGI(TAG, "recorded %.2fs%s: rms %.1f dBFS, peak %.1f dBFS, floor %.1f dBFS%s, %d clipped, gain %d dB",
+              (double)n / MUSE_AUDIO_RATE, released ? "" : " (max)", rms_db < -100.0f ? -100.0f : rms_db,
+              20.0 * log10((st.peak + 1) / 32768.0), st.floor_db, loud, st.clipped, muse_audio_mic_gain());
+diff --git a/esp32/main/CMakeLists.txt b/esp32/main/CMakeLists.txt
+index c8e1c5f7..1f35d36a 100644
+--- a/esp32/main/CMakeLists.txt
++++ b/esp32/main/CMakeLists.txt
+@@ -70,7 +70,7 @@ if(CONFIG_MUSE_GOOGLE_TTS)
+     list(APPEND GADGET_SRCS "google_tts.c" "google_tts_text.c")
+ endif()
+ if(CONFIG_MUSE_CHARM_OTA)
+-    list(APPEND GADGET_SRCS "charm_ota.c")
++    list(APPEND GADGET_SRCS "charm_ota.c" "charm_extras.c")
+ endif()
+ 
+ # The ble.* commands, shared with the other firmwares (xplat/ble_commands).
+diff --git a/esp32/main/main.c b/esp32/main/main.c
+index 89082455..8146612c 100644
+--- a/esp32/main/main.c
++++ b/esp32/main/main.c
+@@ -46,6 +46,7 @@
+ #endif
+ #if CONFIG_MUSE_CHARM_OTA
+ #include "charm_ota.h"
++#include "charm_extras.h"
+ #endif
+ #else
+ #include "button.h"
+@@ -179,6 +180,7 @@ void app_main(void) {
+ #endif
+ #if CONFIG_MUSE_CHARM_OTA
+     charm_ota_start();
++    charm_extras_start();
+ #endif
+     muse_glue_start();   /* the board's SAFE key watch first (muse_bootguard_entry_watch) */
+ #else
+diff --git a/esp32/components/muse/muse_settings.c b/esp32/components/muse/muse_settings.c
+--- a/esp32/components/muse/muse_settings.c
++++ b/esp32/components/muse/muse_settings.c
+@@ -248,7 +248,8 @@ esp_err_t muse_settings_init(void)
+ 
+     uint8_t b;
+ #if CONFIG_MUSE_MOTION_GESTURES
+-    if (nvs_get_u8(s_nvs, "lift_wake", &b) == ESP_OK) atomic_store(&s_lift_wake, b != 0);
++    /* muse-charm-diy: lift-to-wake ON by default (user choice in NVS wins). */
++    atomic_store(&s_lift_wake, nvs_get_u8(s_nvs, "lift_wake", &b) != ESP_OK || b != 0);
+ #if CONFIG_MUSE_SCREEN_ROTATION
+     if (nvs_get_u8(s_nvs, "orientation", &b) == ESP_OK && b <= MUSE_ROTATE_AUTO) atomic_store(&s_rotation, b);
+     if (nvs_get_u8(s_nvs, "upright", &b) == ESP_OK && b < 4) atomic_store(&s_upright, b);

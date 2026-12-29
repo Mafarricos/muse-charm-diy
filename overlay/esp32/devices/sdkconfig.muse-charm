@@ -1,0 +1,40 @@
+# muse-charm-diy stability + experimentals (always loaded by build-175c.sh).
+# Watchdogs: same validated windows as the official BLE gadget profile for
+# this board (sdkconfig.muse-waveshare-s3-175c-gadget): interrupt WDT 1.5 s,
+# task WDT 15 s with panic + crash record. Boot guard stays OFF for now:
+# it changes product behaviour (SAFE mode) and needs board validation.
+CONFIG_ESP_INT_WDT=y
+CONFIG_ESP_INT_WDT_TIMEOUT_MS=1500
+CONFIG_ESP_INT_WDT_CHECK_CPU1=y
+CONFIG_ESP_TASK_WDT_EN=y
+CONFIG_ESP_TASK_WDT_INIT=y
+CONFIG_ESP_TASK_WDT_PANIC=y
+CONFIG_ESP_TASK_WDT_TIMEOUT_S=15
+CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU0=y
+CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU1=y
+CONFIG_MUSE_GADGET_WDT=y
+# Barge-in: software AEC. Reference delay 2 chunks (40 ms): the SDK
+# measured ~50 ms speaker-to-mic on the Waveshare 2.06 watch and 40 ms
+# peak on SenseCAP Watcher; 2 chunks is the SDK default placing the
+# reference inside the filter's adjustment range. If AEC init fails the
+# SDK falls back to half-duplex. Needs board validation on the 1.75C.
+CONFIG_MUSE_VOICE_SOFTWARE_AEC=y
+CONFIG_MUSE_VOICE_AEC_REF_DELAY_CHUNKS=2
+# Offline voice notes: keep up to 4 notes in PSRAM, resend on reconnect.
+CONFIG_MUSE_RESEND_NOTES=y
+# 32 MB partition table (6 MB OTA slots); see partitions_charm_32mb.csv.
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions_charm_32mb.csv"
+# Video over Wi-Fi (phone camera; Settings > Phone camera) and UI theme.
+# Exclusive modes: video covers the face while active, apps do not run
+# over it; HID is NOT enabled (needs the BLE-standalone profile, which
+# kills Wi-Fi/OTA/realtime - see README).
+CONFIG_MUSE_VIDEO=y
+CONFIG_MUSE_VIDEO_WIFI=y
+CONFIG_FREERTOS_USE_TRACE_FACILITY=y
+CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS=y
+CONFIG_MDNS_TASK_CREATE_FROM_SPIRAM=y
+CONFIG_MDNS_MEMORY_ALLOC_SPIRAM=y
+CONFIG_MDNS_ENABLE_CONSOLE_CLI=n
+CONFIG_MDNS_PREDEF_NETIF_AP=n
+CONFIG_MDNS_PREDEF_NETIF_ETH=n
+CONFIG_MUSE_UI_THEME=y
