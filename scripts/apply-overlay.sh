@@ -35,8 +35,8 @@ cp -v "$REPO_DIR/overlay/esp32/main/google_tts.c" \
 cp -v "$REPO_DIR/overlay/esp32/devices/sdkconfig.muse-charm-google-tts" \
       "$SDK_DIR/esp32/devices/"
 
-python3 "$REPO_DIR/scripts/gen-i18n.py" "$REPO_DIR/i18n/pt-PT.txt" \
-    "$SDK_DIR/esp32/components/muse/muse_lang_table_pt.h"
+python3 "$REPO_DIR/scripts/gen-i18n.py" "$REPO_DIR/i18n" \
+    "$SDK_DIR/esp32/components/muse/muse_lang_tables.h"
 
 cd "$SDK_DIR"
 for PATCH in 0001-register-google-tts 0002-ui-pt-pt; do

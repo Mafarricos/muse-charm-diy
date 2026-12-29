@@ -32,7 +32,7 @@ index e10f1994..0e60182c 100644
          lv_label_set_text(l, text);
      }
 diff --git a/esp32/components/muse/muse_lang.c b/esp32/components/muse/muse_lang.c
-index 72ca51cd..2d69dbcb 100644
+index 72ca51cd..8d12d1fc 100644
 --- a/esp32/components/muse/muse_lang.c
 +++ b/esp32/components/muse/muse_lang.c
 @@ -17,10 +17,12 @@
@@ -48,7 +48,7 @@ index 72ca51cd..2d69dbcb 100644
  #include "sdkconfig.h"
  #if !CONFIG_MUSE_UI_FREEINK
  #include "lvgl.h"
-@@ -217,324 +219,61 @@ static const muse_lang_entry_t MENU[] = {
+@@ -217,317 +219,79 @@ static const muse_lang_entry_t MENU[] = {
  };
  
  #elif CONFIG_MUSE_UI_LANG_PT_BR
@@ -361,43 +361,83 @@ index 72ca51cd..2d69dbcb 100644
 -    { LV_SYMBOL_POWER "  Power off", LV_SYMBOL_POWER "  Desligar" },
 -    { "Restart", "Reiniciar" },
 -};
-+/* muse-charm-diy: tables generated from i18n/pt-PT.txt in the overlay
-+ * repo by scripts/gen-i18n.py (run by apply-overlay.sh). */
-+#include "muse_lang_table_pt.h"
++/* muse-charm-diy: tables + registry generated from every i18n file
++ * in the overlay repo by scripts/gen-i18n.py (run by apply-overlay.sh).
++ * A new language is a new file there; no C changes. */
++#include "muse_lang_tables.h"
  #endif /* language tables */
  
-+/* muse-charm-diy: EN/PT selector, kept in NVS (default EN). */
-+static int s_pt = -1;
-+bool muse_lang_pt(void)
++/* muse-charm-diy: language selector, kept in NVS as the pack code
++ * ("lang"); default EN. The old boolean "lang_pt" migrates: 1 means
++ * the pt-PT pack was chosen. -1 = EN, >= 0 = MUSE_LANG_PACKS index. */
++#if CONFIG_MUSE_UI_LANG_PT_BR
++static int s_lang = -2;
++static int lang_find(const char *code)
 +{
-+    if (s_pt < 0) {
-+        s_pt = 0;
++    for (size_t i = 0; i < MUSE_LANG_PACK_COUNT; i++)
++        if (!strcmp(MUSE_LANG_PACKS[i].code, code)) return (int)i;
++    return -1;
++}
++static int lang_current(void)
++{
++    if (s_lang == -2) {
++        s_lang = -1;
 +        nvs_handle_t h;
 +        if (nvs_open("charm", NVS_READONLY, &h) == ESP_OK) {
-+            uint8_t v = 0;
-+            if (nvs_get_u8(h, "lang_pt", &v) == ESP_OK) s_pt = v ? 1 : 0;
++            char code[16];
++            size_t len = sizeof(code);
++            if (nvs_get_str(h, "lang", code, &len) == ESP_OK) {
++                s_lang = lang_find(code);
++            } else {
++                uint8_t v = 0;
++                if (nvs_get_u8(h, "lang_pt", &v) == ESP_OK && v)
++                    s_lang = lang_find("pt-PT");
++            }
 +            nvs_close(h);
 +        }
 +    }
-+    return s_pt != 0;
++    return s_lang;
 +}
-+void muse_lang_set_pt(bool pt)
++static void lang_save(void)
 +{
-+    s_pt = pt ? 1 : 0;
 +    nvs_handle_t h;
 +    if (nvs_open("charm", NVS_READWRITE, &h) == ESP_OK) {
-+        nvs_set_u8(h, "lang_pt", pt ? 1 : 0);
++        nvs_set_str(h, "lang",
++                    s_lang < 0 ? "EN" : MUSE_LANG_PACKS[s_lang].code);
 +        nvs_commit(h);
 +        nvs_close(h);
 +    }
 +}
++const char *muse_lang_code(void)
++{
++    int i = lang_current();
++    return i < 0 ? "EN" : MUSE_LANG_PACKS[i].code;
++}
++void muse_lang_cycle(void)
++{
++    int i = lang_current() + 1;
++    s_lang = i >= (int)MUSE_LANG_PACK_COUNT ? -1 : i;
++    lang_save();
++}
++bool muse_lang_pt(void)
++{
++    return !strncmp(muse_lang_code(), "pt", 2);
++}
++void muse_lang_set_pt(bool pt)
++{
++    s_lang = pt ? lang_find("pt-PT") : -1;
++    lang_save();
++}
++#else
++const char *muse_lang_code(void) { return "EN"; }
++void muse_lang_cycle(void) {}
++bool muse_lang_pt(void) { return false; }
++void muse_lang_set_pt(bool pt) { (void)pt; }
++#endif
  static const char *lookup(const muse_lang_entry_t *t, size_t n, const char *en)
  {
-+#if CONFIG_MUSE_UI_LANG_PT_BR
-+    if (!muse_lang_pt()) return en;
-+#endif
      for (size_t i = 0; i < n; i++) {
-         if (!strcmp(t[i].en, en)) {
+@@ -535,22 +299,55 @@ static const char *lookup(const muse_lang_entry_t *t, size_t n, const char *en)
              return t[i].text;
          }
      }
@@ -419,7 +459,41 @@ index 72ca51cd..2d69dbcb 100644
      return en;
  }
  
-@@ -589,11 +328,21 @@ const lv_font_t *muse_lang_montserrat(const lv_font_t *font)
+ const char *muse_lang_status(const char *en)
+ {
++#if CONFIG_MUSE_UI_LANG_PT_BR
++    int i = lang_current();
++    if (i < 0) return en;
++    return lookup(MUSE_LANG_PACKS[i].status, MUSE_LANG_PACKS[i].n_status, en);
++#else
+     return lookup(STATUS, sizeof(STATUS) / sizeof(STATUS[0]), en);
++#endif
+ }
+ 
+ const char *muse_lang_message(const char *en)
+ {
++#if CONFIG_MUSE_UI_LANG_PT_BR
++    int i = lang_current();
++    if (i < 0) return en;
++    return lookup(MUSE_LANG_PACKS[i].messages, MUSE_LANG_PACKS[i].n_messages, en);
++#else
+     return lookup(MESSAGES, sizeof(MESSAGES) / sizeof(MESSAGES[0]), en);
++#endif
+ }
+ 
+ const char *muse_lang_menu(const char *en)
+ {
++#if CONFIG_MUSE_UI_LANG_PT_BR
++    int i = lang_current();
++    if (i < 0) return en;
++    return lookup(MUSE_LANG_PACKS[i].menu, MUSE_LANG_PACKS[i].n_menu, en);
++#else
+     return lookup(MENU, sizeof(MENU) / sizeof(MENU[0]), en);
++#endif
+ }
+ 
+ /* LVGL's Montserrat has ASCII and its symbols; fonts/muse_font_vi_<px>.c has
+@@ -589,11 +386,21 @@ const lv_font_t *muse_lang_montserrat(const lv_font_t *font)
          { &lv_font_montserrat_28, &LANG_FONT(28) },
      };
      static lv_font_t copies[sizeof(SIZES) / sizeof(SIZES[0])];
@@ -444,15 +518,19 @@ index 72ca51cd..2d69dbcb 100644
              return &copies[i];
          }
 diff --git a/esp32/components/muse/muse_lang.h b/esp32/components/muse/muse_lang.h
-index f26ecf92..f04ec0a5 100644
+index f26ecf92..2f2889d8 100644
 --- a/esp32/components/muse/muse_lang.h
 +++ b/esp32/components/muse/muse_lang.h
-@@ -37,6 +37,8 @@ extern "C" {
+@@ -37,6 +37,12 @@ extern "C" {
  
  /* The state label's short, upper-case names ("READY") and the power label's. */
  const char *muse_lang_status(const char *en);
 +bool muse_lang_pt(void);
 +void muse_lang_set_pt(bool pt);
++/* muse-charm-diy: current UI language code ("EN" or an i18n pack
++ * code like "pt-PT"); cycle advances EN -> packs -> EN, saved in NVS. */
++const char *muse_lang_code(void);
++void muse_lang_cycle(void);
  
  /* Captions ("CAN'T REACH MUSE"). */
  const char *muse_lang_message(const char *en);
@@ -561,7 +639,7 @@ index d358d8dd..0fe5c546 100644
      lv_obj_update_layout(body);
      int lines = (lv_obj_get_height(body) + pitch / 2) / pitch;
 diff --git a/esp32/components/muse/muse_settings_ui.c b/esp32/components/muse/muse_settings_ui.c
-index 48d160c3..23aba328 100644
+index 48d160c3..805b5ac8 100644
 --- a/esp32/components/muse/muse_settings_ui.c
 +++ b/esp32/components/muse/muse_settings_ui.c
 @@ -305,6 +305,26 @@ static bool s_going_back;
@@ -578,8 +656,8 @@ index 48d160c3..23aba328 100644
 +static void on_lang_row(lv_event_t *e)
 +{
 +    (void)e;
-+    muse_lang_set_pt(!muse_lang_pt());
-+    set_text(s_home_lang, muse_lang_pt() ? "PT-PT" : "EN");
++    muse_lang_cycle();
++    set_text(s_home_lang, muse_lang_code());
 +}
 +static void on_update_row(lv_event_t *e)
 +{
@@ -783,7 +861,7 @@ index 48d160c3..23aba328 100644
 +#if CONFIG_MUSE_CHARM_OTA
 +    row(list, LV_SYMBOL_REFRESH, "Check for updates", &s_home_update, on_update_row, NULL);
 +    row(list, LV_SYMBOL_LIST, "Language", &s_home_lang, on_lang_row, NULL);
-+    set_text(s_home_lang, muse_lang_pt() ? "PT-PT" : "EN");
++    set_text(s_home_lang, muse_lang_code());
 +#endif
      if (muse_board->power_off) {
          s_power_armed_us = 0;
