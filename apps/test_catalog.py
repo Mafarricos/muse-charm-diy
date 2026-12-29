@@ -8,7 +8,7 @@ catalog = json.loads((APPS / "catalog.json").read_text(encoding="utf-8"))
 errors = []
 seen = set()
 for entry in catalog["apps"]:
-    name = entry["name"]
+    name = entry["id"]
     seen.add(name)
     src = APPS / name / "app.c"
     if not src.exists():
@@ -23,6 +23,8 @@ for entry in catalog["apps"]:
     except Exception as e:
         errors.append(f"{name}: manifesto ilegível ({e})")
         continue
+    if entry.get("wasm") != f"apps/{name}.wasm":
+        errors.append(f"{name}: wasm {entry.get('wasm')!r} fora da convenção da main")
     if manifest.get("name") != name:
         errors.append(f"{name}: manifesto diz {manifest.get('name')!r}")
     if manifest.get("api") != catalog["api"]:

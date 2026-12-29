@@ -29,6 +29,9 @@ for app in "${TARGETS[@]}"; do
     if ! "$PYTHON" "$APPS_DIR/sdk/build.py" "$APPS_DIR/$app"; then
         echo "FALHOU: $app" >&2
         fail=1
+    else
+        # Convenção do catálogo da main: apps/<id>.wasm ao lado das pastas.
+        cp "$APPS_DIR/$app/app.wasm" "$APPS_DIR/$app.wasm"
     fi
 done
 exit "$fail"

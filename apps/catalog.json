@@ -1,9 +1,460 @@
-{"apps":[
- {"id":"pomodoro","name":"Pomodoro","wasm":"apps/pomodoro.wasm"},
- {"id":"nivel-bolha","name":"Nivel bolha","wasm":"apps/nivel-bolha.wasm"},
- {"id":"dados-moeda","name":"Dados/Moeda","wasm":"apps/dados-moeda.wasm"},
- {"id":"cronometro","name":"Cronometro","wasm":"apps/cronometro.wasm"},
- {"id":"metronomo","name":"Metronomo","wasm":"apps/metronomo.wasm"},
- {"id":"simon","name":"Simon","wasm":"apps/simon.wasm"},
- {"id":"reflexos","name":"Reflexos","wasm":"apps/reflexos.wasm"}
-]}
+{
+ "api": "1.5",
+ "sdk_pin": "cda38d43",
+ "apps": [
+  {
+   "id": "pomodoro",
+   "name": "Pomodoro",
+   "wasm": "apps/pomodoro.wasm",
+   "icon": "timer",
+   "color": "red",
+   "description": "25 min de foco e 5 de pausa (15 a cada 4 ciclos); toque pausa/retoma, arrastar muda a duração do foco, ciclos guardados. Aviso com som e ecrã.",
+   "permissions": [],
+   "devices": {
+    "requires": [],
+    "uses": [
+     "vibration",
+     "speaker"
+    ]
+   }
+  },
+  {
+   "id": "nivel-bolha",
+   "name": "NÃ­vel",
+   "wasm": "apps/nivel-bolha.wasm",
+   "icon": "target",
+   "color": "teal",
+   "description": "Nível de bolha com o acelerómetro, graus de roll/pitch e calibração do zero guardada.",
+   "permissions": [],
+   "devices": {
+    "requires": [
+     "accel"
+    ],
+    "uses": [
+     "orientation"
+    ]
+   }
+  },
+  {
+   "id": "dados-moeda",
+   "name": "Dados",
+   "wasm": "apps/dados-moeda.wasm",
+   "icon": "dice",
+   "color": "purple",
+   "description": "Dado de 6 faces com pintas e moeda cara/coroa; toque ou abana a placa para lançar.",
+   "permissions": [],
+   "devices": {
+    "requires": [],
+    "uses": [
+     "accel"
+    ]
+   }
+  },
+  {
+   "id": "cronometro",
+   "name": "CronÃ³metro",
+   "wasm": "apps/cronometro.wasm",
+   "icon": "clock",
+   "color": "blue",
+   "description": "Cronómetro com voltas e temporizador com presets de 1/5/10/15 min; aviso com som e ecrã no fim.",
+   "permissions": [],
+   "devices": {
+    "requires": [],
+    "uses": [
+     "vibration",
+     "speaker"
+    ]
+   }
+  },
+  {
+   "id": "metronomo",
+   "name": "MetrÃ³nomo",
+   "wasm": "apps/metronomo.wasm",
+   "icon": "music",
+   "color": "orange",
+   "description": "40 a 208 BPM, compassos 2/3/4/6 com acento no primeiro tempo, som e pulso visual.",
+   "permissions": [],
+   "devices": {
+    "requires": [],
+    "uses": [
+     "speaker"
+    ]
+   }
+  },
+  {
+   "id": "simon",
+   "name": "Simon",
+   "wasm": "apps/simon.wasm",
+   "icon": "game",
+   "color": "green",
+   "description": "Repete a sequência de cores e sons; acelera a cada nível e guarda o recorde.",
+   "permissions": [],
+   "devices": {
+    "requires": [],
+    "uses": [
+     "speaker"
+    ]
+   }
+  },
+  {
+   "id": "reflexos",
+   "name": "Reflexos",
+   "wasm": "apps/reflexos.wasm",
+   "icon": "bolt",
+   "color": "yellow",
+   "description": "Espera pelo verde e toca; mede o tempo de reação e guarda o melhor.",
+   "permissions": [],
+   "devices": {
+    "requires": [],
+    "uses": []
+   }
+  },
+  {
+   "id": "snow-globe",
+   "name": "Globo de neve",
+   "wasm": "apps/snow-globe.wasm",
+   "icon": "game",
+   "color": "blue",
+   "description": "Globo de neve com ~120 flocos: a gravidade segue a inclinação da placa e abanar levanta a neve.",
+   "permissions": [],
+   "devices": {
+    "requires": [
+     "accel"
+    ],
+    "uses": []
+   }
+  },
+  {
+   "id": "tamagotchi",
+   "name": "Bichinho",
+   "wasm": "apps/tamagotchi.wasm",
+   "icon": "game",
+   "color": "green",
+   "description": "Bichinho virtual com fome, tédio, sujidade e sono guardados; alimentar, brincar, limpar e virar a placa para baixo para dormir.",
+   "permissions": [],
+   "devices": {
+    "requires": [],
+    "uses": [
+     "accel",
+     "speaker",
+     "vibration"
+    ]
+   }
+  },
+  {
+   "id": "radar-dragonball",
+   "name": "Radar",
+   "wasm": "apps/radar-dragonball.wasm",
+   "icon": "target",
+   "color": "green",
+   "description": "Radar circular estilo Dragon Ball com varrimento, bip e zoom; brincadeira visual, sem GPS nem posição real.",
+   "permissions": [],
+   "devices": {
+    "requires": [],
+    "uses": [
+     "speaker"
+    ]
+   }
+  },
+  {
+   "id": "slot-machine",
+   "name": "Slot",
+   "wasm": "apps/slot-machine.wasm",
+   "icon": "game",
+   "color": "yellow",
+   "description": "Caça-níqueis de 3 rolos com créditos guardados e tabela de prémios; toque gira.",
+   "permissions": [],
+   "devices": {
+    "requires": [],
+    "uses": [
+     "speaker",
+     "vibration"
+    ]
+   }
+  },
+  {
+   "id": "gyre",
+   "name": "Gyre",
+   "wasm": "apps/gyre.wasm",
+   "icon": "game",
+   "color": "purple",
+   "description": "Shooter circular: nave no centro, inimigos vêm da borda, tocar/arrastar aponta e dispara; recorde guardado.",
+   "permissions": [],
+   "devices": {
+    "requires": [],
+    "uses": [
+     "speaker",
+     "vibration"
+    ]
+   }
+  },
+  {
+   "id": "runner",
+   "name": "Corredor",
+   "wasm": "apps/runner.wasm",
+   "icon": "bolt",
+   "color": "orange",
+   "description": "Corredor infinito: toque salta (duplo salto), obstáculos, velocidade crescente e recorde guardado.",
+   "permissions": [],
+   "devices": {
+    "requires": [],
+    "uses": [
+     "speaker"
+    ]
+   }
+  },
+  {
+   "id": "flappy",
+   "name": "PÃ¡ssaro",
+   "wasm": "apps/flappy.wasm",
+   "icon": "game",
+   "color": "blue",
+   "description": "Pássaro entre canos: toque bate a asa, um ponto por cano, recorde guardado.",
+   "permissions": [],
+   "devices": {
+    "requires": [],
+    "uses": [
+     "speaker"
+    ]
+   }
+  },
+  {
+   "id": "equilibrio",
+   "name": "EquilÃ­brio",
+   "wasm": "apps/equilibrio.wasm",
+   "icon": "target",
+   "color": "teal",
+   "description": "Bola a equilibrar com o acelerómetro até ao alvo; pontos, tempo extra e recorde guardado. Aviso com som e ecrã.",
+   "permissions": [],
+   "devices": {
+    "requires": [
+     "accel"
+    ],
+    "uses": [
+     "speaker",
+     "vibration"
+    ]
+   }
+  },
+  {
+   "id": "snake",
+   "name": "Snake",
+   "wasm": "apps/snake.wasm",
+   "icon": "game",
+   "color": "green",
+   "description": "Cobra clássica em grelha 16x16, gestos ou toque nos lados, recorde guardado.",
+   "permissions": [],
+   "devices": {
+    "requires": [],
+    "uses": [
+     "speaker"
+    ]
+   }
+  },
+  {
+   "id": "pong",
+   "name": "Pong",
+   "wasm": "apps/pong.wasm",
+   "icon": "game",
+   "color": "blue",
+   "description": "Pong contra IA: arrasta a raquete na vertical, primeiro a 7 ganha.",
+   "permissions": [],
+   "devices": {
+    "requires": [],
+    "uses": [
+     "speaker"
+    ]
+   }
+  },
+  {
+   "id": "invaders",
+   "name": "Invasores",
+   "wasm": "apps/invaders.wasm",
+   "icon": "game",
+   "color": "purple",
+   "description": "Invasores a descer e a disparar; arrasta a nave, tiro automático, vidas, níveis e recorde guardado.",
+   "permissions": [],
+   "devices": {
+    "requires": [],
+    "uses": [
+     "speaker",
+     "vibration"
+    ]
+   }
+  },
+  {
+   "id": "jogo-2048",
+   "name": "2048",
+   "wasm": "apps/jogo-2048.wasm",
+   "icon": "game",
+   "color": "orange",
+   "description": "2048 clássico: desliza para fundir peças, pontos e recorde guardado.",
+   "permissions": [],
+   "devices": {
+    "requires": [],
+    "uses": [
+     "speaker"
+    ]
+   }
+  },
+  {
+   "id": "tetris",
+   "name": "Tetris",
+   "wasm": "apps/tetris.wasm",
+   "icon": "game",
+   "color": "purple",
+   "description": "Tetris 10x20 com saco de 7, peça seguinte e fantasma, linhas, níveis e recorde guardado.",
+   "permissions": [],
+   "devices": {
+    "requires": [],
+    "uses": [
+     "speaker"
+    ]
+   }
+  },
+  {
+   "id": "ruido",
+   "name": "RuÃ­do",
+   "wasm": "apps/ruido.wasm",
+   "icon": "music",
+   "color": "blue",
+   "description": "Ruído branco, rosa e castanho gerado na app em loop contínuo, volume e temporizador de desligar.",
+   "permissions": [],
+   "devices": {
+    "requires": [],
+    "uses": [
+     "speaker"
+    ]
+   }
+  },
+  {
+   "id": "respirar",
+   "name": "Respirar",
+   "wasm": "apps/respirar.wasm",
+   "icon": "target",
+   "color": "teal",
+   "description": "Respiração guiada com círculo a expandir/contrair e padrões 4-4-6, caixa e 4-7-8; aviso com som e ecrã. Ideia nova.",
+   "permissions": [],
+   "devices": {
+    "requires": [],
+    "uses": [
+     "speaker",
+     "vibration"
+    ]
+   }
+  },
+  {
+   "id": "passos",
+   "name": "Passos",
+   "wasm": "apps/passos.wasm",
+   "icon": "bolt",
+   "color": "green",
+   "description": "Contador de passos com meta diária ajustável e total do dia guardado. Ideia nova.",
+   "permissions": [],
+   "devices": {
+    "requires": [
+     "steps"
+    ],
+    "uses": [
+     "speaker",
+     "vibration"
+    ]
+   }
+  },
+  {
+   "id": "bola-magica",
+   "name": "Bola MÃ¡gica",
+   "wasm": "apps/bola-magica.wasm",
+   "icon": "dice",
+   "color": "purple",
+   "description": "Bola mágica em pt-PT: pensa na pergunta, abana a placa ou toca. Ideia nova.",
+   "permissions": [],
+   "devices": {
+    "requires": [],
+    "uses": [
+     "accel",
+     "speaker"
+    ]
+   }
+  },
+  {
+   "id": "tabata",
+   "name": "Tabata",
+   "wasm": "apps/tabata.wasm",
+   "icon": "timer",
+   "color": "orange",
+   "description": "HIIT por intervalos com presets, rondas e aviso com som e ecrã nas transições. Ideia nova.",
+   "permissions": [],
+   "devices": {
+    "requires": [],
+    "uses": [
+     "vibration",
+     "speaker"
+    ]
+   }
+  },
+  {
+   "id": "morse",
+   "name": "Morse",
+   "wasm": "apps/morse.wasm",
+   "icon": "music",
+   "color": "blue",
+   "description": "Treino de Morse: ouvir e escolher a letra, e chave de toque curto/longo que descodifica. Ideia nova.",
+   "permissions": [],
+   "devices": {
+    "requires": [],
+    "uses": [
+     "speaker",
+     "vibration"
+    ]
+   }
+  },
+  {
+   "id": "sismografo",
+   "name": "SismÃ³grafo",
+   "wasm": "apps/sismografo.wasm",
+   "icon": "bolt",
+   "color": "teal",
+   "description": "Gráfico ao vivo da magnitude do acelerómetro com pico da sessão e limiar de tremor. Ideia nova.",
+   "permissions": [],
+   "devices": {
+    "requires": [
+     "accel"
+    ],
+    "uses": [
+     "speaker",
+     "vibration"
+    ]
+   }
+  },
+  {
+   "id": "lanterna",
+   "name": "Lanterna",
+   "wasm": "apps/lanterna.wasm",
+   "icon": "bolt",
+   "color": "yellow",
+   "description": "Lanterna de ecrã branco, âmbar e vermelho noturno com níveis de brilho. Ideia nova.",
+   "permissions": [],
+   "devices": {
+    "requires": [],
+    "uses": []
+   }
+  },
+  {
+   "id": "roda-decisoes",
+   "name": "Roda das DecisÃµes",
+   "wasm": "apps/roda-decisoes.wasm",
+   "icon": "dice",
+   "color": "purple",
+   "description": "Roda de decisões com conjuntos pré-definidos; toque gira, toque longo muda o conjunto. Ideia nova.",
+   "permissions": [],
+   "devices": {
+    "requires": [],
+    "uses": [
+     "speaker",
+     "vibration"
+    ]
+   }
+  }
+ ]
+}
