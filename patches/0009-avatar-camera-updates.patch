@@ -14,9 +14,57 @@ index 8d12d1fc..41ca7b8b 100644
          } else if ((p[0] & 0xE0) == 0xC0 && (p[1] & 0xC0) == 0x80
                     && pt_letter(((uint32_t)(p[0] & 0x1F) << 6) | (p[1] & 0x3F))) {
 diff --git a/esp32/components/muse/muse_settings_ui.c b/esp32/components/muse/muse_settings_ui.c
-index 15ee12e5..be418df2 100644
+index 15ee12e5..0ed31362 100644
 --- a/esp32/components/muse/muse_settings_ui.c
 +++ b/esp32/components/muse/muse_settings_ui.c
+@@ -4166,13 +4166,11 @@ static void build_avatar_page(lv_obj_t *tile) {
+ #if CONFIG_MUSE_CHARM_OTA
+     switch_row(list, "All messages", charm_pref_get("all_msgs"), on_allmsg_sw);
+     switch_row(list, "Avatar reactions", charm_pref_get("react"), on_react_sw);
+-#if CHAT_PAGE && !(CONFIG_MUSE_CHARM_OTA && CONFIG_MUSE_AVATAR_SYNC)
++#if CHAT_PAGE
+     row(list, LV_SYMBOL_LIST, "Chat", &s_home_chat, on_nav, (void *)&CHAT);
+ #endif
+-#if !(CONFIG_MUSE_CHARM_OTA && CONFIG_MUSE_AVATAR_SYNC)
+     icon_row(list, MUSE_ICON_HOME, "Muse", &s_home_muse, on_nav, (void *)&MUSE);
+ #endif
+-#endif
+ }
+ static const page_t AVATAR = { &s_avatar, build_avatar_page, NULL };
+ #endif
+@@ -4302,9 +4300,7 @@ static void build_power_page(lv_obj_t *tile)
+     icon_row(list, MUSE_ICON_POWER, "Power off", &s_home_power, on_power_row, NULL);
+     s_restart_armed_us = 0;
+     row(list, LV_SYMBOL_REFRESH, "Restart", &s_home_restart, on_restart_row, NULL);
+-#if !CONFIG_MUSE_CHARM_OTA
+     icon_row(list, MUSE_ICON_BATTERY, "Battery", &s_home_battery, on_nav, (void *)&BATTERY);
+-#endif
+ }
+ static const page_t POWER = { &s_power, build_power_page, NULL };
+ #endif
+@@ -4389,17 +4385,21 @@ static void build_home(lv_obj_t *tile)
+     if (muse_input_talk_choice()) {
+         icon_row(list, MUSE_ICON_MIC, "Talk", &s_home_talk, on_nav, (void *)&TALK);
+     }
+-#if CHAT_PAGE
++#if CHAT_PAGE && !CONFIG_MUSE_CHARM_OTA
+     row(list, LV_SYMBOL_LIST, "Chat", &s_home_chat, on_nav, (void *)&CHAT);
+ #endif
++#if !CONFIG_MUSE_CHARM_OTA
+     icon_row(list, MUSE_ICON_BATTERY, "Battery", &s_home_battery, on_nav, (void *)&BATTERY);
++#endif
+     icon_row(list, MUSE_ICON_BLUETOOTH, "Bluetooth", &s_home_ble, on_nav, (void *)&BLE);
+ #if !CONFIG_MUSE_GADGET_BLE_STANDALONE
+     if (muse_home_wifi_build()) {
+         icon_row(list, MUSE_ICON_WIFI, "Wi-Fi", &s_home_wifi, on_nav, (void *)&WIFI);
+     }
+ #endif
++#if !CONFIG_MUSE_CHARM_OTA
+     icon_row(list, MUSE_ICON_HOME, "Muse", &s_home_muse, on_nav, (void *)&MUSE);
++#endif
+ #if CONFIG_MUSE_APP_VIEW
+     switch_row(list, "Run apps", muse_settings_apps_on(), on_apps_sw);
+     if (muse_settings_apps_on()) {
 @@ -4685,7 +4685,11 @@ void muse_settings_ui_tick(bool visible)
  #endif
          return;
@@ -24,7 +72,7 @@ index 15ee12e5..be418df2 100644
 -    if (s_current == s_home) {
 +    if (s_current == s_home
 +#if CONFIG_MUSE_CHARM_OTA
-+        || s_current == s_updates /* muse-charm-diy: update row lives here now */
++        || s_current == s_updates || s_current == s_power /* muse-charm-diy: moved rows tick here */
 +#endif
 +        ) {
          tick_home();
