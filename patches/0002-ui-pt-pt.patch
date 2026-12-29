@@ -1,5 +1,5 @@
 diff --git a/esp32/components/muse/muse_lang.c b/esp32/components/muse/muse_lang.c
-index 72ca51cd..c9fe5fbb 100644
+index 72ca51cd..a3a7bb58 100644
 --- a/esp32/components/muse/muse_lang.c
 +++ b/esp32/components/muse/muse_lang.c
 @@ -21,6 +21,7 @@
@@ -328,15 +328,15 @@ index 72ca51cd..c9fe5fbb 100644
 +#include "muse_lang_table_pt.h"
  #endif /* language tables */
  
-+/* muse-charm-diy: EN/PT selector, kept in NVS (default PT). */
++/* muse-charm-diy: EN/PT selector, kept in NVS (default EN). */
 +static int s_pt = -1;
 +bool muse_lang_pt(void)
 +{
 +    if (s_pt < 0) {
-+        s_pt = 1;
++        s_pt = 0;
 +        nvs_handle_t h;
 +        if (nvs_open("charm", NVS_READONLY, &h) == ESP_OK) {
-+            uint8_t v = 1;
++            uint8_t v = 0;
 +            if (nvs_get_u8(h, "lang_pt", &v) == ESP_OK) s_pt = v ? 1 : 0;
 +            nvs_close(h);
 +        }
@@ -361,6 +361,30 @@ index 72ca51cd..c9fe5fbb 100644
      for (size_t i = 0; i < n; i++) {
          if (!strcmp(t[i].en, en)) {
              return t[i].text;
+@@ -589,11 +312,21 @@ const lv_font_t *muse_lang_montserrat(const lv_font_t *font)
+         { &lv_font_montserrat_28, &LANG_FONT(28) },
+     };
+     static lv_font_t copies[sizeof(SIZES) / sizeof(SIZES[0])];
++    static lv_font_t letters_copies[sizeof(SIZES) / sizeof(SIZES[0])];
+     for (size_t i = 0; i < sizeof(SIZES) / sizeof(SIZES[0]); i++) {
+-        if (font == SIZES[i].base) {
++        /* muse-charm-diy: Settings copies its type fonts to attach a
++         * symbol fallback (scale_geometry), so on boards whose type set
++         * is Montserrat the label font is a copy of it, not
++         * &lv_font_montserrat_<px> itself. Match by descriptor too, or
++         * accented letters never reach the letters fallback and draw
++         * as boxes. The letters copy keeps the font's own fallback
++         * (the symbols) behind it. */
++        if (font == SIZES[i].base || (font->dsc && font->dsc == SIZES[i].base->dsc)) {
+             if (!copies[i].get_glyph_dsc) {
+                 copies[i] = *font;
+-                copies[i].fallback = SIZES[i].letters;
++                letters_copies[i] = *SIZES[i].letters;
++                letters_copies[i].fallback = font->fallback;
++                copies[i].fallback = &letters_copies[i];
+             }
+             return &copies[i];
+         }
 diff --git a/esp32/components/muse/muse_lang.h b/esp32/components/muse/muse_lang.h
 index f26ecf92..f04ec0a5 100644
 --- a/esp32/components/muse/muse_lang.h
@@ -375,7 +399,7 @@ index f26ecf92..f04ec0a5 100644
  /* Captions ("CAN'T REACH MUSE"). */
  const char *muse_lang_message(const char *en);
 diff --git a/esp32/components/muse/muse_settings_ui.c b/esp32/components/muse/muse_settings_ui.c
-index 48d160c3..10a09de1 100644
+index 48d160c3..27375ca9 100644
 --- a/esp32/components/muse/muse_settings_ui.c
 +++ b/esp32/components/muse/muse_settings_ui.c
 @@ -305,6 +305,26 @@ static bool s_going_back;
@@ -405,7 +429,48 @@ index 48d160c3..10a09de1 100644
  static lv_obj_t *s_home_face;   /* Watch face */
  static int64_t s_power_armed_us, s_restart_armed_us;
  #if CONFIG_MUSE_VIDEO
-@@ -4196,6 +4216,11 @@ static void build_home(lv_obj_t *tile)
+@@ -2960,6 +2980,9 @@ static void build_pass_lock_page(lv_obj_t *tile)
+ /* ---------- About ---------- */
+ 
+ static lv_obj_t *s_about_fw, *s_about_id, *s_about_model, *s_about_note;
++#if CONFIG_MUSE_CHARM_OTA
++static lv_obj_t *s_about_charm;   /* muse-charm-diy OTA version */
++#endif
+ static const char *about_hint(void)
+ {
+     return muse_settings_developer() ? "Muse Gadgets. Developer mode is on." : "Muse Gadgets. Tap FW five times for developer mode.";
+@@ -2975,6 +2998,10 @@ static void build_about_page(lv_obj_t *tile)
+     s_about_fw = info_row(list, "FW");
+     lv_obj_add_flag(lv_obj_get_parent(s_about_fw), LV_OBJ_FLAG_CLICKABLE);
+     lv_obj_add_event_cb(lv_obj_get_parent(s_about_fw), on_about_fw, LV_EVENT_CLICKED, NULL);
++#if CONFIG_MUSE_CHARM_OTA
++    /* The FW row is the SDK's version; this is ours (the OTA one). */
++    s_about_charm = info_row(list, "Charm");
++#endif
+     s_about_id = info_row(list, "ID");
+     s_about_reset = info_row(list, "Last reset");
+     s_about_note = note(list, about_hint());
+@@ -2985,6 +3012,9 @@ static void tick_about(void)
+ {
+     set_text(s_about_model, muse_board->name);
+     set_text(s_about_fw, esp_app_get_description()->version);
++#if CONFIG_MUSE_CHARM_OTA
++    set_text(s_about_charm, CONFIG_MUSE_CHARM_VERSION);
++#endif
+     muse_ble_status_t b;
+     muse_ble_status(&b);
+     set_text(s_about_id, b.name);
+@@ -3464,6 +3494,9 @@ static void forget_controls(lv_obj_t *p)
+ {
+     if (p == s_aboutp) {
+         s_about_fw = s_about_note = NULL;
++#if CONFIG_MUSE_CHARM_OTA
++        s_about_charm = NULL;
++#endif
+         s_fw_taps = 0;
+     } else if (p == s_dev) {
+         s_dev_sw = s_dev_tests = NULL;
+@@ -4196,6 +4229,11 @@ static void build_home(lv_obj_t *tile)
      }
  #endif
      icon_row(list, MUSE_ICON_INFO, "About", &s_home_about, on_nav, (void *)&ABOUT);
@@ -417,10 +482,15 @@ index 48d160c3..10a09de1 100644
      if (muse_board->power_off) {
          s_power_armed_us = 0;
          icon_row(list, MUSE_ICON_POWER, "Power off", &s_home_power, on_power_row, NULL);
-@@ -4325,6 +4350,15 @@ static void tick_home(void)
+@@ -4324,7 +4362,20 @@ static void tick_home(void)
+         }
      }
  #endif
++#if CONFIG_MUSE_CHARM_OTA
++    set_text(s_home_about, CONFIG_MUSE_CHARM_VERSION);
++#else
      set_text(s_home_about, esp_app_get_description()->version);
++#endif
 +#if CONFIG_MUSE_CHARM_OTA
 +    if (s_home_update) {
 +        static const char *const OTA_STATES[] = {

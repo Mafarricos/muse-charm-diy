@@ -198,7 +198,7 @@ O Muse Gadget SDK é da Meta, Apache-2.0, e **não** está incluído aqui —
 
 ## Línguas / traduções (comunidade)
 
-A interface vem em PT-PT por omissão; nas Settings, «Língua» alterna
+A interface vem em inglês por omissão; nas Settings, «Língua» alterna
 EN/PT-PT e fica guardado na placa. As traduções vivem em
 `i18n/pt-PT.txt` (texto inglês <TAB> tradução, por secções
 [status]/[messages]/[menu]) e são geradas para o firmware no build
