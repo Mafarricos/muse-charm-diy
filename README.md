@@ -254,3 +254,16 @@ via the web flasher; installed apps/files are lost in that migration,
 pairing/settings stay (without erasing flash). OTA as normal after
 that. Beta channel: publish `ota-beta.json` + beta binary on Pages
 (beta branch); stable stays `ota.json`.
+
+---
+
+## 👨‍💻 About Me & Acknowledgments
+
+Hi, I'm **Carlos Correia**! I'm a tech enthusiast, geek, and developer who has always been passionate about the Android TV box ecosystem. For years, I have actively advocated for and recommended certified Google TV and Android TV devices to friends, family, and the community.
+
+Building my own Muse Charm on the Waveshare ESP32-S3-Touch-AMOLED-1.75C motivated me to create this open repository — a thin, translatable overlay on the official Muse Gadget SDK, with a web flasher, OTA updates and practical extras, so anyone can build and maintain their own gadget.
+
+### Support My Work:
+If you find this project useful and want to support it:
+- 📺 **Subscribe and check out my YouTube channel:** [@Carlos___Correia](https://www.youtube.com/@Carlos___Correia)
+- ⭐ Star this repository and share it with the Muse Gadget community!

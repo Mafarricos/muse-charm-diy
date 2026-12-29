@@ -254,3 +254,13 @@ gravação USB pelo flashador web; apps/ficheiros instalados perdem-se
 nessa migração, emparelhamento/definições ficam (sem apagar flash).
 Depois, OTA normal. Canal beta: publicar `ota-beta.json` + binário
 beta no Pages (branch beta); estável continua `ota.json`.
+
+---
+
+## 👨‍💻 Sobre o Autor & Agradecimentos
+
+Olá, sou o **Carlos Correia**! Sou entusiasta de tecnologia e programador, apaixonado pelo ecossistema Android TV e Google TV. Construir o meu próprio Muse Charm na Waveshare ESP32-S3-Touch-AMOLED-1.75C motivou-me a criar este repositório aberto — um overlay fino e traduzível sobre o SDK oficial Muse Gadget, com flashador web, atualizações OTA e extras práticos, para qualquer pessoa construir e manter o seu próprio gadget.
+
+### Apoie o Projeto:
+- 📺 **Subscreva o meu canal no YouTube:** [@Carlos___Correia](https://www.youtube.com/@Carlos___Correia)
+- ⭐ Deixe uma estrela neste repositório e partilhe-o com a comunidade Muse Gadget!
