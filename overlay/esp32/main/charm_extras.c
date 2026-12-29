@@ -328,7 +328,7 @@ const char *charm_diag_label(void)
     static char buf[640];
     muse_power_t p = muse_state_power();
     int n = snprintf(buf, sizeof(buf),
-             "Diag %s bat %d%%\nheap %uK min %uK blk %uK\npsram %uK livres\nsessao %s\navatar %s\n%s\n-- log --",
+             "Diag %s bat %d%%\nheap %uK min %uK blk %uK\npsram %uK livres\nOTA auto %s up %dm\nsessao %s\navatar %s\n%s\n-- log --",
 #ifdef CONFIG_MUSE_CHARM_VERSION
              CONFIG_MUSE_CHARM_VERSION,
 #else
@@ -339,6 +339,8 @@ const char *charm_diag_label(void)
              (unsigned)(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL) / 1024),
              (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024),
              (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024),
+             charm_pref_get("ota_auto") ? "on" : "off",
+             (int)(esp_timer_get_time() / 60000000LL),
              muse_link_state_name(muse_link_state()),
              muse_avatar_status() ? muse_avatar_status() : "?",
              charm_ota_diag());
