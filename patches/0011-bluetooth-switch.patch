@@ -1,0 +1,42 @@
+diff --git a/esp32/components/muse/muse_settings_ui.c b/esp32/components/muse/muse_settings_ui.c
+index 0ed31362..47546bc7 100644
+--- a/esp32/components/muse/muse_settings_ui.c
++++ b/esp32/components/muse/muse_settings_ui.c
+@@ -314,7 +314,7 @@ static const page_t AVATAR;
+ static bool s_going_back;
+ 
+ /* Home values. */
+-static lv_obj_t *s_home_wifi, *s_home_muse, *s_home_ble, *s_home_sound, *s_home_sleep, *s_home_battery, *s_about;
++static lv_obj_t *s_home_wifi, *s_home_muse, *s_home_ble_sw, *s_home_sound, *s_home_sleep, *s_home_battery, *s_about;
+ static lv_obj_t *s_home_talk, *s_home_about, *s_home_power, *s_home_dev, *s_home_pass, *s_home_pass_val;
+ static lv_obj_t *s_home_restart;
+ #if CONFIG_MUSE_CHARM_OTA
+@@ -4391,7 +4391,11 @@ static void build_home(lv_obj_t *tile)
+ #if !CONFIG_MUSE_CHARM_OTA
+     icon_row(list, MUSE_ICON_BATTERY, "Battery", &s_home_battery, on_nav, (void *)&BATTERY);
+ #endif
+-    icon_row(list, MUSE_ICON_BLUETOOTH, "Bluetooth", &s_home_ble, on_nav, (void *)&BLE);
++    /* muse-charm-diy: visual switch on the home row, like Run apps;
++     * tapping the card (not the switch) still opens the Bluetooth page. */
++    s_home_ble_sw = switch_row(list, "Bluetooth", muse_settings_ble_on(), on_ble_sw);
++    lv_obj_add_event_cb(lv_obj_get_parent(s_home_ble_sw), on_nav,
++                        LV_EVENT_CLICKED, (void *)&BLE);
+ #if !CONFIG_MUSE_GADGET_BLE_STANDALONE
+     if (muse_home_wifi_build()) {
+         icon_row(list, MUSE_ICON_WIFI, "Wi-Fi", &s_home_wifi, on_nav, (void *)&WIFI);
+@@ -4456,10 +4460,11 @@ static void tick_home(void)
+     muse_chat_status(&h);
+     if (s_home_muse) set_text(s_home_muse, muse_chat_state_name(h.state));
+ 
+-    muse_ble_status_t b;
+-    muse_ble_status(&b);
+-    set_text(s_home_ble, b.state == MUSE_BLE_OFF ? "Off"
+-                         : (b.state == MUSE_BLE_CONNECTED && !s_bt_onoff ? "Connected" : "On"));
++    if (s_home_ble_sw) {
++        bool on = muse_settings_ble_on();
++        if (on != lv_obj_has_state(s_home_ble_sw, LV_STATE_CHECKED))
++            lv_obj_set_state(s_home_ble_sw, LV_STATE_CHECKED, on);
++    }
+ 
+     if (!s_home_sound) {
+         /* screen_only(): no Sound row */

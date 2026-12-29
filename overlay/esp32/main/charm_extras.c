@@ -568,11 +568,8 @@ extern int muse_apps_store_list(charm_app_entry_t *out, int max);
 extern bool muse_apps_store_install_bytes(const charm_origin_t *o, const char *id,
     const char *name, const char *icon, const char *color, uint8_t *bytes, size_t len);
 extern bool muse_apps_store_open(const charm_origin_t *o, const char *id);
-static const struct { const char *id, *name; } s_catalog[] = {
-    {"pomodoro", "Pomodoro"}, {"nivel-bolha", "Nivel bolha"},
-    {"dados-moeda", "Dados/Moeda"}, {"cronometro", "Cronometro"},
-    {"metronomo", "Metronomo"}, {"simon", "Simon"}, {"reflexos", "Reflexos"},
-};
+extern bool muse_apps_store_remove(const charm_origin_t *o, const char *id);
+#include "charm_apps_wasm.h" /* 29 apps embedded: install offline */
 #define CATALOG_N (sizeof(s_catalog) / sizeof(s_catalog[0]))
 static lv_obj_t *s_cat_rows[CATALOG_N];
 static char s_cat_status[64] = "";
@@ -583,8 +580,8 @@ static bool s_cat_installed[CATALOG_N];
 static bool s_cat_cache_valid;
 static void catalog_cache_load(void)
 {
-    static charm_app_entry_t list[24];
-    int n = muse_apps_store_list(list, 24);
+    static charm_app_entry_t list[40];
+    int n = muse_apps_store_list(list, 40);
     for (size_t i = 0; i < CATALOG_N; i++) {
         s_cat_installed[i] = false;
         for (int j = 0; j < n; j++)
@@ -603,7 +600,7 @@ static void catalog_row_text(int i)
 {
     if (!s_cat_rows[i]) return;
     lv_label_set_text_fmt(s_cat_rows[i], "%s\n%s", s_catalog[i].name,
-        catalog_installed(s_catalog[i].id) ? "Instalada - tocar abre"
+        catalog_installed(s_catalog[i].id) ? "Instalada - tocar abre, segurar remove"
                                            : "Por instalar - tocar instala");
 }
 void charm_catalog_refresh(void)
@@ -615,41 +612,34 @@ void charm_catalog_refresh(void)
 static void catalog_install_task(void *arg)
 {
     int i = (int)(intptr_t)arg;
-    char url[160];
-    snprintf(url, sizeof(url),
-             "https://mafarricos.github.io/muse-charm-diy/apps/%s.wasm",
-             s_catalog[i].id);
-    snprintf(s_cat_status, sizeof(s_cat_status), "A descarregar %s...", s_catalog[i].name);
-    esp_http_client_config_t cfg = { .url = url,
-        .crt_bundle_attach = esp_crt_bundle_attach, .timeout_ms = 15000 };
-    esp_http_client_handle_t http = esp_http_client_init(&cfg);
-    uint8_t *buf = heap_caps_malloc(256 * 1024, MALLOC_CAP_SPIRAM);
-    size_t len = 0; bool ok = false;
-    if (http && buf && esp_http_client_open(http, 0) == ESP_OK) {
-        esp_http_client_fetch_headers(http);
-        if (esp_http_client_get_status_code(http) == 200) {
-            int n;
-            while ((n = esp_http_client_read(http, (char *)buf + len,
-                                             256 * 1024 - len)) > 0) len += n;
-            ok = len > 0;
-        }
-    }
-    if (http) { esp_http_client_close(http); esp_http_client_cleanup(http); }
-    if (ok) {
+    snprintf(s_cat_status, sizeof(s_cat_status), "A instalar %s...", s_catalog[i].name);
+    uint8_t *buf = heap_caps_malloc(s_catalog[i].len, MALLOC_CAP_SPIRAM);
+    bool ok = false;
+    if (buf) {
+        memcpy(buf, s_catalog[i].wasm, s_catalog[i].len);
         charm_origin_t o = { .from = 2 }; /* FROM_LAUNCHER: no reply */
         ok = muse_apps_store_install_bytes(&o, s_catalog[i].id,
-                                           s_catalog[i].name, "", "", buf, len);
+                                           s_catalog[i].name, "", "", buf,
+                                           s_catalog[i].len);
         if (ok) buf = NULL; /* store owns it */
-        snprintf(s_cat_status, sizeof(s_cat_status), ok
-            ? "%s instalada" : "Erro a instalar %s", s_catalog[i].name);
-    } else {
-        snprintf(s_cat_status, sizeof(s_cat_status),
-                 "Erro: %s nao publicada ainda", s_catalog[i].name);
     }
+    snprintf(s_cat_status, sizeof(s_cat_status), ok
+        ? "%s instalada" : "Erro a instalar %s", s_catalog[i].name);
     if (buf) heap_caps_free(buf);
     s_cat_cache_valid = false;
     atomic_store(&s_cat_busy, false);
     vTaskDelete(NULL);
+}
+static void catalog_remove_cb(lv_event_t *e)
+{
+    int i = (int)(intptr_t)lv_event_get_user_data(e);
+    if (!catalog_installed(s_catalog[i].id)) return;
+    charm_origin_t o = { .from = 2 };
+    bool ok = muse_apps_store_remove(&o, s_catalog[i].id);
+    snprintf(s_cat_status, sizeof(s_cat_status), ok
+        ? "%s removida" : "Erro a remover %s", s_catalog[i].name);
+    s_cat_cache_valid = false;
+    charm_catalog_refresh();
 }
 static void catalog_row_cb(lv_event_t *e)
 {
@@ -700,10 +690,16 @@ lv_obj_t *charm_catalog_build(lv_obj_t *root)
       lv_obj_set_style_text_color(bl, lv_color_hex(0x06202b), 0);
       lv_obj_center(bl);
     }
+    lv_obj_t *scroll = lv_obj_create(grid);
+    lv_obj_set_size(scroll, 340, 330); lv_obj_set_pos(scroll, 63, 56);
+    lv_obj_set_style_bg_opa(scroll, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(scroll, 0, 0);
+    lv_obj_set_style_pad_all(scroll, 0, 0);
+    lv_obj_set_flex_flow(scroll, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(scroll, 5, 0);
     for (size_t i = 0; i < CATALOG_N; i++) {
-        lv_obj_t *btn = lv_btn_create(grid);
-        lv_obj_set_size(btn, 300, 38);
-lv_obj_set_pos(btn, 83, 50 + (int)i * 43);
+        lv_obj_t *btn = lv_btn_create(scroll);
+        lv_obj_set_size(btn, 330, 38);
         lv_obj_set_style_radius(btn, 14, 0);
         lv_obj_set_style_bg_color(btn, lv_color_hex(0x10161d), 0);
         lv_obj_set_style_border_color(btn, lv_color_hex(0x6ea8f2), 0);
@@ -711,6 +707,8 @@ lv_obj_set_pos(btn, 83, 50 + (int)i * 43);
         lv_obj_set_style_pad_all(btn, 0, 0);
         lv_obj_clear_flag(btn, LV_OBJ_FLAG_SCROLLABLE);
         lv_obj_add_event_cb(btn, catalog_row_cb, LV_EVENT_CLICKED,
+                            (void *)(intptr_t)i);
+        lv_obj_add_event_cb(btn, catalog_remove_cb, LV_EVENT_LONG_PRESSED,
                             (void *)(intptr_t)i);
         s_cat_rows[i] = lv_label_create(btn);
         lv_obj_set_style_text_align(s_cat_rows[i], LV_TEXT_ALIGN_CENTER, 0);
