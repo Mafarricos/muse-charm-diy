@@ -1,0 +1,12 @@
+diff --git a/esp32/main/avatar_sync.c b/esp32/main/avatar_sync.c
+--- a/esp32/main/avatar_sync.c
++++ b/esp32/main/avatar_sync.c
+@@ -1012,6 +1012,10 @@ static void worker_task(void *arg) {
+         connected = online;
+         if (!s_have_binding) atomic_store(&s_status, "Waiting for Muse");
++        else if (!online) atomic_store(&s_status, "Waiting for connection");
++        else if (muse_state_asleep()) atomic_store(&s_status, "Waiting (asleep)");
++        else if (busy()) atomic_store(&s_status, "Waiting (busy)");
+         if (s_have_binding && online && !muse_state_asleep() &&
+             (esp_timer_get_time() >= next || (jobs & JOB_REFRESH)) && begin_refresh(&next)) {
+             atomic_store(&s_status, "Updating");

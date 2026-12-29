@@ -566,18 +566,18 @@ lv_obj_t *charm_catalog_build(lv_obj_t *root)
     { /* Visible way out: never trap the user in Apps. */
       extern void charm_tool_close_cb(void *);
       lv_obj_t *back = lv_btn_create(grid);
-      lv_obj_set_size(back, 92, 40); lv_obj_set_pos(back, 40, 18);
-      lv_obj_set_style_radius(back, 20, 0);
-      lv_obj_set_style_bg_color(back, lv_color_hex(0x10161d), 0);
+      lv_obj_set_size(back, 200, 56); lv_obj_set_pos(back, 133, 398);
+      lv_obj_set_style_radius(back, 28, 0);
+      lv_obj_set_style_bg_color(back, lv_color_hex(0x22d3ee), 0);
       lv_obj_set_style_border_color(back, lv_color_hex(0x6ea8f2), 0);
-      lv_obj_set_style_border_width(back, 2, 0);
+      lv_obj_set_style_border_width(back, 3, 0);
       lv_obj_set_style_pad_all(back, 0, 0);
       lv_obj_clear_flag(back, LV_OBJ_FLAG_SCROLLABLE);
       lv_obj_add_event_cb(back, (lv_event_cb_t)charm_tool_close_cb,
                           LV_EVENT_CLICKED, NULL);
       lv_obj_t *bl = lv_label_create(back);
-      lv_label_set_text(bl, "< Voltar");
-      lv_obj_set_style_text_color(bl, lv_color_hex(0xcfe8f2), 0);
+      lv_label_set_text(bl, "<  Voltar");
+      lv_obj_set_style_text_color(bl, lv_color_hex(0x06202b), 0);
       lv_obj_center(bl);
     }
     for (size_t i = 0; i < CATALOG_N; i++) {
