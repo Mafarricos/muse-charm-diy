@@ -51,6 +51,9 @@ void charm_pref_set(const char *key, bool on)
     nvs_handle_t h;
     if (nvs_open("charm", NVS_READWRITE, &h) != ESP_OK) return;
     nvs_set_u8(h, key, on ? 1 : 0);
+    /* Switching OTA channel must not inherit the other channel's
+     * failed-target guard. */
+    if (!strcmp(key, "beta")) nvs_erase_key(h, "ota_fail");
     nvs_commit(h);
     nvs_close(h);
     ESP_LOGI(TAG, "pref %s=%d", key, on);
@@ -295,3 +298,269 @@ void charm_csi_set(bool on)
     }
     ESP_LOGI(TAG, "csi %s", on ? "on" : "off");
 }
+
+/* ---------- tools drawer icons (drawn, not font symbols) ---------- */
+/* 48x48 box centred at the top of each tile; label sits below it. */
+static lv_obj_t *icon_box(lv_obj_t *btn)
+{
+    lv_obj_t *b = lv_obj_create(btn);
+    lv_obj_set_size(b, 48, 48);
+    lv_obj_align(b, LV_ALIGN_TOP_MID, 0, 2);
+    lv_obj_set_style_bg_opa(b, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(b, 0, 0);
+    lv_obj_set_style_pad_all(b, 0, 0);
+    lv_obj_clear_flag(b, LV_OBJ_FLAG_SCROLLABLE);
+    return b;
+}
+static void icon_line(lv_obj_t *b, int x1, int y1, int x2, int y2,
+                      uint32_t color, int w)
+{
+    lv_point_precise_t *pts = lv_malloc(2 * sizeof(lv_point_precise_t));
+    if (!pts) return;
+    pts[0] = (lv_point_precise_t){x1, y1};
+    pts[1] = (lv_point_precise_t){x2, y2};
+    lv_obj_t *l = lv_line_create(b);
+    lv_line_set_points(l, pts, 2);
+    lv_obj_set_style_line_color(l, lv_color_hex(color), 0);
+    lv_obj_set_style_line_width(l, w, 0);
+    lv_obj_set_style_line_rounded(l, true, 0);
+    lv_obj_clear_flag(l, LV_OBJ_FLAG_CLICKABLE);
+}
+static void icon_disc(lv_obj_t *b, int cx, int cy, int r, uint32_t color,
+                      bool filled)
+{
+    lv_obj_t *o = lv_obj_create(b);
+    lv_obj_set_size(o, 2 * r, 2 * r);
+    lv_obj_set_pos(o, cx - r, cy - r);
+    lv_obj_set_style_radius(o, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_color(o, lv_color_hex(color), 0);
+    lv_obj_set_style_bg_opa(o, filled ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_color(o, lv_color_hex(color), 0);
+    lv_obj_set_style_border_width(o, filled ? 0 : 3, 0);
+    lv_obj_set_style_pad_all(o, 0, 0);
+    lv_obj_clear_flag(o, LV_OBJ_FLAG_SCROLLABLE);
+}
+static void icon_arc(lv_obj_t *b, int cx, int cy, int r, int start, int end,
+                     uint32_t color)
+{
+    lv_obj_t *a = lv_arc_create(b);
+    lv_obj_set_size(a, 2 * r, 2 * r);
+    lv_obj_set_pos(a, cx - r, cy - r);
+    lv_arc_set_rotation(a, 0);
+    lv_arc_set_bg_angles(a, start, end);
+    lv_arc_set_angles(a, start, end);
+    lv_obj_set_style_arc_color(a, lv_color_hex(color), LV_PART_MAIN);
+    lv_obj_set_style_arc_color(a, lv_color_hex(color), LV_PART_INDICATOR);
+    lv_obj_set_style_arc_width(a, 3, LV_PART_MAIN);
+    lv_obj_set_style_arc_width(a, 3, LV_PART_INDICATOR);
+    lv_obj_set_style_bg_opa(a, LV_OPA_TRANSP, LV_PART_KNOB);
+    lv_obj_clear_flag(a, LV_OBJ_FLAG_CLICKABLE);
+}
+void charm_drawer_icon(lv_obj_t *btn, int mode, uint32_t color)
+{
+    lv_obj_t *b = icon_box(btn);
+    switch (mode) {
+    case 1: /* flashlight: body + head + rays */
+        icon_line(b, 20, 44, 20, 28, color, 7);
+        icon_line(b, 14, 28, 34, 28, color, 5);
+        icon_line(b, 17, 28, 13, 16, color, 4);
+        icon_line(b, 31, 28, 35, 16, color, 4);
+        icon_line(b, 13, 16, 35, 16, color, 4);
+        icon_line(b, 24, 12, 24, 4, color, 3);
+        icon_line(b, 12, 13, 7, 6, color, 3);
+        icon_line(b, 36, 13, 41, 6, color, 3);
+        break;
+    case 2: /* noise: speaker + sound arcs */
+        icon_line(b, 8, 20, 18, 20, color, 5);
+        icon_line(b, 8, 28, 18, 28, color, 5);
+        icon_line(b, 18, 20, 30, 10, color, 5);
+        icon_line(b, 18, 28, 30, 38, color, 5);
+        icon_line(b, 30, 10, 30, 38, color, 5);
+        icon_arc(b, 30, 24, 10, 300, 60, color);
+        icon_arc(b, 30, 24, 16, 310, 50, color);
+        break;
+    case 3: /* steps: two footprints */
+        icon_disc(b, 17, 16, 7, color, true);
+        icon_disc(b, 17, 27, 4, color, true);
+        icon_disc(b, 32, 27, 7, color, true);
+        icon_disc(b, 32, 38, 4, color, true);
+        break;
+    case 5: /* breathing: expanding circles */
+        icon_disc(b, 24, 24, 5, color, true);
+        icon_disc(b, 24, 24, 12, color, false);
+        icon_disc(b, 24, 24, 20, color, false);
+        break;
+    case 6: /* metronome: pyramid + pendulum */
+        icon_line(b, 24, 6, 10, 42, color, 4);
+        icon_line(b, 24, 6, 38, 42, color, 4);
+        icon_line(b, 10, 42, 38, 42, color, 4);
+        icon_line(b, 24, 40, 34, 14, color, 3);
+        icon_disc(b, 34, 14, 4, color, true);
+        break;
+    case 8: /* radar: rings + sweep + blip */
+        icon_disc(b, 24, 24, 20, color, false);
+        icon_disc(b, 24, 24, 12, color, false);
+        icon_line(b, 24, 24, 38, 10, color, 3);
+        icon_disc(b, 33, 31, 3, color, true);
+        icon_disc(b, 24, 24, 2, color, true);
+        break;
+    case 4: /* diagnostics: gear */
+        icon_disc(b, 24, 24, 11, color, false);
+        icon_disc(b, 24, 24, 4, color, true);
+        for (int i = 0; i < 8; i++) {
+            static const int dx[8] = {0, 10, 14, 10, 0, -10, -14, -10};
+            static const int dy[8] = {-14, -10, 0, 10, 14, 10, 0, -10};
+            icon_line(b, 24 + dx[i] * 3 / 4, 24 + dy[i] * 3 / 4,
+                      24 + dx[i], 24 + dy[i], color, 5);
+        }
+        break;
+    case 9: /* timer: clock face + hands */
+        icon_disc(b, 24, 26, 17, color, false);
+        icon_line(b, 24, 26, 24, 15, color, 4);
+        icon_line(b, 24, 26, 32, 30, color, 4);
+        icon_line(b, 18, 6, 30, 6, color, 4);
+        icon_line(b, 24, 6, 24, 10, color, 4);
+        break;
+    default: /* apps: four rounded squares */
+        for (int i = 0; i < 4; i++) {
+            lv_obj_t *s = lv_obj_create(b);
+            lv_obj_set_size(s, 17, 17);
+            lv_obj_set_pos(s, 5 + (i % 2) * 21, 5 + (i / 2) * 21);
+            lv_obj_set_style_radius(s, 5, 0);
+            lv_obj_set_style_bg_opa(s, LV_OPA_TRANSP, 0);
+            lv_obj_set_style_border_color(s, lv_color_hex(color), 0);
+            lv_obj_set_style_border_width(s, 3, 0);
+            lv_obj_set_style_pad_all(s, 0, 0);
+            lv_obj_clear_flag(s, LV_OBJ_FLAG_SCROLLABLE);
+        }
+        break;
+    }
+}
+
+/* ---------- WASM app catalog on-device ---------- */
+/* Known community apps (Jarvis feat/mini-apps, PR #1 catalog.json).
+ * Binaries are fetched from the project Pages site apps/<id>.wasm and
+ * installed locally into the SDK apps partition via its store queue
+ * with a launcher origin: no Muse session involved. Until CI publishes
+ * apps wasm files the download 404s and the row shows the error. */
+#include "esp_crt_bundle.h"
+#include "esp_http_client.h"
+#include "esp_heap_caps.h"
+typedef struct { char id[32]; char name[48]; char sha256[65]; uint32_t bytes;
+                 char icon[12]; char color[12]; } charm_app_entry_t;
+typedef struct { int from; uint64_t session_generation; char request_id[64]; } charm_origin_t;
+extern int muse_apps_store_list(charm_app_entry_t *out, int max);
+extern bool muse_apps_store_install_bytes(const charm_origin_t *o, const char *id,
+    const char *name, const char *icon, const char *color, uint8_t *bytes, size_t len);
+extern bool muse_apps_store_open(const charm_origin_t *o, const char *id);
+static const struct { const char *id, *name; } s_catalog[] = {
+    {"pomodoro", "Pomodoro"}, {"nivel-bolha", "Nivel bolha"},
+    {"dados-moeda", "Dados/Moeda"}, {"cronometro", "Cronometro"},
+    {"metronomo", "Metronomo"}, {"simon", "Simon"}, {"reflexos", "Reflexos"},
+};
+#define CATALOG_N (sizeof(s_catalog) / sizeof(s_catalog[0]))
+static lv_obj_t *s_cat_rows[CATALOG_N];
+static char s_cat_status[64] = "";
+static atomic_bool s_cat_busy;
+static bool catalog_installed(const char *id)
+{
+    static charm_app_entry_t list[24];
+    int n = muse_apps_store_list(list, 24);
+    for (int i = 0; i < n; i++) if (!strcmp(list[i].id, id)) return true;
+    return false;
+}
+static void catalog_row_text(int i)
+{
+    if (!s_cat_rows[i]) return;
+    lv_label_set_text_fmt(s_cat_rows[i], "%s\n%s", s_catalog[i].name,
+        catalog_installed(s_catalog[i].id) ? "Instalada - tocar abre"
+                                           : "Por instalar - tocar instala");
+}
+void charm_catalog_refresh(void)
+{
+    for (size_t i = 0; i < CATALOG_N; i++) catalog_row_text(i);
+}
+static void catalog_install_task(void *arg)
+{
+    int i = (int)(intptr_t)arg;
+    char url[160];
+    snprintf(url, sizeof(url),
+             "https://mafarricos.github.io/muse-charm-diy/apps/%s.wasm",
+             s_catalog[i].id);
+    snprintf(s_cat_status, sizeof(s_cat_status), "A descarregar %s...", s_catalog[i].name);
+    esp_http_client_config_t cfg = { .url = url,
+        .crt_bundle_attach = esp_crt_bundle_attach, .timeout_ms = 15000 };
+    esp_http_client_handle_t http = esp_http_client_init(&cfg);
+    uint8_t *buf = heap_caps_malloc(256 * 1024, MALLOC_CAP_SPIRAM);
+    size_t len = 0; bool ok = false;
+    if (http && buf && esp_http_client_open(http, 0) == ESP_OK) {
+        esp_http_client_fetch_headers(http);
+        if (esp_http_client_get_status_code(http) == 200) {
+            int n;
+            while ((n = esp_http_client_read(http, (char *)buf + len,
+                                             256 * 1024 - len)) > 0) len += n;
+            ok = len > 0;
+        }
+    }
+    if (http) { esp_http_client_close(http); esp_http_client_cleanup(http); }
+    if (ok) {
+        charm_origin_t o = { .from = 2 }; /* FROM_LAUNCHER: no reply */
+        ok = muse_apps_store_install_bytes(&o, s_catalog[i].id,
+                                           s_catalog[i].name, "", "", buf, len);
+        if (ok) buf = NULL; /* store owns it */
+        snprintf(s_cat_status, sizeof(s_cat_status), ok
+            ? "%s instalada" : "Erro a instalar %s", s_catalog[i].name);
+    } else {
+        snprintf(s_cat_status, sizeof(s_cat_status),
+                 "Erro: %s nao publicada ainda", s_catalog[i].name);
+    }
+    if (buf) heap_caps_free(buf);
+    atomic_store(&s_cat_busy, false);
+    vTaskDelete(NULL);
+}
+static void catalog_row_cb(lv_event_t *e)
+{
+    int i = (int)(intptr_t)lv_event_get_user_data(e);
+    if (catalog_installed(s_catalog[i].id)) {
+        charm_origin_t o = { .from = 2 };
+        muse_apps_store_open(&o, s_catalog[i].id);
+        return;
+    }
+    if (atomic_exchange(&s_cat_busy, true)) return;
+    xTaskCreate(catalog_install_task, "cat_install", 8192,
+                (void *)(intptr_t)i, 3, NULL);
+}
+lv_obj_t *charm_catalog_build(lv_obj_t *root)
+{
+    lv_obj_t *grid = lv_obj_create(root);
+    lv_obj_set_size(grid, 466, 466);
+    lv_obj_set_pos(grid, 0, 0);
+    lv_obj_set_style_bg_opa(grid, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(grid, 0, 0);
+    lv_obj_set_style_pad_all(grid, 0, 0);
+    lv_obj_clear_flag(grid, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_t *title = lv_label_create(grid);
+    lv_label_set_text(title, "Apps");
+    lv_obj_set_style_text_color(title, lv_color_hex(0x9fd8e8), 0);
+    lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 24);
+    for (size_t i = 0; i < CATALOG_N; i++) {
+        lv_obj_t *btn = lv_btn_create(grid);
+        lv_obj_set_size(btn, 300, 42);
+        lv_obj_set_pos(btn, 83, 58 + (int)i * 48);
+        lv_obj_set_style_radius(btn, 14, 0);
+        lv_obj_set_style_bg_color(btn, lv_color_hex(0x10161d), 0);
+        lv_obj_set_style_border_color(btn, lv_color_hex(0x6ea8f2), 0);
+        lv_obj_set_style_border_width(btn, 2, 0);
+        lv_obj_set_style_pad_all(btn, 0, 0);
+        lv_obj_clear_flag(btn, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_add_event_cb(btn, catalog_row_cb, LV_EVENT_CLICKED,
+                            (void *)(intptr_t)i);
+        s_cat_rows[i] = lv_label_create(btn);
+        lv_obj_set_style_text_align(s_cat_rows[i], LV_TEXT_ALIGN_CENTER, 0);
+        lv_obj_set_style_text_color(s_cat_rows[i], lv_color_hex(0xcfe8f2), 0);
+        catalog_row_text(i);
+        lv_obj_center(s_cat_rows[i]);
+    }
+    return grid;
+}
+const char *charm_catalog_status(void) { return s_cat_status; }

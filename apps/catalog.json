@@ -1,0 +1,9 @@
+{"apps":[
+ {"id":"pomodoro","name":"Pomodoro","wasm":"apps/pomodoro.wasm"},
+ {"id":"nivel-bolha","name":"Nivel bolha","wasm":"apps/nivel-bolha.wasm"},
+ {"id":"dados-moeda","name":"Dados/Moeda","wasm":"apps/dados-moeda.wasm"},
+ {"id":"cronometro","name":"Cronometro","wasm":"apps/cronometro.wasm"},
+ {"id":"metronomo","name":"Metronomo","wasm":"apps/metronomo.wasm"},
+ {"id":"simon","name":"Simon","wasm":"apps/simon.wasm"},
+ {"id":"reflexos","name":"Reflexos","wasm":"apps/reflexos.wasm"}
+]}
