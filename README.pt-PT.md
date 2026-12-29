@@ -221,7 +221,9 @@ disso (ex.: cirílico, CJK) saem como caixas até haver fonte para eles.
 ## Extras (commit offline 2026-12-29, por validar na placa)
 
 Settings: All messages (push com legendas+TTS, desligado por omissão),
-Idle clock, Night mode (22h–7h, metade do brilho), Beta updates
+Idle clock (ligado por omissão: relógio de bolso esbatido dos 30 s
+idle até ao timeout apagar o ecrã; precisa da hora sincronizada pelo
+telemóvel), Night mode (22h–7h, metade do brilho, ligado por omissão), Beta updates
 (`ota-beta.json`), Avatar reactions (abanar=tonto, sonolento Zzz,
 cócegas), Timer em segundo plano, Reset settings (mantém
 emparelhamento/token/Wi-Fi/língua), Flashlight, Noise meter, Steps,
@@ -236,7 +238,9 @@ grelha, sem cada app solta na listagem; swipe para cima ou toque fecha a ferrame
 avatar. Histórico:
 tile de última resposta (swipe esquerda). Bateria: tempo restante.
 Watchdogs ligados (janelas do perfil gadget oficial); boot guard
-desligado por agora. Avatar sync, notas offline (resend), AEC
+desligado por agora. Avatar sync (fonte «O meu Muse» por omissão; se
+a cara ficar o Jollybot incorporado, confirmar Definições > Avatar >
+Fonte = O meu Muse e «Atualizar agora» com Wi-Fi/telemóvel ligados), notas offline (resend), AEC
 barge-in (delay 2 chunks), vídeo Wi-Fi (Settings > Phone camera,
 app de testes do SDK) e tema UI ligados. HID/rato BLE NÃO: exige o
 perfil BLE standalone, que mata Wi-Fi/OTA/realtime e cria bonding

@@ -8,12 +8,24 @@
 #include "esp_netif.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "esp_timer.h"
+#include "nvs.h"
 #include "ota.h"
 #include "sdkconfig.h"
 
 static const char *TAG = "charm_ota";
 static TaskHandle_t s_task;
 static volatile int s_state; /* see charm_ota_state() */
+static volatile int64_t s_install_start_us;
+static volatile bool s_manual; /* next check was asked for by hand */
+static char s_target[64]; /* version being installed, "" when none */
+
+int charm_ota_install_secs(void)
+{
+    if (s_state != 3 || !s_install_start_us) return 0;
+    return (int)((esp_timer_get_time() - s_install_start_us) / 1000000);
+}
+const char *charm_ota_target(void) { return s_target; }
 
 /* Extract "key":"value" from a flat JSON object. Returns false if absent. */
 static bool json_str(const char *json, const char *key, char *out, size_t cap) {
@@ -33,6 +45,20 @@ static void ota_done(const ota_event_t *ev, void *user) {
     (void)user;
     ESP_LOGI(TAG, "OTA result %d: %s", ev->result,
              ev->detail ? ev->detail : "");
+    /* Terminal outcome: leave "installing" so the row can be used again
+     * (on APPLIED the board reboots into the new image anyway). A failed
+     * target is remembered in NVS so the boot/daily auto-check does not
+     * silently reinstall the same failing image after every reboot;
+     * a manual tap retries it. */
+    if (ev->result != OTA_RESULT_APPLIED && s_target[0]) {
+        nvs_handle_t h;
+        if (nvs_open("charm", NVS_READWRITE, &h) == ESP_OK) {
+            nvs_set_str(h, "ota_fail", s_target);
+            nvs_commit(h);
+            nvs_close(h);
+        }
+    }
+    s_state = ev->result == OTA_RESULT_APPLIED ? 3 : 4;
 }
 
 bool charm_pref_get(const char *key);
@@ -85,6 +111,22 @@ static void check_once(void) {
     ESP_LOGI(TAG, "running %s, published %s", CONFIG_MUSE_CHARM_VERSION,
              version);
     if (strcmp(version, CONFIG_MUSE_CHARM_VERSION) == 0) { s_state = 2; return; }
+    if (!s_manual) {
+        char failed[64] = "";
+        nvs_handle_t h;
+        if (nvs_open("charm", NVS_READONLY, &h) == ESP_OK) {
+            size_t len = sizeof(failed);
+            nvs_get_str(h, "ota_fail", failed, &len);
+            nvs_close(h);
+        }
+        if (failed[0] && strcmp(failed, version) == 0) {
+            ESP_LOGW(TAG, "auto-check: %s failed before, waiting for manual retry", version);
+            strlcpy(s_target, version, sizeof(s_target));
+            s_state = 4;
+            return;
+        }
+    }
+    s_manual = false;
     /* url may be relative to the manifest (firmware/muse-gadget.bin). */
     char full[384];
     if (strncmp(url, "https://", 8) == 0) {
@@ -97,6 +139,8 @@ static void check_once(void) {
                  CONFIG_MUSE_CHARM_OTA_MANIFEST_URL, url);
     }
     ESP_LOGI(TAG, "updating from %s", full);
+    strlcpy(s_target, version, sizeof(s_target));
+    s_install_start_us = esp_timer_get_time();
     s_state = 3;
     ota_start(full, true, ota_done, NULL);
 }
@@ -111,6 +155,19 @@ static bool have_ip(void) {
 static void charm_ota_task(void *arg) {
     (void)arg;
     for (;;) {
+        if (s_state == 3) {
+            /* Install watchdog: the SDK caps a stalled download at
+             * 30 s without bytes / 10 min total and reports via
+             * ota_done; if nothing arrives in 11 min, surface failure
+             * instead of "Installing..." forever. */
+            if (charm_ota_install_secs() > 11 * 60) {
+                ESP_LOGW(TAG, "install timeout after %d s", charm_ota_install_secs());
+                s_state = 4;
+            } else {
+                vTaskDelay(pdMS_TO_TICKS(5000));
+                continue;
+            }
+        }
         /* Wait for Wi-Fi, settle, then check; repeat daily. A manual
          * check (task notification) skips the settle/daily waits. */
         while (!have_ip()) {
@@ -120,7 +177,10 @@ static void charm_ota_task(void *arg) {
         }
         if (!ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(60000)) && !have_ip())
             continue;
-        if (have_ip() && ota_is_enabled() && !ota_wifi_refused())
+        if (s_state == 3) {
+            /* An install is already running (ota_start owns it and
+             * reboots on success): never fetch or start another. */
+        } else if (have_ip() && ota_is_enabled() && !ota_wifi_refused())
             check_once();
         else if (s_state == 1)
             s_state = 4;
@@ -129,10 +189,18 @@ static void charm_ota_task(void *arg) {
 }
 
 void charm_ota_start(void) {
+    s_state = 0; /* clean state every boot, no ghost install */
+    s_target[0] = '\0';
+    s_install_start_us = 0;
     xTaskCreate(charm_ota_task, "charm_ota", 6144, NULL, 3, &s_task);
 }
 
 void charm_ota_check_now(void) {
+    /* Already checking or installing: a repeated tap must not queue
+     * another manifest fetch or a concurrent install. The row keeps
+     * showing the current state ("Checking..." / "Installing..."). */
+    if (s_state == 1 || s_state == 3) return;
+    s_manual = true;
     s_state = 1;
     if (s_task) xTaskNotifyGive(s_task);
 }

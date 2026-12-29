@@ -294,26 +294,56 @@ index 4b8689c5..5e580d60 100644
  static void on_update_row(lv_event_t *e)
  {
      (void)e;
-@@ -4251,6 +4275,19 @@ static void build_home(lv_obj_t *tile)
+@@ -4251,6 +4275,13 @@ static void build_home(lv_obj_t *tile)
      row(list, LV_SYMBOL_REFRESH, "Check for updates", &s_home_update, on_update_row, NULL);
      row(list, LV_SYMBOL_LIST, "Language", &s_home_lang, on_lang_row, NULL);
      set_text(s_home_lang, muse_lang_code());
-+    row(list, LV_SYMBOL_BELL, "All messages", &s_home_allmsg, on_pref_row, (void *)"all_msgs");
-+    pref_row_val(s_home_allmsg, "all_msgs");
-+    row(list, LV_SYMBOL_EYE_OPEN, "Idle clock", &s_home_clock, on_pref_row, (void *)"idle_clock");
-+    pref_row_val(s_home_clock, "idle_clock");
-+    row(list, LV_SYMBOL_EYE_CLOSE, "Night mode", &s_home_night, on_pref_row, (void *)"night");
-+    pref_row_val(s_home_night, "night");
++    /* Submenus own the extras: Avatar (all messages, reactions),
++     * Display (idle clock, night mode), About (reset settings).
++     * Home keeps updates + beta + language + local apps only. */
 +    row(list, LV_SYMBOL_REFRESH, "Beta updates", &s_home_beta, on_pref_row, (void *)"beta");
 +    pref_row_val(s_home_beta, "beta");
-+    row(list, LV_SYMBOL_WARNING, "Avatar reactions", &s_home_react, on_pref_row, (void *)"react");
-+    pref_row_val(s_home_react, "react");
-+    row(list, LV_SYMBOL_SETTINGS, "Reset settings", &s_home_resetset, on_resetset_row, NULL);
 +    /* One entry only: local apps/tools live in the tappable grid. */
 +    row(list, LV_SYMBOL_LIST, "Local apps", NULL, on_tool_row, (void *)7);
  #endif
      if (muse_board->power_off) {
          s_power_armed_us = 0;
+@@ -2578,6 +2602,12 @@ static void build_sleep_page(lv_obj_t *tile)
+ {
+     lv_obj_t *list;
+     s_sleep = page(tile, "Display", true, &list);
++#if CONFIG_MUSE_CHARM_OTA
++    row(list, LV_SYMBOL_EYE_OPEN, "Idle clock", &s_home_clock, on_pref_row, (void *)"idle_clock");
++    pref_row_val(s_home_clock, "idle_clock");
++    row(list, LV_SYMBOL_EYE_CLOSE, "Night mode", &s_home_night, on_pref_row, (void *)"night");
++    pref_row_val(s_home_night, "night");
++#endif
+     s_sleep_shown = -1;
+ #if CONFIG_MUSE_SCREEN_ROTATION
+     row(list, NULL, "Orientation", &s_angle_label, on_angle, NULL);
+@@ -3018,6 +3048,9 @@ static void build_about_page(lv_obj_t *tile)
+     s_about_reset = info_row(list, "Last reset");
+     s_about_note = note(list, about_hint());
+     s_fw_taps = 0;
++#if CONFIG_MUSE_CHARM_OTA
++    row(list, LV_SYMBOL_SETTINGS, "Reset settings", &s_home_resetset, on_resetset_row, NULL);
++#endif
+ }
+ 
+ static void tick_about(void)
+@@ -4062,6 +4095,12 @@ static void build_avatar_page(lv_obj_t *tile) {
+     (void)clear;
+ #endif
+     tick_avatar();
++#if CONFIG_MUSE_CHARM_OTA
++    row(list, LV_SYMBOL_BELL, "All messages", &s_home_allmsg, on_pref_row, (void *)"all_msgs");
++    pref_row_val(s_home_allmsg, "all_msgs");
++    row(list, LV_SYMBOL_WARNING, "Avatar reactions", &s_home_react, on_pref_row, (void *)"react");
++    pref_row_val(s_home_react, "react");
++#endif
+ }
+ static const page_t AVATAR = { &s_avatar, build_avatar_page, NULL };
+ #endif
 diff --git a/esp32/components/muse/muse_ui.c b/esp32/components/muse/muse_ui.c
 index 970dc153..7096fa1a 100644
 --- a/esp32/components/muse/muse_ui.c
@@ -388,7 +418,7 @@ index 970dc153..7096fa1a 100644
  #if CONFIG_MUSE_APP_VIEW
          int app = atomic_load(&s_app_brightness);
          if (app > 0) {
-@@ -5104,6 +5104,91 @@
+@@ -5104,6 +5104,94 @@
      }
  }
  
@@ -437,8 +467,8 @@ index 970dc153..7096fa1a 100644
 +static lv_obj_t *drawer_build(lv_obj_t *root)
 +{
 +    static const struct { const char *icon; const char *label; int mode; uint32_t color; } tiles[9] = {
-+        {LV_SYMBOL_EYE_OPEN, "Flashlight", 1, 0xf2c14e}, {LV_SYMBOL_AUDIO, "Noise", 2, 0x4ec9f2},
-+        {LV_SYMBOL_LIST, "Steps", 3, 0x7ee08a},          {LV_SYMBOL_EYE_CLOSE, "Breathing", 5, 0xb49ae0},
++        {LV_SYMBOL_EYE_OPEN, "Flashlight", 1, 0xf2c14e}, {LV_SYMBOL_VOLUME_MAX, "Noise", 2, 0x4ec9f2},
++        {LV_SYMBOL_UP, "Steps", 3, 0x7ee08a},            {LV_SYMBOL_EYE_CLOSE, "Breathing", 5, 0xb49ae0},
 +        {LV_SYMBOL_AUDIO, "Metronome", 6, 0xf28ab2},     {LV_SYMBOL_WIFI, "Radar", 8, 0x4ef2c8},
 +        {LV_SYMBOL_SETTINGS, "Diagnostics", 4, 0x9fb4c8},{LV_SYMBOL_BELL, "Timer", 9, 0xf29a4e},
 +        {LV_SYMBOL_LIST, "Apps", 10, 0x6ea8f2},
@@ -453,11 +483,13 @@ index 970dc153..7096fa1a 100644
 +    lv_obj_t *title = lv_label_create(grid);
 +    lv_label_set_text(title, muse_lang_menu("Tools"));
 +    lv_obj_set_style_text_color(title, lv_color_hex(0x9fd8e8), 0);
-+    lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 34);
++    lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 26);
++    /* 466x466 round: 96px tiles, 12px gaps, origin 71,78 keeps every
++     * tile corner within r=225 of centre (233,233), inside the glass. */
 +    for (int i = 0; i < 9; i++) {
 +        lv_obj_t *btn = lv_btn_create(grid);
-+        lv_obj_set_size(btn, 104, 104);
-+        lv_obj_set_pos(btn, 63 + (i % 3) * 118, 72 + (i / 3) * 118);
++        lv_obj_set_size(btn, 96, 96);
++        lv_obj_set_pos(btn, 71 + (i % 3) * 108, 78 + (i / 3) * 108);
 +        lv_obj_set_style_radius(btn, 24, 0);
 +        lv_obj_set_style_bg_color(btn, lv_color_hex(0x10161d), 0);
 +        lv_obj_set_style_bg_opa(btn, LV_OPA_COVER, 0);
@@ -469,8 +501,9 @@ index 970dc153..7096fa1a 100644
 +        lv_obj_t *lbl = lv_label_create(btn);
 +        lv_label_set_text_fmt(lbl, "%s\n%s", tiles[i].icon,
 +                              muse_lang_menu(tiles[i].label));
++        lv_obj_set_width(lbl, 88); lv_label_set_long_mode(lbl, LV_LABEL_LONG_MODE_WRAP);
 +        lv_obj_set_style_text_align(lbl, LV_TEXT_ALIGN_CENTER, 0);
-+        lv_obj_set_style_text_font(lbl, muse_lang_montserrat(&lv_font_montserrat_20), 0);
++        lv_obj_set_style_text_font(lbl, muse_lang_montserrat(&lv_font_montserrat_14), 0);
 +        lv_obj_set_style_text_color(lbl, lv_color_hex(tiles[i].color), 0);
 +        lv_obj_center(lbl);
 +    }
@@ -480,7 +513,7 @@ index 970dc153..7096fa1a 100644
  static void frame_tick_body(void)
  {
  #if CONFIG_MUSE_TAP_TO_INTERRUPT
-@@ -5174,6 +5283,167 @@ static void frame_tick_body(void)
+@@ -5174,6 +5283,168 @@ static void frame_tick_body(void)
          ask_hidden();   /* dark: the update card isn't on show, and its presses don't count */
          return;
      }
@@ -620,6 +653,7 @@ index 970dc153..7096fa1a 100644
 +              lv_obj_set_style_border_width(clock_root, 0, 0);
 +              lv_obj_clear_flag(clock_root, LV_OBJ_FLAG_SCROLLABLE);
 +              clock_lbl = lv_label_create(clock_root);
++              lv_obj_set_style_text_font(clock_lbl, muse_lang_montserrat(&lv_font_montserrat_28), 0);
 +              lv_obj_set_style_text_color(clock_lbl, lv_color_hex(0x9fd8e8), 0);
 +              lv_obj_center(clock_lbl);
 +          }
@@ -745,3 +779,12 @@ diff --git a/esp32/components/muse/muse_settings.c b/esp32/components/muse/muse_
  #if CONFIG_MUSE_SCREEN_ROTATION
      if (nvs_get_u8(s_nvs, "orientation", &b) == ESP_OK && b <= MUSE_ROTATE_AUTO) atomic_store(&s_rotation, b);
      if (nvs_get_u8(s_nvs, "upright", &b) == ESP_OK && b < 4) atomic_store(&s_upright, b);
+@@ -263,6 +264,7 @@ esp_err_t muse_settings_init(void)
+ #endif
+ #if CONFIG_MUSE_AVATAR_SYNC
+-    b = MUSE_AVATAR_BUILTIN;
++    /* muse-charm-diy: personal avatar ("My Muse") by default; stored choice wins. */
++    b = MUSE_AVATAR_PERSONAL;
+     load_u8("avatar_src_v1", &b);
+     atomic_store(&s_avatar_source, b == MUSE_AVATAR_PERSONAL ? b : MUSE_AVATAR_BUILTIN);
+ #endif

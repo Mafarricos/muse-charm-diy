@@ -9,3 +9,8 @@ void charm_ota_start(void);
 void charm_ota_check_now(void);
 /* 0 idle, 1 checking, 2 up to date, 3 installing, 4 failed/no Wi-Fi */
 int charm_ota_state(void);
+/* Seconds since the current install started (0 when not installing)
+ * and the version being installed ("" when none). The SDK reports no
+ * byte progress, so elapsed time is the visible progress signal. */
+int charm_ota_install_secs(void);
+const char *charm_ota_target(void);

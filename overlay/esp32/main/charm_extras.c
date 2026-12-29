@@ -33,12 +33,17 @@ int charm_press_y;
 
 bool charm_pref_get(const char *key)
 {
+    /* Defaults when never set: idle clock, night mode and reactions on
+     * (they are the visible extras); all-messages and beta stay opt-in
+     * (battery / test channel). A stored choice always wins. */
+    bool dflt = !strcmp(key, "idle_clock") || !strcmp(key, "night") ||
+                !strcmp(key, "react");
     nvs_handle_t h;
-    if (nvs_open("charm", NVS_READONLY, &h) != ESP_OK) return false;
+    if (nvs_open("charm", NVS_READONLY, &h) != ESP_OK) return dflt;
     uint8_t v = 0;
     esp_err_t err = nvs_get_u8(h, key, &v);
     nvs_close(h);
-    return err == ESP_OK && v != 0;
+    return err == ESP_OK ? v != 0 : dflt;
 }
 
 void charm_pref_set(const char *key, bool on)

@@ -222,7 +222,9 @@ them.
 ## Extras (offline commit 2026-12-29, to validate on the board)
 
 Settings: All messages (push with captions+TTS, off by default),
-Idle clock, Night mode (22:00–07:00, half brightness), Beta updates
+Idle clock (on by default: dim pocket clock from 30 s idle until the
+screen timeout turns the display off; needs the phone-synced time),
+Night mode (22:00–07:00, half brightness, on by default), Beta updates
 (`ota-beta.json`), Avatar reactions (shake=dizzy, sleepy Zzz,
 tickle), background Timer, Reset settings (keeps
 pairing/token/Wi-Fi/language), Flashlight, Noise meter, Steps,
@@ -236,7 +238,9 @@ Timer, Apps), without touching the volume; Settings has a single
 swipe up or tap closes the tool and returns to the avatar. History:
 last-reply tile (swipe left). Battery: time remaining.
 Watchdogs on (windows from the official gadget profile); boot guard
-off for now. Avatar sync, offline notes (resend), AEC barge-in
+off for now. Avatar sync (source "My Muse" by default; if the face
+stays the built-in Jollybot, check Settings > Avatar > Source =
+My Muse, then Refresh now with Wi-Fi/phone connected), offline notes (resend), AEC barge-in
 (delay 2 chunks), Wi-Fi video (Settings > Phone camera, SDK test
 app) and UI theme enabled. BLE HID/mouse NOT included: it needs the
 standalone BLE profile, which kills Wi-Fi/OTA/realtime and creates
