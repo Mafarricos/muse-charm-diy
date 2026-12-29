@@ -1,0 +1,65 @@
+diff --git a/esp32/main/avatar_sync.c b/esp32/main/avatar_sync.c
+index dc35414e..7da9f604 100644
+--- a/esp32/main/avatar_sync.c
++++ b/esp32/main/avatar_sync.c
+@@ -758,6 +758,10 @@ static int decode_still(const uint8_t *bytes, size_t len, size_t budget, uint32_
+     if (!ok) {
+         atomic_store(&s_last_peak, decoded.peak_bytes + len + AVATAR_WORKSPACE);
+         ESP_LOGW("link.avatar", "decode %s; peak=%u", decoded.error, (unsigned)decoded.peak_bytes);
++        { extern void charm_log(const char *, ...);
++          charm_log("avatar decode %s len%u bud%uK pk%uK", decoded.error,
++                    (unsigned)len, (unsigned)(budget / 1024),
++                    (unsigned)(decoded.peak_bytes / 1024)); }
+         return decoded.error && !strcmp(decoded.error, "no_memory") ? 0 : -1;
+     }
+     *out = new_image(decoded.pixels, decoded.width, decoded.height, content_epoch);
+@@ -766,6 +770,9 @@ static int decode_still(const uint8_t *bytes, size_t len, size_t budget, uint32_
+ #endif
+     /* The decoder's peak, or the matte's when it's higher, with the encoded still and the workspace. */
+     atomic_store(&s_last_peak, avatar_webp_peak_bytes() + len + AVATAR_WORKSPACE);
++    if (*out) { extern void charm_log(const char *, ...);
++        charm_log("avatar ok %dx%d pk%uK", decoded.width, decoded.height,
++                  (unsigned)(avatar_webp_peak_bytes() / 1024)); }
+     return *out ? 1 : 0;
+ }
+ #if CONFIG_MUSE_AVATAR_WHITE_MATTE
+diff --git a/esp32/main/avatar_webp.c b/esp32/main/avatar_webp.c
+index c9aa43b1..d2ad6fb3 100644
+--- a/esp32/main/avatar_webp.c
++++ b/esp32/main/avatar_webp.c
+@@ -82,6 +82,18 @@ bool avatar_webp_decode(const uint8_t *bytes, size_t len, int max_edge,
+     if (cfg.input.has_alpha && max_edge > 320) max_edge = 320;
+     int longest = cfg.input.width > cfg.input.height ? cfg.input.width : cfg.input.height;
+     int edge = longest < max_edge ? longest : max_edge;
++    /* muse-charm-diy: fit the pixels to the live budget instead of
++     * refusing the whole still. Alpha at the 320 cap is 410 KiB of
++     * pixels; this board has ~485 KiB PSRAM free total, so decode
++     * smaller (the renderer upscales) and keep 1/4 of the budget
++     * for the decoder's own buffers. */
++    {
++        size_t bpp0 = cfg.input.has_alpha ? 4 : 2;
++        size_t live = atomic_load(&s_live);
++        size_t avail = budget > live ? budget - live : 0;
++        while (edge > 128 && (size_t)edge * edge * bpp0 > avail * 3 / 4)
++            edge = edge * 7 / 8;
++    }
+     int w = cfg.input.width * edge / longest, h = cfg.input.height * edge / longest;
+     if (w < 1) w = 1;
+     if (h < 1) h = 1;
+diff --git a/esp32/main/avatar_webp.h b/esp32/main/avatar_webp.h
+index 9b4b40aa..163c3ee1 100644
+--- a/esp32/main/avatar_webp.h
++++ b/esp32/main/avatar_webp.h
+@@ -30,8 +30,10 @@ typedef struct {
+  * wakeword/apps/video compiled in (~452 KiB PSRAM free measured), so
+  * request_alloc refused every identity fetch ("Unavailable").
+  * White-matte is off in this build (its peak cannot fit an S3), so
+- * 128 KiB still guards session/UI allocations during decode. */
+-#define AVATAR_WEBP_RESERVE_BYTES (128u * 1024u)
++ * 32 KiB still guards session/UI allocations during decode; the
++ * decode edge adapts to the budget (patch 0010), so a 320px alpha
++ * still (410 KiB of pixels) no longer has to fit whole. */
++#define AVATAR_WEBP_RESERVE_BYTES (32u * 1024u)
+ 
+ /* One decoder at a time. Live outputs continue to count against the budget.
+  * Large allocations use PSRAM exclusively on ESP-IDF. */
