@@ -1,0 +1,5 @@
+# muse-charm-diy: white-matte peak (466px still ~1.1 MB kept, matting
+# up to 1.5 MB more over the reserve) cannot fit an S3 with ~452 KiB
+# PSRAM free in this build; SDK comment in avatar_sync.c says so.
+# Still syncs and shows unmatted instead of "Unavailable" forever.
+CONFIG_MUSE_AVATAR_WHITE_MATTE=n

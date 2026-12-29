@@ -54,7 +54,7 @@ if [ "${APPS:-1}" = "1" ]; then
     BUILD_DIR="$BUILD_DIR-apps"
 fi
 if [ "${AVATAR:-1}" = "1" ]; then
-    DEFAULTS="$DEFAULTS;devices/sdkconfig.muse-avatar-rendering;devices/sdkconfig.muse-avatar-sync"
+    DEFAULTS="$DEFAULTS;devices/sdkconfig.muse-avatar-rendering;devices/sdkconfig.muse-avatar-sync;devices/sdkconfig.muse-charm-avatar"
     BUILD_DIR="$BUILD_DIR-avatar"
 fi
 if [ "${WIFI_PORTAL:-1}" = "1" ]; then

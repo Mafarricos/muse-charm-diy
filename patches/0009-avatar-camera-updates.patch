@@ -1,0 +1,178 @@
+diff --git a/esp32/components/muse/muse_lang.c b/esp32/components/muse/muse_lang.c
+index 8d12d1fc..41ca7b8b 100644
+--- a/esp32/components/muse/muse_lang.c
++++ b/esp32/components/muse/muse_lang.c
+@@ -502,7 +502,9 @@ bool muse_lang_showable(const char *text)
+ #if CONFIG_MUSE_UI_LANG_PT_BR
+     bool accented = false;
+     for (const unsigned char *p = (const unsigned char *)text; *p;) {
+-        if (*p < 0x80) {
++        if (p[0] == 0xEF && p[1] >= 0x81 && p[1] <= 0x83 && p[2]) {
++            p += 3; /* muse-charm-diy: LVGL symbol (back chevron in page titles) */
++        } else if (*p < 0x80) {
+             p++;
+         } else if ((p[0] & 0xE0) == 0xC0 && (p[1] & 0xC0) == 0x80
+                    && pt_letter(((uint32_t)(p[0] & 0x1F) << 6) | (p[1] & 0x3F))) {
+diff --git a/esp32/components/muse/muse_settings_ui.c b/esp32/components/muse/muse_settings_ui.c
+index 15ee12e5..be418df2 100644
+--- a/esp32/components/muse/muse_settings_ui.c
++++ b/esp32/components/muse/muse_settings_ui.c
+@@ -4685,7 +4685,11 @@ void muse_settings_ui_tick(bool visible)
+ #endif
+         return;
+     }
+-    if (s_current == s_home) {
++    if (s_current == s_home
++#if CONFIG_MUSE_CHARM_OTA
++        || s_current == s_updates /* muse-charm-diy: update row lives here now */
++#endif
++        ) {
+         tick_home();
+ #if CONFIG_MUSE_UI_THEME
+     } else if (s_current == s_appearance) {
+diff --git a/esp32/components/muse/muse_ui.c b/esp32/components/muse/muse_ui.c
+index 2f324c8c..f082d1ca 100644
+--- a/esp32/components/muse/muse_ui.c
++++ b/esp32/components/muse/muse_ui.c
+@@ -5141,6 +5141,13 @@ static void drawer_tile_cb(lv_event_t *e)
+     int mode = (int)(intptr_t)lv_event_get_user_data(e);
+     extern void charm_tool_open(int);
+     extern void charm_tool_close_cb(void *);
++    if (mode == 12) { /* Phone camera: Tools grid, not WASM catalogue */
++        charm_tool_close_cb(NULL);
++#if CONFIG_MUSE_VIDEO
++        { extern void muse_video_open(void); muse_video_open(); }
++#endif
++        return;
++    }
+     if (mode == 10) { /* WASM apps launcher, if Run apps set one up */
+         charm_tool_close_cb(NULL);
+         if (!muse_app_view_home()) muse_state_set_caption("%s", muse_lang_menu("Apps"));
+@@ -5173,12 +5180,12 @@ static void drawer_root_cb(lv_event_t *e)
+ }
+ static lv_obj_t *drawer_build(lv_obj_t *root)
+ {
+-    static const struct { const char *icon; const char *label; int mode; uint32_t color; } tiles[9] = {
++    static const struct { const char *icon; const char *label; int mode; uint32_t color; } tiles[10] = {
+         {LV_SYMBOL_EYE_OPEN, "Flashlight", 1, 0xf2c14e}, {LV_SYMBOL_VOLUME_MAX, "Noise", 2, 0x4ec9f2},
+         {LV_SYMBOL_UP, "Steps", 3, 0x7ee08a},            {LV_SYMBOL_EYE_CLOSE, "Breathing", 5, 0xb49ae0},
+         {LV_SYMBOL_AUDIO, "Metronome", 6, 0xf28ab2},     {LV_SYMBOL_WIFI, "Radar", 8, 0x4ef2c8},
+         {LV_SYMBOL_SETTINGS, "Diagnostics", 4, 0x9fb4c8},{LV_SYMBOL_BELL, "Timer", 9, 0xf29a4e},
+-        {LV_SYMBOL_LIST, "Apps", 11, 0x6ea8f2},
++        {LV_SYMBOL_LIST, "Apps", 11, 0x6ea8f2}, {LV_SYMBOL_IMAGE, "Camera", 12, 0xf2e14e},
+     };
+     lv_obj_t *grid = lv_obj_create(root);
+     lv_obj_set_size(grid, 466, 466);
+@@ -5192,13 +5199,13 @@ static lv_obj_t *drawer_build(lv_obj_t *root)
+     lv_label_set_text(title, muse_lang_menu("Tools"));
+     lv_obj_set_style_text_color(title, lv_color_hex(0x9fd8e8), 0);
+     lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 30);
+-    /* 466x466 round, centre (233,233): 92px tiles, 10px gaps, grid
+-     * 296px wide -> origin x=(466-296)/2=85, y=90 under the title;
+-     * worst corner r=205, centred horizontally and vertically. */
+-    for (int i = 0; i < 9; i++) {
++    /* 466x466 round, centre (233,233): 10 tiles (incl. Camera) in
++     * 3 cols x 4 rows of 80px, 8px gaps -> 256x344, origin
++     * x=(466-256)/2=105, y=72 under the title; worst corner r=207. */
++    for (int i = 0; i < 10; i++) {
+         lv_obj_t *btn = lv_btn_create(grid);
+-        lv_obj_set_size(btn, 92, 92);
+-        lv_obj_set_pos(btn, 85 + (i % 3) * 102, 90 + (i / 3) * 102);
++        lv_obj_set_size(btn, 80, 80);
++        lv_obj_set_pos(btn, 105 + (i % 3) * 88, 72 + (i / 3) * 88);
+         lv_obj_set_style_radius(btn, 24, 0);
+         lv_obj_set_style_bg_color(btn, lv_color_hex(0x10161d), 0);
+         lv_obj_set_style_bg_opa(btn, LV_OPA_COVER, 0);
+@@ -5212,7 +5219,7 @@ static lv_obj_t *drawer_build(lv_obj_t *root)
+         { extern void charm_drawer_icon(lv_obj_t *, int, uint32_t);
+           charm_drawer_icon(btn, tiles[i].mode, tiles[i].color); }
+         lv_label_set_text(lbl, muse_lang_menu(tiles[i].label));
+-        lv_obj_set_width(lbl, 84); lv_label_set_long_mode(lbl, LV_LABEL_LONG_MODE_WRAP);
++        lv_obj_set_width(lbl, 74); lv_label_set_long_mode(lbl, LV_LABEL_LONG_MODE_WRAP);
+         lv_obj_set_style_text_align(lbl, LV_TEXT_ALIGN_CENTER, 0);
+         lv_obj_set_style_text_font(lbl, muse_lang_montserrat(&lv_font_montserrat_14), 0);
+         lv_obj_set_style_text_color(lbl, lv_color_hex(tiles[i].color), 0);
+diff --git a/esp32/main/avatar_sync.c b/esp32/main/avatar_sync.c
+index 83b0e739..dc35414e 100644
+--- a/esp32/main/avatar_sync.c
++++ b/esp32/main/avatar_sync.c
+@@ -64,6 +64,7 @@ static atomic_uint s_content_epoch = 1;
+ static atomic_uint s_metadata_epoch;
+ static atomic_bool s_worker_busy, s_ready, s_binding_blocked;
+ static _Atomic(const char *) s_status = "Built-in";
++static _Atomic(const char *) s_fail = "Unavailable"; /* muse-charm-diy: exact stage */
+ static atomic_size_t s_last_peak;
+ static atomic_int s_last_ms;
+ static atomic_uint s_identity_reads, s_file_reads, s_bytes_received, s_cache_writes, s_cache_loads;
+@@ -784,15 +785,15 @@ static bool sync_once(unsigned generation, bool *pending, unsigned *retry_after)
+     int64_t started = esp_timer_get_time();
+     atomic_fetch_add(&s_identity_reads, 1);
+     avatar_response_t *r = get(AVATAR_IDENTITY_PATH, NULL, 8192, generation);
+-    if (!r) return false;
++    if (!r) { atomic_store(&s_fail, "Unavailable (identity)"); return false; }
+     avatar_identity_t identity;
+     int available = avatar_identity_parse((const char *)r->body, r->len, &identity);
+     avatar_request_release(r);
+     if (cancelled(generation)) return false;
+     /* No avatar or no still can mean an asset is being generated. It does
+      * not prove that the person chose the built-in character. */
+-    if (available == 0) return false;
+-    if (available != 1) return false;
++    if (available == 0) { atomic_store(&s_fail, "Unavailable (no avatar)"); return false; }
++    if (available != 1) { atomic_store(&s_fail, "Unavailable (identity parse)"); return false; }
+     atomic_store(&s_path_id, avatar_cache_crc(identity.path, strlen(identity.path)));
+     atomic_store(&s_revision_id, avatar_cache_crc(identity.revision, strlen(identity.revision)));
+     bool current = s_image && identity.revision[0] && !strcmp(identity.path, s_identity.path) &&
+@@ -845,7 +846,7 @@ static bool sync_once(unsigned generation, bool *pending, unsigned *retry_after)
+      * rest of the download fails. A whole still without a strong ETag has no key, so packs stay hidden. */
+     if (bytes || identity.etag[0]) pixel_authoritative_identity(&identity,content_epoch);
+ #endif
+-    if (!bytes) return false;
++    if (!bytes) { if (!*pending) atomic_store(&s_fail, "Unavailable (fetch)"); return false; }
+     image_t *image = NULL;
+     int decoded = decode_still(bytes, len, budget, content_epoch, &image);
+ #if CONFIG_MUSE_AVATAR_WHITE_MATTE
+@@ -873,7 +874,7 @@ static bool sync_once(unsigned generation, bool *pending, unsigned *retry_after)
+         /* The shown still back, from its slot; if that can't happen now, the worker tries again. */
+         if (replaced && (cancelled(generation) || !cache_load())) s_reload = true;
+ #endif
+-        return false;
++        atomic_store(&s_fail, "Unavailable (decode)"); return false;
+     }
+     if (cancelled(generation)) {
+         muse_avatar_release(&image->view);
+@@ -1022,7 +1023,6 @@ static void worker_task(void *arg) {
+         if (!s_have_binding) atomic_store(&s_status, "Waiting for Muse");
+         else if (!online) atomic_store(&s_status, "Waiting for connection");
+         else if (muse_state_asleep()) atomic_store(&s_status, "Waiting (asleep)");
+-        else if (busy()) atomic_store(&s_status, "Waiting (busy)");
+         if (s_have_binding && online && !muse_state_asleep() &&
+             (esp_timer_get_time() >= next || (jobs & JOB_REFRESH)) && begin_refresh(&next)) {
+             atomic_store(&s_status, "Updating");
+@@ -1041,7 +1041,7 @@ static void worker_task(void *arg) {
+                 /* The copy is being made: try again after its Retry-After. */
+                 next = esp_timer_get_time() + (int64_t)wait * 1000000;
+             } else {
+-                atomic_store(&s_status, s_image ? "Using saved avatar" : "Unavailable");
++                atomic_store(&s_status, s_image ? "Using saved avatar" : atomic_load(&s_fail));
+ #if CONFIG_MUSE_AVATAR_WHITE_MATTE
+                 if (s_reload) { s_reload = false; loaded = false; next_cache = 0; cache_wait = 1; }
+ #endif
+diff --git a/esp32/main/avatar_webp.h b/esp32/main/avatar_webp.h
+index f2493b09..9b4b40aa 100644
+--- a/esp32/main/avatar_webp.h
++++ b/esp32/main/avatar_webp.h
+@@ -26,7 +26,12 @@ typedef struct {
+ 
+ /* Internal avatar allocation reserve, shared by admission and the ESP-IDF
+  * allocator's checks. Not a new setting or an increase to the peak cap. */
+-#define AVATAR_WEBP_RESERVE_BYTES (1024u * 1024u)
++/* muse-charm-diy: 1 MiB reserve is unreachable on the 1.75C with
++ * wakeword/apps/video compiled in (~452 KiB PSRAM free measured), so
++ * request_alloc refused every identity fetch ("Unavailable").
++ * White-matte is off in this build (its peak cannot fit an S3), so
++ * 128 KiB still guards session/UI allocations during decode. */
++#define AVATAR_WEBP_RESERVE_BYTES (128u * 1024u)
+ 
+ /* One decoder at a time. Live outputs continue to count against the budget.
+  * Large allocations use PSRAM exclusively on ESP-IDF. */
