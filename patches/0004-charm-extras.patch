@@ -418,7 +418,7 @@ index 970dc153..7096fa1a 100644
  #if CONFIG_MUSE_APP_VIEW
          int app = atomic_load(&s_app_brightness);
          if (app > 0) {
-@@ -5104,6 +5104,97 @@
+@@ -5104,6 +5104,98 @@
      }
  }
  
@@ -478,6 +478,7 @@ index 970dc153..7096fa1a 100644
 +    lv_obj_set_pos(grid, 0, 0);
 +    lv_obj_set_style_bg_opa(grid, LV_OPA_TRANSP, 0);
 +    lv_obj_set_style_border_width(grid, 0, 0);
++    lv_obj_set_style_pad_all(grid, 0, 0); /* theme pad shifted grid right */
 +    lv_obj_clear_flag(grid, LV_OBJ_FLAG_SCROLLABLE);
 +    lv_obj_clear_flag(grid, LV_OBJ_FLAG_CLICKABLE);
 +    lv_obj_t *title = lv_label_create(grid);
@@ -516,7 +517,7 @@ index 970dc153..7096fa1a 100644
  static void frame_tick_body(void)
  {
  #if CONFIG_MUSE_TAP_TO_INTERRUPT
-@@ -5174,6 +5286,178 @@ static void frame_tick_body(void)
+@@ -5174,6 +5287,181 @@ static void frame_tick_body(void)
          ask_hidden();   /* dark: the update card isn't on show, and its presses don't count */
          return;
      }
@@ -530,6 +531,7 @@ index 970dc153..7096fa1a 100644
 +              tool_root = lv_obj_create(lv_layer_top());
 +              lv_obj_set_size(tool_root, LV_PCT(100), LV_PCT(100));
 +              lv_obj_set_style_border_width(tool_root, 0, 0);
++              lv_obj_set_style_pad_all(tool_root, 0, 0);
 +              lv_obj_clear_flag(tool_root, LV_OBJ_FLAG_SCROLLABLE);
 +              lv_obj_add_flag(tool_root, LV_OBJ_FLAG_CLICKABLE);
 +              lv_obj_add_event_cb(tool_root, drawer_root_cb, LV_EVENT_PRESSED, NULL);
@@ -629,7 +631,9 @@ index 970dc153..7096fa1a 100644
 +                  lv_obj_remove_flag(s_drawer_grid, LV_OBJ_FLAG_HIDDEN);
 +                  lv_obj_move_foreground(s_drawer_grid);
 +              } else {
-+                  extern void charm_catalog_refresh(void); charm_catalog_refresh();
++                  if (lv_obj_has_flag(s_catalog_grid, LV_OBJ_FLAG_HIDDEN)) {
++                      extern void charm_catalog_refresh(void); charm_catalog_refresh();
++                  } /* entry only: per-frame store reads froze the UI */
 +                  lv_obj_add_flag(s_drawer_grid, LV_OBJ_FLAG_HIDDEN);
 +                  lv_obj_remove_flag(s_catalog_grid, LV_OBJ_FLAG_HIDDEN);
 +                  lv_obj_move_foreground(s_catalog_grid);

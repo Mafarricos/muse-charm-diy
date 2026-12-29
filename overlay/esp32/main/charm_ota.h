@@ -14,3 +14,6 @@ int charm_ota_state(void);
  * byte progress, so elapsed time is the visible progress signal. */
 int charm_ota_install_secs(void);
 const char *charm_ota_target(void);
+/* Short failure reason for the round screen ("Wi-Fi", "network",
+ * "download"); "" when none. Kept tiny so the row never clips. */
+const char *charm_ota_error(void);

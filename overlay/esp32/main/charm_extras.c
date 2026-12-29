@@ -462,11 +462,26 @@ static const struct { const char *id, *name; } s_catalog[] = {
 static lv_obj_t *s_cat_rows[CATALOG_N];
 static char s_cat_status[64] = "";
 static atomic_bool s_cat_busy;
-static bool catalog_installed(const char *id)
+/* Installed set cached: reading the store (LittleFS) for every row on
+ * every frame froze the UI in the Apps menu. Read once per entry. */
+static bool s_cat_installed[CATALOG_N];
+static bool s_cat_cache_valid;
+static void catalog_cache_load(void)
 {
     static charm_app_entry_t list[24];
     int n = muse_apps_store_list(list, 24);
-    for (int i = 0; i < n; i++) if (!strcmp(list[i].id, id)) return true;
+    for (size_t i = 0; i < CATALOG_N; i++) {
+        s_cat_installed[i] = false;
+        for (int j = 0; j < n; j++)
+            if (!strcmp(list[j].id, s_catalog[i].id)) s_cat_installed[i] = true;
+    }
+    s_cat_cache_valid = true;
+}
+static bool catalog_installed(const char *id)
+{
+    if (!s_cat_cache_valid) catalog_cache_load();
+    for (size_t i = 0; i < CATALOG_N; i++)
+        if (!strcmp(s_catalog[i].id, id)) return s_cat_installed[i];
     return false;
 }
 static void catalog_row_text(int i)
@@ -478,6 +493,8 @@ static void catalog_row_text(int i)
 }
 void charm_catalog_refresh(void)
 {
+    /* Called on entry only (frame tick must not touch the store). */
+    catalog_cache_load();
     for (size_t i = 0; i < CATALOG_N; i++) catalog_row_text(i);
 }
 static void catalog_install_task(void *arg)
@@ -515,6 +532,7 @@ static void catalog_install_task(void *arg)
                  "Erro: %s nao publicada ainda", s_catalog[i].name);
     }
     if (buf) heap_caps_free(buf);
+    s_cat_cache_valid = false;
     atomic_store(&s_cat_busy, false);
     vTaskDelete(NULL);
 }
@@ -543,6 +561,23 @@ lv_obj_t *charm_catalog_build(lv_obj_t *root)
     lv_label_set_text(title, "Apps");
     lv_obj_set_style_text_color(title, lv_color_hex(0x9fd8e8), 0);
     lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 24);
+    { /* Visible way out: never trap the user in Apps. */
+      extern void charm_tool_close_cb(void *);
+      lv_obj_t *back = lv_btn_create(grid);
+      lv_obj_set_size(back, 92, 40); lv_obj_set_pos(back, 40, 18);
+      lv_obj_set_style_radius(back, 20, 0);
+      lv_obj_set_style_bg_color(back, lv_color_hex(0x10161d), 0);
+      lv_obj_set_style_border_color(back, lv_color_hex(0x6ea8f2), 0);
+      lv_obj_set_style_border_width(back, 2, 0);
+      lv_obj_set_style_pad_all(back, 0, 0);
+      lv_obj_clear_flag(back, LV_OBJ_FLAG_SCROLLABLE);
+      lv_obj_add_event_cb(back, (lv_event_cb_t)charm_tool_close_cb,
+                          LV_EVENT_CLICKED, NULL);
+      lv_obj_t *bl = lv_label_create(back);
+      lv_label_set_text(bl, "< Voltar");
+      lv_obj_set_style_text_color(bl, lv_color_hex(0xcfe8f2), 0);
+      lv_obj_center(bl);
+    }
     for (size_t i = 0; i < CATALOG_N; i++) {
         lv_obj_t *btn = lv_btn_create(grid);
         lv_obj_set_size(btn, 300, 42);

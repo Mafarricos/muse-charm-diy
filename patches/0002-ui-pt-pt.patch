@@ -651,7 +651,7 @@ index 48d160c3..805b5ac8 100644
 +/* muse-charm-diy (main/charm_ota.c): manual OTA check + state. */
 +void charm_ota_check_now(void);
 +int charm_ota_state(void);
-+int charm_ota_install_secs(void); const char *charm_ota_target(void);
++int charm_ota_install_secs(void); const char *charm_ota_target(void); const char *charm_ota_error(void);
 +static lv_obj_t *s_home_lang;
 +static void set_text(lv_obj_t *l, const char *text);
 +static void on_lang_row(lv_event_t *e)
@@ -867,7 +867,7 @@ index 48d160c3..805b5ac8 100644
      if (muse_board->power_off) {
          s_power_armed_us = 0;
          icon_row(list, MUSE_ICON_POWER, "Power off", &s_home_power, on_power_row, NULL);
-@@ -4317,14 +4355,32 @@ static void tick_home(void)
+@@ -4317,14 +4355,36 @@ static void tick_home(void)
          muse_call_phase_t call = muse_call_phase(&call_s);
          if (call == MUSE_CALL_LIVE) {
              char t[32];
@@ -887,13 +887,17 @@ index 48d160c3..805b5ac8 100644
 +#if CONFIG_MUSE_CHARM_OTA
 +    if (s_home_update) {
 +        static const char *const OTA_STATES[] = {
-+            "", "Checking...", "Up to date", "Installing...", "Failed - try again",
++            "", "Checking...", "Up to date", "Installing...", "Failed",
 +        };
 +        int st = charm_ota_state();
 +        if (st == 3) { /* installing: target version + elapsed (no byte progress in SDK) */
 +            char t[96]; snprintf(t, sizeof(t), "%s %s %d:%02d", T("Installing..."),
 +                                 charm_ota_target(), charm_ota_install_secs() / 60,
 +                                 charm_ota_install_secs() % 60);
++            set_text(s_home_update, t);
++        } else if (st == 4) { /* short reason, never clipped: "Failed: Wi-Fi" */
++            char t[48]; const char *e = charm_ota_error();
++            snprintf(t, sizeof(t), "%s: %s", T("Failed"), e[0] ? T(e) : T("tap to retry"));
 +            set_text(s_home_update, t);
 +        } else set_text(s_home_update, T(OTA_STATES[st < 0 || st > 4 ? 0 : st]));
 +    }

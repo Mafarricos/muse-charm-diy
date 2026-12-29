@@ -20,6 +20,7 @@ static volatile int64_t s_install_start_us;
 static volatile bool s_manual; /* next check was asked for by hand */
 static volatile int64_t s_check_start_us;
 static char s_target[64]; /* version being installed, "" when none */
+static const char *s_error = ""; /* short reason, see charm_ota_error() */
 
 int charm_ota_install_secs(void)
 {
@@ -27,6 +28,7 @@ int charm_ota_install_secs(void)
     return (int)((esp_timer_get_time() - s_install_start_us) / 1000000);
 }
 const char *charm_ota_target(void) { return s_target; }
+const char *charm_ota_error(void) { return s_error; }
 
 /* Extract "key":"value" from a flat JSON object. Returns false if absent. */
 static bool json_str(const char *json, const char *key, char *out, size_t cap) {
@@ -59,6 +61,7 @@ static void ota_done(const ota_event_t *ev, void *user) {
             nvs_close(h);
         }
     }
+    if (ev->result != OTA_RESULT_APPLIED) s_error = "download";
     s_state = ev->result == OTA_RESULT_APPLIED ? 3 : 4;
 }
 
@@ -67,7 +70,7 @@ static bool fetch_url(const char *url, char *buf, size_t cap) {
     esp_http_client_config_t config = {
         .url = url,
         .crt_bundle_attach = esp_crt_bundle_attach,
-        .timeout_ms = 8000,
+        .timeout_ms = 5000, /* manifest is tiny; fail fast, row shows reason */
     };
     esp_http_client_handle_t http = esp_http_client_init(&config);
     if (!http) return false;
@@ -117,16 +120,14 @@ static void check_once(void) {
     char manifest[512];
     if (!fetch_manifest(manifest, sizeof(manifest))) {
         ESP_LOGW(TAG, "manifest fetch failed");
-        s_manual = false;
-        s_state = 4;
+        s_error = "network"; s_manual = false; s_state = 4;
         return;
     }
     char version[64], url[256];
     if (!json_str(manifest, "version", version, sizeof(version)) ||
         !json_str(manifest, "url", url, sizeof(url))) {
         ESP_LOGW(TAG, "manifest parse failed");
-        s_manual = false;
-        s_state = 4;
+        s_error = "network"; s_manual = false; s_state = 4;
         return;
     }
     ESP_LOGI(TAG, "running %s, published %s", CONFIG_MUSE_CHARM_VERSION,
@@ -156,7 +157,7 @@ static void check_once(void) {
         if (failed[0] && strcmp(failed, version) == 0) {
             ESP_LOGW(TAG, "auto-check: %s failed before, waiting for manual retry", version);
             strlcpy(s_target, version, sizeof(s_target));
-            s_state = 4;
+            s_error = "download"; s_state = 4;
             return;
         }
     }
@@ -196,7 +197,7 @@ static void charm_ota_task(void *arg) {
              * instead of "Installing..." forever. */
             if (charm_ota_install_secs() > 11 * 60) {
                 ESP_LOGW(TAG, "install timeout after %d s", charm_ota_install_secs());
-                s_state = 4;
+                s_error = "download"; s_state = 4;
             } else {
                 vTaskDelay(pdMS_TO_TICKS(5000));
                 continue;
@@ -206,7 +207,7 @@ static void charm_ota_task(void *arg) {
          * check (task notification) skips the settle/daily waits. */
         while (!have_ip()) {
             if (ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(10000))) {
-                s_state = 4; /* asked, but no Wi-Fi yet */
+                s_error = "Wi-Fi"; s_state = 4; /* asked, but no Wi-Fi yet */
             }
         }
         /* A manual check must not sit in "Checking..." for the boot
@@ -222,15 +223,14 @@ static void charm_ota_task(void *arg) {
              * reboots on success): never fetch or start another. */
         } else if (have_ip() && ota_is_enabled() && !ota_wifi_refused())
             check_once();
-        else if (s_state == 1)
-            s_state = 4;
+        else if (s_state == 1) { s_error = "Wi-Fi"; s_state = 4; }
         ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(24 * 60 * 60 * 1000));
     }
 }
 
 void charm_ota_start(void) {
     s_state = 0; /* clean state every boot, no ghost install */
-    s_target[0] = '\0';
+    s_target[0] = '\0'; s_error = "";
     s_install_start_us = 0;
     xTaskCreate(charm_ota_task, "charm_ota", 6144, NULL, 3, &s_task);
 }
@@ -244,7 +244,7 @@ void charm_ota_check_now(void) {
         esp_timer_get_time() - s_check_start_us < 30 * 1000000LL) return;
     /* A checking state older than 30 s is stuck (fetch timeout is 8 s):
      * a fresh tap restarts it instead of being ignored forever. */
-    s_manual = true;
+    s_manual = true; s_error = "";
     s_state = 1;
     s_check_start_us = esp_timer_get_time();
     if (s_task) xTaskNotifyGive(s_task);
