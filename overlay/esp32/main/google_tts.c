@@ -306,7 +306,8 @@ void google_tts_register(void)
     s_tts.state = MUSE_TTS_IDLE;
     /* Stack in PSRAM: internal heap runs ~17 KB free on this board;
      * code/rodata already execute from PSRAM (board sdkconfig), and
-     * this task never touches DMA/ISR context. */
+     * this task never writes flash/NVS, so its stack is never
+     * accessed with the cache disabled. */
     if (xTaskCreateWithCaps(fetch_task, "google_tts", FETCH_TASK_STACK,
                             NULL, FETCH_TASK_PRIO, &s_tts.task,
                             MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS &&

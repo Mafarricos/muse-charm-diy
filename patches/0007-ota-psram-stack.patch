@@ -1,33 +1,27 @@
 diff --git a/esp32/main/ota.c b/esp32/main/ota.c
-index 06a9347c..01ecd140 100644
+index 06a9347c..d53ae7e3 100644
 --- a/esp32/main/ota.c
 +++ b/esp32/main/ota.c
-@@ -17,7 +17,11 @@
- #include "muse_restart.h"
- #include "ota.h"
- #include "esp_app_desc.h"
-+#include "esp_heap_caps.h"
- #include "esp_log.h"
-+#include "freertos/FreeRTOS.h"
-+#include "freertos/idf_additions.h"
-+#include "freertos/task.h"
- #include "sdkconfig.h"
- 
- #include <stddef.h>
-@@ -796,7 +800,15 @@ void ota_start(const char *url, bool force, ota_status_cb cb, void *user) {
+@@ -796,7 +796,21 @@ void ota_start(const char *url, bool force, ota_status_cb cb, void *user) {
          return;
      }
      // 16 KB stack: TLS handshake + flash writes during the OTA download.
 -    if (xTaskCreate(ota_task, "ota", 16384, ctx, 5, NULL) != pdPASS) {
-+    // muse-charm-diy: stack in PSRAM. Internal heap on the 1.75C runs
-+    // ~17 KB free / 6 KB largest block with everything on, so the
-+    // internal 16 KB stack could never start ("could not start ota
-+    // task", measured 2026-12-29). PSRAM stacks are allowed in this
-+    // build (CONFIG_SPIRAM_ALLOW_STACK_EXTERNAL_MEMORY); fall back to
-+    // internal where they are not.
-+    if (xTaskCreateWithCaps(ota_task, "ota", 16384, ctx, 5, NULL,
-+                            MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS &&
-+        xTaskCreate(ota_task, "ota", 16384, ctx, 5, NULL) != pdPASS) {
++    // muse-charm-diy: stack RESERVED in internal RAM, statically.
++    // Internal heap on the 1.75C runs ~17 KB free / 6 KB largest block
++    // with everything on, so a heap-allocated 16 KB stack could never
++    // start ("could not start ota task", measured 2026-12-29). A PSRAM
++    // stack starts but panics/reboots seconds into the download:
++    // esp_ota_begin/write/end disable the cache for flash access and
++    // a PSRAM stack is inaccessible then (ESP-IDF: external stacks
++    // only for tasks whose stack is never accessed with cache
++    // disabled). Reserving it statically guarantees the stack exists
++    // before the heap fills; other overlay stacks moved to PSRAM
++    // (TTS/extras, which never write flash) pay for it.
++    static StackType_t ota_stack[16384 / sizeof(StackType_t)];
++    static StaticTask_t ota_tcb;
++    if (xTaskCreateStatic(ota_task, "ota", 16384, ctx, 5,
++                          ota_stack, &ota_tcb) == NULL) {
          ESP_LOGE(TAG, "could not start OTA task");
          ota_release(OTA_OWNER_WIFI);
          free(ctx->url);

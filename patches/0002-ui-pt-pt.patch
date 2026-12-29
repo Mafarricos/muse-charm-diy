@@ -887,7 +887,7 @@ index 48d160c3..805b5ac8 100644
 +#if CONFIG_MUSE_CHARM_OTA
 +    if (s_home_update) {
 +        static const char *const OTA_STATES[] = {
-+            "", "Checking...", "Up to date", "Installing...", "Failed",
++            "", "Checking...", "Up to date", "Installing...", "Failed", "Update available",
 +        };
 +        int st = charm_ota_state();
 +        if (st == 3) { /* installing: target version + elapsed (no byte progress in SDK) */
@@ -899,7 +899,7 @@ index 48d160c3..805b5ac8 100644
 +            char t[48]; const char *e = charm_ota_error();
 +            snprintf(t, sizeof(t), "%s: %s", T("Failed"), e[0] ? T(e) : T("tap to retry"));
 +            set_text(s_home_update, t);
-+        } else set_text(s_home_update, T(OTA_STATES[st < 0 || st > 4 ? 0 : st]));
++        } else set_text(s_home_update, T(OTA_STATES[st < 0 || st > 5 ? 0 : st]));
 +    }
 +#endif
      if (s_home_wifi && w.state == MUSE_WIFI_CONNECTED) {

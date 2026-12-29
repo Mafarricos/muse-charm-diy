@@ -93,7 +93,7 @@ static void log_poll(void)
 bool charm_pref_get(const char *key)
 {
     /* Defaults when never set: idle clock, night mode and reactions on
-     * (they are the visible extras); all-messages, beta and AEC
+     * (they are the visible extras); all-messages, beta, automatic OTA and AEC
      * (barge-in, uncalibrated: it cut Muse off) stay opt-in.
      * A stored choice always wins. */
     bool dflt = !strcmp(key, "idle_clock") || !strcmp(key, "night") ||
@@ -193,7 +193,7 @@ void charm_reset_settings(void)
         nvs_commit(h);
         nvs_close(h);
     }
-    static const char *const prefs[] = {"all_msgs", "idle_clock", "night", "beta", "react", "aec"};
+    static const char *const prefs[] = {"all_msgs", "idle_clock", "night", "beta", "react", "aec", "ota_auto"};
     if (nvs_open("charm", NVS_READWRITE, &h) == ESP_OK) {
         for (size_t i = 0; i < sizeof(prefs) / sizeof(prefs[0]); i++) nvs_erase_key(h, prefs[i]);
         nvs_commit(h);
@@ -256,8 +256,9 @@ static void extras_task(void *arg)
 
 void charm_extras_start(void)
 {
-    /* Stack in PSRAM: internal heap stays for DMA/ISR (board runs
-     * ~17 KB free internal; PSRAM has hundreds of KB). */
+    /* Stack in PSRAM: this task never writes flash/NVS (log poll,
+     * CSI UDP, timer, tones), so cache-disabled access cannot hit
+     * its stack. Tasks that write flash must stay internal. */
     if (xTaskCreateWithCaps(extras_task, "charm_extras", 3072, NULL, 3,
                             NULL,
                             MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS)
@@ -634,7 +635,7 @@ static void catalog_install_task(void *arg)
     if (buf) heap_caps_free(buf);
     s_cat_cache_valid = false;
     atomic_store(&s_cat_busy, false);
-    vTaskDeleteWithCaps(NULL); /* created WithCaps below */
+    vTaskDelete(NULL);
 }
 static void catalog_row_cb(lv_event_t *e)
 {
@@ -645,10 +646,12 @@ static void catalog_row_cb(lv_event_t *e)
         return;
     }
     if (atomic_exchange(&s_cat_busy, true)) return;
-    /* 8 KB stack in PSRAM; on failure clear busy instead of wedging. */
-    if (xTaskCreateWithCaps(catalog_install_task, "cat_install", 8192,
-                            (void *)(intptr_t)i, 3, NULL,
-                            MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS) {
+    /* Internal stack, NOT PSRAM: installing writes LittleFS/flash,
+     * which disables the cache; a PSRAM stack would panic mid-write
+     * (same root cause as the OTA reboot, 2026-12-29). On failure
+     * clear busy instead of wedging. */
+    if (xTaskCreate(catalog_install_task, "cat_install", 8192,
+                    (void *)(intptr_t)i, 3, NULL) != pdPASS) {
         atomic_store(&s_cat_busy, false);
         snprintf(s_cat_status, sizeof(s_cat_status), "Erro: sem memoria");
     }

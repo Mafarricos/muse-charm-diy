@@ -272,13 +272,13 @@ index 4b8689c5..5e580d60 100644
 +void charm_timer_cycle(void);
 +const char *charm_timer_label(void);
 +void charm_reset_settings(void);
-+static lv_obj_t *s_home_allmsg, *s_home_clock, *s_home_night, *s_home_beta, *s_home_react, *s_home_timer, *s_home_resetset;
++static lv_obj_t *s_home_allmsg, *s_home_clock, *s_home_night, *s_home_beta, *s_home_react, *s_home_timer, *s_home_resetset, *s_home_otaauto;
 +static void pref_row_val(lv_obj_t *l, const char *key) { set_text(l, charm_pref_get(key) ? "On" : "Off"); }
 +static void on_pref_row(lv_event_t *e)
 +{
 +    const char *key = lv_event_get_user_data(e);
 +    charm_pref_set(key, !charm_pref_get(key));
-+    pref_row_val(key[0]=='a'?s_home_allmsg:key[0]=='i'?s_home_clock:key[0]=='n'?s_home_night:key[0]=='b'?s_home_beta:s_home_react, key);
++    pref_row_val(!strcmp(key,"all_msgs")?s_home_allmsg:!strcmp(key,"idle_clock")?s_home_clock:!strcmp(key,"night")?s_home_night:!strcmp(key,"beta")?s_home_beta:!strcmp(key,"ota_auto")?s_home_otaauto:s_home_react, key);
 +}
 +static void on_tool_row(lv_event_t *e) { extern void charm_tool_open(int); charm_tool_open((int)(intptr_t)lv_event_get_user_data(e)); }
 +static void on_timer_row(lv_event_t *e) { (void)e; charm_timer_cycle(); set_text(s_home_timer, charm_timer_label()); }
@@ -294,13 +294,15 @@ index 4b8689c5..5e580d60 100644
  static void on_update_row(lv_event_t *e)
  {
      (void)e;
-@@ -4251,6 +4275,13 @@ static void build_home(lv_obj_t *tile)
+@@ -4251,6 +4275,15 @@ static void build_home(lv_obj_t *tile)
      row(list, LV_SYMBOL_REFRESH, "Check for updates", &s_home_update, on_update_row, NULL);
      row(list, LV_SYMBOL_LIST, "Language", &s_home_lang, on_lang_row, NULL);
      set_text(s_home_lang, muse_lang_code());
 +    /* Submenus own the extras: Avatar (all messages, reactions),
 +     * Display (idle clock, night mode), About (reset settings).
 +     * Home keeps updates + beta + language + local apps only. */
++    row(list, LV_SYMBOL_REFRESH, "Automatic updates", &s_home_otaauto, on_pref_row, (void *)"ota_auto");
++    pref_row_val(s_home_otaauto, "ota_auto");
 +    row(list, LV_SYMBOL_REFRESH, "Beta updates", &s_home_beta, on_pref_row, (void *)"beta");
 +    pref_row_val(s_home_beta, "beta");
 +    /* One entry only: local apps/tools live in the tappable grid. */

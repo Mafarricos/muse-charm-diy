@@ -216,6 +216,18 @@ static void check_once(void) {
         s_state = 2;
         return;
     }
+    if (!s_manual && !charm_pref_get("ota_auto")) {
+        /* Automatic updates are opt-in (toggle in Settings, off by
+         * default until OTA is proven on the board): the boot/daily
+         * check still runs and reports availability, but only a
+         * manual tap on "Check for updates" installs. */
+        ESP_LOGI(TAG, "auto-check: %s available, automatic updates off", version);
+        strlcpy(s_target, version, sizeof(s_target));
+        { char d[128]; snprintf(d, sizeof(d), "alvo %s (auto desligado)", version);
+          diag_set("disponivel", d); }
+        wake_lock(false); s_state = 5; /* update available */
+        return;
+    }
     if (!s_manual) {
         char failed[64] = "";
         nvs_handle_t h;
@@ -321,13 +333,14 @@ void charm_ota_start(void) {
     s_state = 0; /* clean state every boot, no ghost install */
     s_target[0] = '\0'; s_error = "";
     s_install_start_us = 0;
-    /* Stack in PSRAM (see google_tts.c); internal heap is for DMA/ISR. */
-    if (xTaskCreateWithCaps(charm_ota_task, "charm_ota", 6144, NULL, 3,
-                            &s_task,
-                            MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS)
-        xTaskCreate(charm_ota_task, "charm_ota", 6144, NULL, 3, &s_task);
+    /* Internal stack, NOT PSRAM: this task writes NVS (diag/ota_fail),
+     * and flash writes disable the cache, so a PSRAM stack is
+     * inaccessible mid-write and the board panics/reboots. Same reason
+     * the SDK OTA task stack is reserved internal (patch 0007). */
+    xTaskCreate(charm_ota_task, "charm_ota", 6144, NULL, 3, &s_task);
     { extern void charm_log(const char *, ...);
-      charm_log("arranque heap %uK blk %uK psram %uK",
+      charm_log("arranque rst=%d heap %uK blk %uK psram %uK",
+                (int)esp_reset_reason(),
                 (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)/1024),
                 (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL)/1024),
                 (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM)/1024)); }
