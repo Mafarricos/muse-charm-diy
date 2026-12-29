@@ -241,7 +241,8 @@ Watchdogs ligados (janelas do perfil gadget oficial); boot guard
 desligado por agora. Avatar sync (fonte «O meu Muse» por omissão; se
 a cara ficar o Jollybot incorporado, confirmar Definições > Avatar >
 Fonte = O meu Muse e «Atualizar agora» com Wi-Fi/telemóvel ligados), notas offline (resend), AEC
-barge-in (delay 2 chunks), vídeo Wi-Fi (Settings > Phone camera,
+barge-in (Definições > Som > «Interromper o Muse (AEC)», **desligado
+por omissão** até calibrar nesta placa; ligar só para testar), vídeo Wi-Fi (Settings > Phone camera,
 app de testes do SDK) e tema UI ligados. HID/rato BLE NÃO: exige o
 perfil BLE standalone, que mata Wi-Fi/OTA/realtime e cria bonding
 que depois exige link encriptado — modos exclusivos a sério pediam

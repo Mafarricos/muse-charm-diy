@@ -241,7 +241,8 @@ Watchdogs on (windows from the official gadget profile); boot guard
 off for now. Avatar sync (source "My Muse" by default; if the face
 stays the built-in Jollybot, check Settings > Avatar > Source =
 My Muse, then Refresh now with Wi-Fi/phone connected), offline notes (resend), AEC barge-in
-(delay 2 chunks), Wi-Fi video (Settings > Phone camera, SDK test
+(Settings > Sound > "Interrupt Muse (AEC)", **off by default**
+until calibrated on this board; turn it on only to test), Wi-Fi video (Settings > Phone camera, SDK test
 app) and UI theme enabled. BLE HID/mouse NOT included: it needs the
 standalone BLE profile, which kills Wi-Fi/OTA/realtime and creates
 bonding that then demands an encrypted link — real exclusive modes
