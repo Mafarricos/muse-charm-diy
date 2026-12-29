@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="pt">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Muse Charm DIY — Flashador web</title>
+<title>Muse Charm DIY — Web flasher</title>
 <script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
 <style>
 body{font-family:system-ui,sans-serif;background:#0b1020;color:#e8ecf8;margin:0;display:grid;place-items:center;min-height:100vh}
@@ -11,48 +11,113 @@ main{max-width:34rem;padding:2rem;text-align:center}
 h1{font-size:1.6rem} p{line-height:1.55;color:#b9c2dd}
 esp-web-install-button{--esp-tools-button-color:#fff;--esp-tools-button-background-color:#2563eb}
 code{background:#1a2242;padding:.1em .4em;border-radius:.3em}
+.lang{display:flex;gap:.5rem;justify-content:center;margin-bottom:1rem}
+.lang button{padding:.35rem .9rem;border:1px solid #26305c;border-radius:2rem;background:#111936;color:#b9c2dd;cursor:pointer}
+.lang button[aria-pressed="true"]{background:#2563eb;color:#fff;border-color:#2563eb}
 </style>
 </head>
 <body>
 <main>
+<div class="lang" role="group" aria-label="Language / Língua">
+  <button id="lang-en" type="button">EN</button>
+  <button id="lang-pt" type="button">PT</button>
+</div>
 <h1>Muse Charm DIY</h1>
-<p>Firmware para a Waveshare ESP32-S3-Touch-AMOLED-1.75C com Google TTS
-pt-PT nas notas de voz, chamada ao vivo (experimental) e portal Wi-Fi
-pelo telemóvel. Sem token do SDK dentro: o emparelhamento faz-se
-depois, na app Muse.</p>
-<p>Liga a placa por USB-C, usa Chrome ou Edge no computador e prime
-instalar. Escolhe a porta série da placa quando o browser perguntar.</p>
+<p data-i18n="intro"></p>
+<p data-i18n="connect"></p>
 <esp-web-install-button manifest="manifest.json">
-  <button slot="activate">Instalar firmware</button>
-  <span slot="unsupported">Este browser não suporta Web Serial — usa Chrome ou Edge no computador.</span>
-  <span slot="not-allowed">Web Serial bloqueado aqui — abre esta página por HTTPS.</span>
+  <button slot="activate" data-i18n="install"></button>
+  <span slot="unsupported" data-i18n="unsupported"></span>
+  <span slot="not-allowed" data-i18n="notAllowed"></span>
 </esp-web-install-button>
-<p>Versão: <code id="ver">…</code></p>
+<p><span data-i18n="version"></span> <code id="ver">…</code></p>
 <hr style="border-color:#26305c">
-<h2 style="font-size:1.15rem">2. Dar o token do SDK à placa</h2>
-<p>Gera o token em <a href="https://gadgets.muse.ai/settings/sdk-tokens"
-style="color:#7dd3fc">gadgets.muse.ai/settings/sdk-tokens</a>, cola-o
-aqui e prime enviar. Vai direto do teu browser para a placa por USB —
-não passa por nenhum servidor e não fica guardado nesta página.
-Depois emparelha na app Muse.</p>
-<p><input id="tok" type="password" placeholder="token do SDK" autocomplete="off"
+<h2 style="font-size:1.15rem" data-i18n="tokenTitle"></h2>
+<p><span data-i18n="tokenIntroA"></span> <a href="https://gadgets.muse.ai/settings/sdk-tokens"
+style="color:#7dd3fc">gadgets.muse.ai/settings/sdk-tokens</a><span data-i18n="tokenIntroB"></span></p>
+<p><input id="tok" type="password" autocomplete="off"
 style="width:100%;padding:.6rem;border-radius:.4rem;border:1px solid #26305c;background:#111936;color:#e8ecf8;box-sizing:border-box"></p>
-<p><button id="send" style="padding:.6rem 1.2rem;border:0;border-radius:.4rem;background:#2563eb;color:#fff;cursor:pointer">Enviar token para a placa</button></p>
+<p><button id="send" data-i18n="sendToken" style="padding:.6rem 1.2rem;border:0;border-radius:.4rem;background:#2563eb;color:#fff;cursor:pointer"></button></p>
 <p id="tok-status"></p>
 <script>
+const I18N = {
+  en: {
+    title: 'Muse Charm DIY — Web flasher',
+    intro: 'Firmware for the Waveshare ESP32-S3-Touch-AMOLED-1.75C with Google TTS pt-PT on voice notes, live call (experimental) and phone Wi-Fi portal. No SDK token inside: pairing happens afterwards, in the Muse app.',
+    connect: 'Connect the board over USB-C, use Chrome or Edge on your computer and press install. Pick the board\u2019s serial port when the browser asks.',
+    install: 'Install firmware',
+    unsupported: 'This browser does not support Web Serial — use Chrome or Edge on your computer.',
+    notAllowed: 'Web Serial is blocked here — open this page over HTTPS.',
+    version: 'Version:',
+    tokenTitle: '2. Give the SDK token to the board',
+    tokenIntroA: 'Generate the token at',
+    tokenIntroB: ', paste it here and press send. It goes straight from your browser to the board over USB — it passes through no server and is not stored on this page. Then pair in the Muse app.',
+    tokenPlaceholder: 'SDK token',
+    sendToken: 'Send token to the board',
+    pasteFirst: 'Paste the token first.',
+    noSerial: 'Web Serial not supported — use Chrome or Edge on your computer.',
+    pickPort: 'Pick the board\u2019s port…',
+    sentReading: 'Token sent. The board should reply @sdk_token ok and reboot. Reading the reply…',
+    ok: '✅ @sdk_token ok — token stored on the board. Now pair in the Muse app.',
+    noConfirm: 'Sent, but no visible confirmation (the board may have rebooted right away). If pairing fails, try again.',
+    failed: 'Failed: '
+  },
+  pt: {
+    title: 'Muse Charm DIY — Flashador web',
+    intro: 'Firmware para a Waveshare ESP32-S3-Touch-AMOLED-1.75C com Google TTS pt-PT nas notas de voz, chamada ao vivo (experimental) e portal Wi-Fi pelo telemóvel. Sem token do SDK dentro: o emparelhamento faz-se depois, na app Muse.',
+    connect: 'Liga a placa por USB-C, usa Chrome ou Edge no computador e prime instalar. Escolhe a porta série da placa quando o browser perguntar.',
+    install: 'Instalar firmware',
+    unsupported: 'Este browser não suporta Web Serial — usa Chrome ou Edge no computador.',
+    notAllowed: 'Web Serial bloqueado aqui — abre esta página por HTTPS.',
+    version: 'Versão:',
+    tokenTitle: '2. Dar o token do SDK à placa',
+    tokenIntroA: 'Gera o token em',
+    tokenIntroB: ', cola-o aqui e prime enviar. Vai direto do teu browser para a placa por USB — não passa por nenhum servidor e não fica guardado nesta página. Depois emparelha na app Muse.',
+    tokenPlaceholder: 'token do SDK',
+    sendToken: 'Enviar token para a placa',
+    pasteFirst: 'Cola primeiro o token.',
+    noSerial: 'Web Serial não suportado — usa Chrome ou Edge no computador.',
+    pickPort: 'Escolhe a porta da placa…',
+    sentReading: 'Token enviado. A placa deve responder @sdk_token ok e reiniciar. A ler a resposta…',
+    ok: '✅ @sdk_token ok — token guardado na placa. Agora emparelha na app Muse.',
+    noConfirm: 'Enviado, mas sem confirmação visível (a placa pode ter reiniciado logo). Se o emparelhamento falhar, tenta outra vez.',
+    failed: 'Não deu: '
+  }
+};
+let lang = 'en';
+try {
+  const saved = localStorage.getItem('charm-flasher-lang');
+  if (saved === 'en' || saved === 'pt') lang = saved;
+} catch (e) {}
+const t = () => I18N[lang];
+function applyLang(next) {
+  lang = next;
+  try { localStorage.setItem('charm-flasher-lang', lang); } catch (e) {}
+  document.documentElement.lang = lang === 'pt' ? 'pt-PT' : 'en';
+  document.title = t().title;
+  document.querySelectorAll('[data-i18n]').forEach(el => {
+    el.textContent = t()[el.dataset.i18n] || '';
+  });
+  document.getElementById('tok').placeholder = t().tokenPlaceholder;
+  document.getElementById('lang-en').setAttribute('aria-pressed', String(lang === 'en'));
+  document.getElementById('lang-pt').setAttribute('aria-pressed', String(lang === 'pt'));
+}
+document.getElementById('lang-en').onclick = () => applyLang('en');
+document.getElementById('lang-pt').onclick = () => applyLang('pt');
+applyLang(lang);
 document.getElementById('send').onclick = async () => {
   const st = document.getElementById('tok-status');
   const tok = document.getElementById('tok').value.trim();
-  if (!tok) { st.textContent = 'Cola primeiro o token.'; return; }
-  if (!('serial' in navigator)) { st.textContent = 'Web Serial não suportado — usa Chrome ou Edge no computador.'; return; }
+  if (!tok) { st.textContent = t().pasteFirst; return; }
+  if (!('serial' in navigator)) { st.textContent = t().noSerial; return; }
   try {
-    st.textContent = 'Escolhe a porta da placa…';
+    st.textContent = t().pickPort;
     const port = await navigator.serial.requestPort();
     await port.open({ baudRate: 115200 });
     const writer = port.writable.getWriter();
     await writer.write(new TextEncoder().encode('>sdk_token=' + tok + '\n'));
     writer.releaseLock();
-    st.textContent = 'Token enviado. A placa deve responder @sdk_token ok e reiniciar. A ler a resposta…';
+    st.textContent = t().sentReading;
     const reader = port.readable.getReader();
     let buf = '';
     const dec = new TextDecoder();
@@ -69,11 +134,9 @@ document.getElementById('send').onclick = async () => {
     reader.releaseLock();
     await port.close();
     document.getElementById('tok').value = '';
-    st.textContent = buf.includes('@sdk_token ok')
-      ? '✅ @sdk_token ok — token guardado na placa. Agora emparelha na app Muse.'
-      : 'Enviado, mas sem confirmação visível (a placa pode ter reiniciado logo). Se o emparelhamento falhar, tenta outra vez.';
+    st.textContent = buf.includes('@sdk_token ok') ? t().ok : t().noConfirm;
   } catch (e) {
-    st.textContent = 'Não deu: ' + e.message;
+    st.textContent = t().failed + e.message;
   }
 };
 fetch('ota.json').then(r=>r.json()).then(d=>document.getElementById('ver').textContent=d.version).catch(()=>{});

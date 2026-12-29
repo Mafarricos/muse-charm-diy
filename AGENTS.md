@@ -1,5 +1,9 @@
 # AGENTS.md — ajudar a instalar o Muse Charm DIY
 
+README por defeito em inglês ([README.md](README.md)), versão
+portuguesa em [README.pt-PT.md](README.pt-PT.md); flashador web
+EN/PT (inglês por omissão, seletor guarda a escolha).
+
 Guia para um agente (ou humano) instalar este firmware numa Waveshare
 ESP32-S3-Touch-AMOLED-1.75C. Segue por esta ordem; não saltes verificações.
 
