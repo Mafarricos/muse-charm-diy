@@ -69,3 +69,6 @@ CONFIG_ESP_WIFI_STATIC_RX_BUFFER_NUM=5
 CONFIG_LWIP_TCPIP_RECVMBOX_SIZE=32
 CONFIG_LWIP_TCP_RECVMBOX_SIZE=32
 CONFIG_LWIP_UDP_RECVMBOX_SIZE=32
+# A janela block-ack nao pode passar o dobro dos buffers estaticos
+# (ai-passport: 5 buffers, janela 6); sem isto o build falha.
+CONFIG_ESP_WIFI_RX_BA_WIN=6
