@@ -56,3 +56,16 @@ CONFIG_MUSE_STACKS_IN_PSRAM=y
 # Buffers estaticos avatar/audio/legendas em PSRAM (~30K). Ja selecionado
 # por realtime/AEC; explicito para nao depender deles.
 CONFIG_MUSE_STATIC_BUFFERS_IN_PSRAM=y
+# Heap interno: buffers Wi-Fi RX estaticos 8->5 (cada um ~1,6 KB de RAM
+# interna DMA; precedente no SDK: sdkconfig.muse-ai-passport usa 5, outra
+# usa 4). Dinamicos RX/TX continuam 32 e tentam PSRAM
+# (SPIRAM_TRY_ALLOCATE_WIFI_LWIP). Mboxes lwIP 64->32 (precedente nas
+# placas C6/ai-passport do SDK; filas <512 B alocam em RAM interna).
+# Comparado 2026-12-29 com guyverckw/Hey-Muse-esp32-s3,
+# adamdgoldberg-maker/hey-jarvis-muse-gadget (mede 31-34K internos com
+# menos funcionalidades), wupsbr e fabioc-aloha: nenhum liberta mais que
+# nos (ALWAYSINTERNAL deles 1024-4096, nosso 512 via wakeword).
+CONFIG_ESP_WIFI_STATIC_RX_BUFFER_NUM=5
+CONFIG_LWIP_TCPIP_RECVMBOX_SIZE=32
+CONFIG_LWIP_TCP_RECVMBOX_SIZE=32
+CONFIG_LWIP_UDP_RECVMBOX_SIZE=32
