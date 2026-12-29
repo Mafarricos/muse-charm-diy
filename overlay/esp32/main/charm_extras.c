@@ -810,6 +810,7 @@ static void catalog_row_cb(lv_event_t *e)
             charm_tool_open(11); /* back to catalog, error visible */
         } else {
             muse_state_set_caption("%s", s_cat_status);
+            s_cat_status[0] = '\0'; /* cleared: not stuck on reopen */
         }
         return;
     }
@@ -844,6 +845,8 @@ void charm_catalog_tick(void)
 }
 lv_obj_t *charm_catalog_build(lv_obj_t *root)
 {
+    s_cat_status[0] = '\0'; /* never show stale Opening/Installing */
+    s_cat_shown_status[0] = '\x01'; s_cat_shown_status[1] = '\0';
     lv_obj_t *grid = lv_obj_create(root);
     lv_obj_set_size(grid, 466, 466);
     lv_obj_set_pos(grid, 0, 0);

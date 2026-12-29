@@ -1,0 +1,24 @@
+diff --git a/esp32/components/muse_apps/muse_apps.c b/esp32/components/muse_apps/muse_apps.c
+index a43d9edf..9df78169 100644
+--- a/esp32/components/muse_apps/muse_apps.c
++++ b/esp32/components/muse_apps/muse_apps.c
+@@ -60,8 +60,8 @@ static const char *TAG = "muse_apps";
+ 
+ #define APP_MAX_BYTES (256 * 1024)          /* limits.module_bytes */
+ #define BUDGET_MAX_BYTES (2 * 1024 * 1024)  /* limits.budget_bytes: the most an app gets */
+-#define BUDGET_MIN_BYTES (1024 * 1024)      /* less than this beside the reserve: no app runs */
+-#define RESERVE_BYTES (1024 * 1024)         /* PSRAM left for the rest of the gadget */
++#define BUDGET_MIN_BYTES (256 * 1024)       /* muse-charm-diy: 1.75C has ~485K PSRAM free; 1MB min meant no app ever opened */
++#define RESERVE_BYTES (128 * 1024)          /* muse-charm-diy: PSRAM left for the rest of the gadget */
+ #define FETCH_TIMEOUT_MS 30000
+ #define STOP_GRACE_MS 2000                  /* on_stop's saves may finish this long */
+ #define WASM_STACK_BYTES (16 * 1024)        /* the app's operand and call stack */
+@@ -1319,7 +1319,7 @@ static void run_failed(const req_t *r, bool covered, const char *code, const cha
+     muse_apps_reply(&r->o, muse_apps_error(code, message));
+     if (r->o.from == MUSE_APPS_FROM_LAUNCHER) {
+         char note[80];
+-        snprintf(note, sizeof(note), "%s won't open", r->name[0] ? r->name : "That app");
++        snprintf(note, sizeof(note), "%s won't open: %.40s", r->name[0] ? r->name : "That app", message); /* muse-charm-diy: show why */
+         show_launcher(note);
+     } else if (covered) {
+         muse_app_view_close();
