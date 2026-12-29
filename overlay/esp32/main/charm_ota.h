@@ -17,3 +17,5 @@ const char *charm_ota_target(void);
 /* Short failure reason for the round screen ("Wi-Fi", "network",
  * "download"); "" when none. Kept tiny so the row never clips. */
 const char *charm_ota_error(void);
+/* Last OTA stage/detail/heap, persisted in NVS; shown in Diagnostics. */
+const char *charm_ota_diag(void);

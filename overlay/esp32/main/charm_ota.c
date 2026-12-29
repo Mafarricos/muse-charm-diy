@@ -5,7 +5,9 @@
 #include "esp_crt_bundle.h"
 #include "esp_http_client.h"
 #include "esp_log.h"
+#include "esp_heap_caps.h"
 #include "esp_netif.h"
+#include "esp_pm.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "esp_timer.h"
@@ -21,6 +23,35 @@ static volatile bool s_manual; /* next check was asked for by hand */
 static volatile int64_t s_check_start_us;
 static char s_target[64]; /* version being installed, "" when none */
 static const char *s_error = ""; /* short reason, see charm_ota_error() */
+static esp_pm_lock_handle_t s_wake_lock;
+static char s_full_url[384];
+static int s_download_retries;
+static volatile bool s_retry_pending;
+static char s_diag[256] = "OTA: sem tentativa";
+const char *charm_ota_diag(void) { return s_diag; }
+static void diag_set(const char *stage, const char *detail) {
+    snprintf(s_diag, sizeof(s_diag),
+             "OTA %s\n%s\nheap %uK min %uK blk %uK",
+             stage, detail ? detail : "",
+             (unsigned)(esp_get_free_heap_size()/1024),
+             (unsigned)(esp_get_minimum_free_heap_size()/1024),
+             (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL)/1024));
+    nvs_handle_t h;
+    if (nvs_open("charm", NVS_READWRITE, &h) == ESP_OK) {
+        nvs_set_str(h, "ota_diag", s_diag); nvs_commit(h); nvs_close(h);
+    }
+    ESP_LOGI(TAG, "diag: %s", s_diag);
+}
+/* No light sleep while checking/installing: on battery the board
+ * light-sleeps between polls and Wi-Fi/TLS downloads stall or die
+ * mid-transfer, which showed up as repeated generic "Failed". */
+static void wake_lock(bool on) {
+    if (!s_wake_lock)
+        esp_pm_lock_create(ESP_PM_NO_LIGHT_SLEEP, 0, "charm_ota", &s_wake_lock);
+    if (!s_wake_lock) return;
+    if (on) esp_pm_lock_acquire(s_wake_lock);
+    else esp_pm_lock_release(s_wake_lock);
+}
 
 int charm_ota_install_secs(void)
 {
@@ -48,6 +79,9 @@ static void ota_done(const ota_event_t *ev, void *user) {
     (void)user;
     ESP_LOGI(TAG, "OTA result %d: %s", ev->result,
              ev->detail ? ev->detail : "");
+    { char d[160]; snprintf(d, sizeof(d), "alvo %s resultado %d\n%s",
+        s_target, ev->result, ev->detail ? ev->detail : "");
+      diag_set(ev->result == OTA_RESULT_APPLIED ? "aplicado" : "download falhou", d); }
     /* Terminal outcome: leave "installing" so the row can be used again
      * (on APPLIED the board reboots into the new image anyway). A failed
      * target is remembered in NVS so the boot/daily auto-check does not
@@ -61,7 +95,19 @@ static void ota_done(const ota_event_t *ev, void *user) {
             nvs_close(h);
         }
     }
+    if (ev->result != OTA_RESULT_APPLIED && s_download_retries < 2 &&
+        s_full_url[0]) {
+        s_download_retries++;
+        ESP_LOGW(TAG, "OTA download retry %d/2", s_download_retries);
+        /* The SDK releases its one-update claim only after this
+         * callback returns, so retrying here would be refused as
+         * busy; hand it to our task instead. */
+        s_retry_pending = true;
+        if (s_task) xTaskNotifyGive(s_task);
+        return;
+    }
     if (ev->result != OTA_RESULT_APPLIED) s_error = "download";
+    wake_lock(false);
     s_state = ev->result == OTA_RESULT_APPLIED ? 3 : 4;
 }
 
@@ -75,17 +121,26 @@ static bool fetch_url(const char *url, char *buf, size_t cap) {
     esp_http_client_handle_t http = esp_http_client_init(&config);
     if (!http) return false;
     bool ok = false;
-    if (esp_http_client_open(http, 0) == ESP_OK) {
+    esp_err_t open_err = esp_http_client_open(http, 0);
+    if (open_err != ESP_OK) {
+        char d[160]; snprintf(d, sizeof(d), "%s\n%s",
+            esp_err_to_name(open_err), url);
+        diag_set("manifesto ligacao", d);
+    }
+    if (open_err == ESP_OK) {
         esp_http_client_fetch_headers(http);
         int status = esp_http_client_get_status_code(http);
         if (status == 200) {
-            int n = esp_http_client_read(http, buf, cap - 1);
-            if (n > 0) {
-                buf[n] = '\0';
-                ok = true;
-            }
+            int total = 0, n;
+            while (total < (int)cap - 1 &&
+                   (n = esp_http_client_read(http, buf + total,
+                                             cap - 1 - total)) > 0)
+                total += n;
+            if (total > 0) { buf[total] = '\0'; ok = true; }
         } else {
             ESP_LOGW(TAG, "manifest %s -> HTTP %d", url, status);
+            char d[160]; snprintf(d, sizeof(d), "HTTP %d\n%s", status, url);
+            diag_set("manifesto HTTP", d);
         }
     }
     esp_http_client_close(http);
@@ -111,29 +166,40 @@ static bool fetch_manifest(char *buf, size_t cap) {
         }
     }
     ESP_LOGI(TAG, "channel stable: %s", CONFIG_MUSE_CHARM_OTA_MANIFEST_URL);
-    return fetch_url(CONFIG_MUSE_CHARM_OTA_MANIFEST_URL, buf, cap);
+    for (int i = 0; i < 3; i++) {
+        if (fetch_url(CONFIG_MUSE_CHARM_OTA_MANIFEST_URL, buf, cap))
+            return true;
+        ESP_LOGW(TAG, "manifest retry %d/3", i + 1);
+        vTaskDelay(pdMS_TO_TICKS(2000));
+    }
+    return false;
 }
 
 static void check_once(void) {
+    wake_lock(true);
+    ESP_LOGI(TAG, "heap free %u min %u largest %u",
+             (unsigned)esp_get_free_heap_size(),
+             (unsigned)esp_get_minimum_free_heap_size(),
+             (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
     s_state = 1;
     s_check_start_us = esp_timer_get_time();
     char manifest[512];
     if (!fetch_manifest(manifest, sizeof(manifest))) {
         ESP_LOGW(TAG, "manifest fetch failed");
-        s_error = "network"; s_manual = false; s_state = 4;
+        s_error = "network"; s_manual = false; wake_lock(false); s_state = 4;
         return;
     }
     char version[64], url[256];
     if (!json_str(manifest, "version", version, sizeof(version)) ||
         !json_str(manifest, "url", url, sizeof(url))) {
         ESP_LOGW(TAG, "manifest parse failed");
-        s_error = "network"; s_manual = false; s_state = 4;
+        s_error = "network"; s_manual = false; wake_lock(false); s_state = 4;
         return;
     }
     ESP_LOGI(TAG, "running %s, published %s", CONFIG_MUSE_CHARM_VERSION,
              version);
     if (strcmp(version, CONFIG_MUSE_CHARM_VERSION) == 0) {
-        s_manual = false;
+        s_manual = false; wake_lock(false);
         s_state = 2;
         return;
     }
@@ -142,7 +208,7 @@ static void check_once(void) {
      * ping-pongs installs because any different string counted. */
     if (strncmp(version, CONFIG_MUSE_CHARM_VERSION, 10) < 0) {
         ESP_LOGW(TAG, "published %s is older than running, ignoring", version);
-        s_manual = false;
+        s_manual = false; wake_lock(false);
         s_state = 2;
         return;
     }
@@ -157,7 +223,7 @@ static void check_once(void) {
         if (failed[0] && strcmp(failed, version) == 0) {
             ESP_LOGW(TAG, "auto-check: %s failed before, waiting for manual retry", version);
             strlcpy(s_target, version, sizeof(s_target));
-            s_error = "download"; s_state = 4;
+            s_error = "download"; wake_lock(false); s_state = 4;
             return;
         }
     }
@@ -168,13 +234,18 @@ static void check_once(void) {
         snprintf(full, sizeof(full), "%s", url);
     } else {
         const char *slash = strrchr(CONFIG_MUSE_CHARM_OTA_MANIFEST_URL, '/');
-        if (!slash) { s_state = 4; return; }
+        if (!slash) { wake_lock(false); s_state = 4; return; }
         snprintf(full, sizeof(full), "%.*s/%s",
                  (int)(slash - CONFIG_MUSE_CHARM_OTA_MANIFEST_URL),
                  CONFIG_MUSE_CHARM_OTA_MANIFEST_URL, url);
     }
     ESP_LOGI(TAG, "updating from %s", full);
+    { char d[200]; snprintf(d, sizeof(d), "canal %s alvo %s\n%s",
+        charm_pref_get("beta") ? "beta" : "stable", version, full);
+      diag_set("a descarregar", d); }
     strlcpy(s_target, version, sizeof(s_target));
+    strlcpy(s_full_url, full, sizeof(s_full_url));
+    s_download_retries = 0;
     s_install_start_us = esp_timer_get_time();
     s_state = 3;
     ota_start(full, true, ota_done, NULL);
@@ -225,10 +296,22 @@ static void charm_ota_task(void *arg) {
             check_once();
         else if (s_state == 1) { s_error = "Wi-Fi"; s_state = 4; }
         ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(24 * 60 * 60 * 1000));
+        if (s_retry_pending) {
+            s_retry_pending = false;
+            vTaskDelay(pdMS_TO_TICKS(3000));
+            s_install_start_us = esp_timer_get_time();
+            s_state = 3;
+            ota_start(s_full_url, true, ota_done, NULL);
+        }
     }
 }
 
 void charm_ota_start(void) {
+    nvs_handle_t h;
+    if (nvs_open("charm", NVS_READONLY, &h) == ESP_OK) {
+        size_t len = sizeof(s_diag);
+        nvs_get_str(h, "ota_diag", s_diag, &len); nvs_close(h);
+    }
     s_state = 0; /* clean state every boot, no ghost install */
     s_target[0] = '\0'; s_error = "";
     s_install_start_us = 0;

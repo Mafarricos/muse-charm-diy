@@ -18,6 +18,7 @@
 #include "freertos/task.h"
 #include "nvs.h"
 #include "esp_heap_caps.h"
+#include "charm_ota.h"
 #include "esp_netif.h"
 #include "lwip/sockets.h"
 
@@ -234,10 +235,10 @@ void charm_find_start(void)
 }
 const char *charm_diag_label(void)
 {
-    static char buf[192];
+    static char buf[512];
     muse_power_t p = muse_state_power();
     snprintf(buf, sizeof(buf),
-             "Diagnostics\nHeap %u KB (min %u, block %u)\nPSRAM %u KB\nBattery %d%% %d mV\nCharm %s",
+             "Diagnostics\nHeap %u KB (min %u, block %u)\nPSRAM %u KB\nBattery %d%% %d mV\nCharm %s\n%s",
              (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024),
              (unsigned)(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL) / 1024),
              (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024),
@@ -248,6 +249,7 @@ const char *charm_diag_label(void)
 #else
              "?"
 #endif
+             , charm_ota_diag()
     );
     return buf;
 }
