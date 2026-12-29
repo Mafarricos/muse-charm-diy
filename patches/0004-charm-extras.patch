@@ -236,7 +236,7 @@ index d06c6f34..858b3662 100644
 +          if (inversions >= 3 && now >= cooldown_until) {
 +              cooldown_until = now + 5000; inversions = 0; win_start = 0;
 +              muse_state_make_happy();
-+muse_state_set_caption("%s", "Dizzy...");
++muse_state_set_hint_for("Dizzy...", 2500);
 +          }
 +      }
 +    }
@@ -294,7 +294,7 @@ index 4b8689c5..5e580d60 100644
  static void on_update_row(lv_event_t *e)
  {
      (void)e;
-@@ -4251,6 +4275,27 @@ static void build_home(lv_obj_t *tile)
+@@ -4251,6 +4275,19 @@ static void build_home(lv_obj_t *tile)
      row(list, LV_SYMBOL_REFRESH, "Check for updates", &s_home_update, on_update_row, NULL);
      row(list, LV_SYMBOL_LIST, "Language", &s_home_lang, on_lang_row, NULL);
      set_text(s_home_lang, muse_lang_code());
@@ -308,17 +308,9 @@ index 4b8689c5..5e580d60 100644
 +    pref_row_val(s_home_beta, "beta");
 +    row(list, LV_SYMBOL_WARNING, "Avatar reactions", &s_home_react, on_pref_row, (void *)"react");
 +    pref_row_val(s_home_react, "react");
-+    row(list, LV_SYMBOL_BELL, "Timer", &s_home_timer, on_timer_row, NULL);
-+    set_text(s_home_timer, charm_timer_label());
 +    row(list, LV_SYMBOL_SETTINGS, "Reset settings", &s_home_resetset, on_resetset_row, NULL);
-+    { extern void charm_tool_open(int);
-+      row(list, LV_SYMBOL_EYE_OPEN, "Flashlight", NULL, on_tool_row, (void *)1);
-+      row(list, LV_SYMBOL_AUDIO, "Noise meter", NULL, on_tool_row, (void *)2);
-+      row(list, LV_SYMBOL_LIST, "Steps", NULL, on_tool_row, (void *)3);
-+      row(list, LV_SYMBOL_LIST, "Diagnostics", NULL, on_tool_row, (void *)4);
-+      row(list, LV_SYMBOL_EYE_OPEN, "Breathing", NULL, on_tool_row, (void *)5);
-+      row(list, LV_SYMBOL_AUDIO, "Metronome", NULL, on_tool_row, (void *)6);
-+      row(list, LV_SYMBOL_WIFI, "Motion radar", NULL, on_tool_row, (void *)8); }
++    /* One entry only: local apps/tools live in the tappable grid. */
++    row(list, LV_SYMBOL_LIST, "Local apps", NULL, on_tool_row, (void *)7);
  #endif
      if (muse_board->power_off) {
          s_power_armed_us = 0;
@@ -345,7 +337,7 @@ index 970dc153..7096fa1a 100644
 +          int64_t tnow = esp_timer_get_time(); taps[ti++ & 3] = tnow;
 +          extern bool charm_pref_get(const char *);
 +          if (charm_pref_get("react") && tnow - taps[ti & 3] < 2000000 && taps[ti & 3]) {
-+              muse_state_set_caption("%s", "That tickles"); ti = 0; memset(taps,0,sizeof(taps));
++              muse_state_set_hint_for("That tickles", 2500); ti = 0; memset(taps,0,sizeof(taps));
 +          } }
 +#endif
  #if CONFIG_MUSE_AVATAR_SYNC
@@ -396,13 +388,105 @@ index 970dc153..7096fa1a 100644
  #if CONFIG_MUSE_APP_VIEW
          int app = atomic_load(&s_app_brightness);
          if (app > 0) {
-@@ -5174,6 +5198,120 @@ static void frame_tick_body(void)
+@@ -5104,6 +5104,91 @@
+     }
+ }
+ 
++#if CONFIG_MUSE_CHARM_OTA
++/* Tools drawer (muse-charm-diy): a real app-style grid, not a text card.
++ * Swipe down from the top edge opens it; a tile tap opens that tool in
++ * exclusive mode; swipe up (or a tap outside the tiles) returns to the
++ * avatar. Vertical drag on the avatar still owns the volume. */
++static lv_obj_t *s_drawer_grid;
++static int s_drawer_press_y = -1;
++static void drawer_tile_cb(lv_event_t *e)
++{
++    int mode = (int)(intptr_t)lv_event_get_user_data(e);
++    extern void charm_tool_open(int);
++    extern void charm_tool_close_cb(void *);
++    if (mode == 10) { /* WASM apps launcher, if Run apps set one up */
++        charm_tool_close_cb(NULL);
++        if (!muse_app_view_home()) muse_state_set_caption("%s", muse_lang_menu("Apps"));
++        return;
++    }
++    charm_tool_open(mode);
++}
++static void drawer_root_cb(lv_event_t *e)
++{
++    extern int charm_tool_mode(void);
++    extern void charm_tool_close_cb(void *);
++    lv_event_code_t code = lv_event_get_code(e);
++    lv_point_t pt;
++    lv_indev_get_point(lv_indev_active(), &pt);
++    if (code == LV_EVENT_PRESSED) { s_drawer_press_y = pt.y; return; }
++    if (code == LV_EVENT_RELEASED && s_drawer_press_y >= 0 &&
++        s_drawer_press_y - pt.y > 90) { /* swipe up: back to avatar */
++        s_drawer_press_y = -1;
++        charm_tool_close_cb(NULL);
++        return;
++    }
++    if (code != LV_EVENT_CLICKED) return;
++    if (lv_event_get_target(e) != lv_event_get_current_target(e)) return;
++    if (charm_tool_mode() == 9) { /* timer page: tap cycles 1/5/10/25/off */
++        extern void charm_timer_cycle(void);
++        charm_timer_cycle();
++        return;
++    }
++    charm_tool_close_cb(NULL); /* tap outside tiles / on a tool: exit */
++}
++static lv_obj_t *drawer_build(lv_obj_t *root)
++{
++    static const struct { const char *icon; const char *label; int mode; uint32_t color; } tiles[9] = {
++        {LV_SYMBOL_EYE_OPEN, "Flashlight", 1, 0xf2c14e}, {LV_SYMBOL_AUDIO, "Noise", 2, 0x4ec9f2},
++        {LV_SYMBOL_LIST, "Steps", 3, 0x7ee08a},          {LV_SYMBOL_EYE_CLOSE, "Breathing", 5, 0xb49ae0},
++        {LV_SYMBOL_AUDIO, "Metronome", 6, 0xf28ab2},     {LV_SYMBOL_WIFI, "Radar", 8, 0x4ef2c8},
++        {LV_SYMBOL_SETTINGS, "Diagnostics", 4, 0x9fb4c8},{LV_SYMBOL_BELL, "Timer", 9, 0xf29a4e},
++        {LV_SYMBOL_LIST, "Apps", 10, 0x6ea8f2},
++    };
++    lv_obj_t *grid = lv_obj_create(root);
++    lv_obj_set_size(grid, 466, 466);
++    lv_obj_set_pos(grid, 0, 0);
++    lv_obj_set_style_bg_opa(grid, LV_OPA_TRANSP, 0);
++    lv_obj_set_style_border_width(grid, 0, 0);
++    lv_obj_clear_flag(grid, LV_OBJ_FLAG_SCROLLABLE);
++    lv_obj_clear_flag(grid, LV_OBJ_FLAG_CLICKABLE);
++    lv_obj_t *title = lv_label_create(grid);
++    lv_label_set_text(title, muse_lang_menu("Tools"));
++    lv_obj_set_style_text_color(title, lv_color_hex(0x9fd8e8), 0);
++    lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 34);
++    for (int i = 0; i < 9; i++) {
++        lv_obj_t *btn = lv_btn_create(grid);
++        lv_obj_set_size(btn, 104, 104);
++        lv_obj_set_pos(btn, 63 + (i % 3) * 118, 72 + (i / 3) * 118);
++        lv_obj_set_style_radius(btn, 24, 0);
++        lv_obj_set_style_bg_color(btn, lv_color_hex(0x10161d), 0);
++        lv_obj_set_style_bg_opa(btn, LV_OPA_COVER, 0);
++        lv_obj_set_style_border_color(btn, lv_color_hex(tiles[i].color), 0);
++        lv_obj_set_style_border_width(btn, 2, 0);
++        lv_obj_clear_flag(btn, LV_OBJ_FLAG_SCROLLABLE);
++        lv_obj_add_event_cb(btn, drawer_tile_cb, LV_EVENT_CLICKED,
++                            (void *)(intptr_t)tiles[i].mode);
++        lv_obj_t *lbl = lv_label_create(btn);
++        lv_label_set_text_fmt(lbl, "%s\n%s", tiles[i].icon,
++                              muse_lang_menu(tiles[i].label));
++        lv_obj_set_style_text_align(lbl, LV_TEXT_ALIGN_CENTER, 0);
++        lv_obj_set_style_text_font(lbl, muse_lang_montserrat(&lv_font_montserrat_20), 0);
++        lv_obj_set_style_text_color(lbl, lv_color_hex(tiles[i].color), 0);
++        lv_obj_center(lbl);
++    }
++    return grid;
++}
++#endif
+ static void frame_tick_body(void)
+ {
+ #if CONFIG_MUSE_TAP_TO_INTERRUPT
+@@ -5174,6 +5283,167 @@ static void frame_tick_body(void)
          ask_hidden();   /* dark: the update card isn't on show, and its presses don't count */
          return;
      }
 +#if CONFIG_MUSE_CHARM_OTA
 +    { /* Tools overlay: flashlight / noise meter / steps. Tap exits. */
-+      static lv_obj_t *tool_root, *tool_lbl;
++      static lv_obj_t *tool_root, *tool_lbl, *s_tool_arc;
 +      extern int charm_tool_mode(void);
 +      int tool = charm_tool_mode();
 +      if (tool) {
@@ -412,11 +496,25 @@ index 970dc153..7096fa1a 100644
 +              lv_obj_set_style_border_width(tool_root, 0, 0);
 +              lv_obj_clear_flag(tool_root, LV_OBJ_FLAG_SCROLLABLE);
 +              lv_obj_add_flag(tool_root, LV_OBJ_FLAG_CLICKABLE);
-+              extern void charm_tool_close_cb(void *);
-+              lv_obj_add_event_cb(tool_root, (lv_event_cb_t)charm_tool_close_cb, LV_EVENT_CLICKED, NULL);
-+              lv_obj_add_event_cb(tool_root, (lv_event_cb_t)charm_tool_close_cb, LV_EVENT_RELEASED, NULL); /* swipe up / tap closes */
++              lv_obj_add_event_cb(tool_root, drawer_root_cb, LV_EVENT_PRESSED, NULL);
++              lv_obj_add_event_cb(tool_root, drawer_root_cb, LV_EVENT_RELEASED, NULL);
++              lv_obj_add_event_cb(tool_root, drawer_root_cb, LV_EVENT_CLICKED, NULL);
 +              tool_lbl = lv_label_create(tool_root);
++              lv_obj_set_style_text_align(tool_lbl, LV_TEXT_ALIGN_CENTER, 0);
++              lv_obj_set_style_text_font(tool_lbl, muse_lang_montserrat(&lv_font_montserrat_28), 0);
 +              lv_obj_center(tool_lbl);
++              s_tool_arc = lv_arc_create(tool_root);
++              lv_obj_set_size(s_tool_arc, 340, 340);
++              lv_obj_center(s_tool_arc);
++              lv_arc_set_rotation(s_tool_arc, 135);
++              lv_arc_set_bg_angles(s_tool_arc, 0, 270);
++              lv_arc_set_range(s_tool_arc, 0, 100);
++              lv_obj_remove_style(s_tool_arc, NULL, LV_PART_KNOB);
++              lv_obj_clear_flag(s_tool_arc, LV_OBJ_FLAG_CLICKABLE);
++              lv_obj_set_style_arc_width(s_tool_arc, 14, LV_PART_MAIN);
++              lv_obj_set_style_arc_width(s_tool_arc, 14, LV_PART_INDICATOR);
++              lv_obj_set_style_arc_color(s_tool_arc, lv_color_hex(0x1c2a33), LV_PART_MAIN);
++              s_drawer_grid = drawer_build(tool_root);
 +          }
 +          lv_obj_remove_flag(tool_root, LV_OBJ_FLAG_HIDDEN);
 +          lv_obj_move_foreground(tool_root);
@@ -439,11 +537,17 @@ index 970dc153..7096fa1a 100644
 +                  snprintf(buf, sizeof(buf), "Noise\n%.0f dBFS\n%s", (double)db, bar);
 +              } else if (tool == 8) {
 +                  extern int charm_csi_score(void);
-+                  int sc = charm_csi_score(); int bars = sc / 4; if (bars > 16) bars = 16;
-+                  char bar[20]; memset(bar, '#', bars); bar[bars] = 0;
-+                  snprintf(buf, sizeof(buf), "Motion radar\n%s\n%d", bar, sc);
-+              } else if (tool == 7) {
-+                  snprintf(buf, sizeof(buf), "Tools\nFlashlight  Noise  Steps\nBreathing  Metronome\nRadar  Diagnostics\nTap a name in Settings,\nor ask Muse by voice");
++                  extern int charm_csi_frames(void);
++                  int sc = charm_csi_score();
++                  if (charm_csi_frames() == 0)
++                      snprintf(buf, sizeof(buf), "%s\n%s", muse_lang_menu("Radar"),
++                               muse_lang_menu("Listening..."));
++                  else
++                      snprintf(buf, sizeof(buf), "%s\n%d", muse_lang_menu("Radar"), sc);
++              } else if (tool == 9) {
++                  extern const char *charm_timer_label(void);
++                  snprintf(buf, sizeof(buf), "%s\n%s", muse_lang_menu("Timer"),
++                           charm_timer_label());
 +              } else if (tool == 5) {
 +                  int ph = (int)(esp_timer_get_time() / 1000000) % 12;
 +                  snprintf(buf, sizeof(buf), ph < 4 ? "Breathe in\n%d" : ph < 6 ? "Hold\n%d" : "Breathe out\n%d",
@@ -461,6 +565,33 @@ index 970dc153..7096fa1a 100644
 +              }
 +              lv_label_set_text(tool_lbl, buf);
 +              lv_obj_center(tool_lbl);
++          }
++          { /* ring gauge: noise / radar / breathing / metronome */
++              int pct = -1; uint32_t col = 0x4ec9f2;
++              if (tool == 2) { extern float muse_voice_monitor_db(void);
++                  pct = (int)((muse_voice_monitor_db() + 90.0f) * 100.0f / 90.0f); col = 0x4ec9f2; }
++              else if (tool == 8) { extern int charm_csi_score(void);
++                  pct = charm_csi_score() * 2; col = 0x4ef2c8; }
++              else if (tool == 5) { int ph = (int)(esp_timer_get_time() / 100000) % 120;
++                  pct = ph < 40 ? ph * 100 / 40 : ph < 60 ? 100 : 100 - (ph - 60) * 100 / 60;
++                  col = 0xb49ae0; }
++              else if (tool == 6) { int ph = (int)(esp_timer_get_time() / 10000) % 100;
++                  pct = 100 - ph; col = 0xf28ab2; }
++              if (pct < 0) pct = 0;
++              if (pct > 100) pct = 100;
++              if (tool == 2 || tool == 5 || tool == 6 || tool == 8) {
++                  lv_obj_remove_flag(s_tool_arc, LV_OBJ_FLAG_HIDDEN);
++                  lv_arc_set_value(s_tool_arc, pct);
++                  lv_obj_set_style_arc_color(s_tool_arc, lv_color_hex(col), LV_PART_INDICATOR);
++              } else lv_obj_add_flag(s_tool_arc, LV_OBJ_FLAG_HIDDEN);
++          }
++          if (tool == 7) { /* drawer grid */
++              lv_obj_add_flag(tool_lbl, LV_OBJ_FLAG_HIDDEN);
++              lv_obj_remove_flag(s_drawer_grid, LV_OBJ_FLAG_HIDDEN);
++              lv_obj_move_foreground(s_drawer_grid);
++          } else {
++              lv_obj_add_flag(s_drawer_grid, LV_OBJ_FLAG_HIDDEN);
++              if (tool != 1) lv_obj_remove_flag(tool_lbl, LV_OBJ_FLAG_HIDDEN);
 +          }
 +          return;
 +      } else if (tool_root) {

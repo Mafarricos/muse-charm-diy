@@ -229,7 +229,10 @@ pairing/token/Wi-Fi/language), Flashlight, Noise meter, Steps,
 Diagnostics, Breathing, Metronome, Motion radar (Wi-Fi CSI, only
 while open). Gestures: vertical drag on the central/right avatar
 area = volume with indicator (as in the SDK); swipe down from the
-top edge (first 70 px) = tools drawer, without touching the volume;
+top edge (first 70 px) = tools drawer (tappable 3x3 app grid:
+Flashlight, Noise, Steps, Breathing, Metronome, Radar, Diagnostics,
+Timer, Apps), without touching the volume; Settings has a single
+"Local apps" entry opening the same grid, no per-app settings rows;
 swipe up or tap closes the tool and returns to the avatar. History:
 last-reply tile (swipe left). Battery: time remaining.
 Watchdogs on (windows from the official gadget profile); boot guard

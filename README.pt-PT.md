@@ -228,8 +228,11 @@ emparelhamento/token/Wi-Fi/língua), Flashlight, Noise meter, Steps,
 Diagnostics, Breathing, Metronome, Motion radar (Wi-Fi CSI, só
 aberto). Gestos: arrastar vertical na zona central/direita do avatar
 = volume com indicador (como no SDK); swipe para baixo a partir da
-borda superior (primeiros 70 px) = gaveta de ferramentas, sem tocar
-no volume; swipe para cima ou toque fecha a ferramenta e volta ao
+borda superior (primeiros 70 px) = gaveta de ferramentas (grelha
+3x3 tocável: Lanterna, Ruído, Passos, Respiração, Metrónomo, Radar,
+Diagnóstico, Temporizador, Apps), sem tocar no volume; nas
+Definições há uma única entrada «Apps locais» que abre a mesma
+grelha, sem cada app solta na listagem; swipe para cima ou toque fecha a ferramenta e volta ao
 avatar. Histórico:
 tile de última resposta (swipe esquerda). Bateria: tempo restante.
 Watchdogs ligados (janelas do perfil gadget oficial); boot guard

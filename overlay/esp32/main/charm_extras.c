@@ -18,6 +18,8 @@
 #include "freertos/task.h"
 #include "nvs.h"
 #include "esp_heap_caps.h"
+#include "esp_netif.h"
+#include "lwip/sockets.h"
 
 #include "muse_board.h"
 #include "muse_clock.h"
@@ -141,6 +143,28 @@ static void extras_task(void *arg)
     int64_t last_report = 0;
     for (;;) {
         vTaskDelay(pdMS_TO_TICKS(1000));
+        { /* CSI needs frames: light UDP traffic to the gateway while
+           * the radar tool is open (10/s, stops on exit). */
+          extern bool charm_csi_active(void);
+          if (charm_csi_active()) {
+              esp_netif_t *netif = esp_netif_get_default_netif();
+              esp_netif_ip_info_t ip;
+              if (netif && esp_netif_get_ip_info(netif, &ip) == ESP_OK && ip.gw.addr) {
+                  int sock = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+                  if (sock >= 0) {
+                      struct sockaddr_in dst = { .sin_family = AF_INET,
+                          .sin_port = htons(9), .sin_addr.s_addr = ip.gw.addr };
+                      char pkt[32] = "charm-csi";
+                      for (int i = 0; i < 10; i++) {
+                          sendto(sock, pkt, sizeof(pkt), 0,
+                                 (struct sockaddr *)&dst, sizeof(dst));
+                          vTaskDelay(pdMS_TO_TICKS(100));
+                      }
+                      close(sock);
+                  }
+              }
+          }
+        }
         int64_t end = atomic_load(&s_timer_end_us);
         if (end && esp_timer_get_time() >= end) timer_fire();
         if (atomic_load(&s_find_until_s) > esp_timer_get_time() / 1000000) {
@@ -223,6 +247,8 @@ const char *charm_diag_label(void)
 /* ---------- Wi-Fi CSI motion radar (tool mode 8, exclusive) ---------- */
 #include "esp_wifi.h"
 static atomic_int s_csi_score;
+static atomic_uint s_csi_frames;
+int charm_csi_frames(void) { return (int)atomic_load(&s_csi_frames); }
 static atomic_bool s_csi_on;
 static void csi_cb(void *ctx, wifi_csi_info_t *info)
 {
@@ -237,11 +263,13 @@ static void csi_cb(void *ctx, wifi_csi_info_t *info)
         int amp = abs(info->buf[2*i]) + abs(info->buf[2*i+1]);
         diff += abs(amp - prev[i]); prev[i] = amp;
     }
+    atomic_fetch_add(&s_csi_frames, 1);
     int score = (int)(diff / (n ? n : 1));
     int cur = atomic_load(&s_csi_score);
     atomic_store(&s_csi_score, (cur * 3 + score) / 4);
 }
 int charm_csi_score(void) { return atomic_load(&s_csi_score); }
+bool charm_csi_active(void) { return atomic_load(&s_csi_on); }
 void charm_csi_set(bool on)
 {
     if (on == atomic_load(&s_csi_on)) return;
@@ -249,13 +277,16 @@ void charm_csi_set(bool on)
     if (on) {
         wifi_csi_config_t cfg = { .lltf_en = true, .htltf_en = true, .stbc_htltf2_en = true,
             .ltf_merge_en = true, .channel_filter_en = false, .manu_scale = false, .shift = 0 };
-        esp_wifi_set_csi_config(&cfg);
-        esp_wifi_set_csi_rx_cb(csi_cb, NULL);
-        esp_wifi_set_csi(true);
+        esp_err_t e1 = esp_wifi_set_csi_config(&cfg);
+        esp_err_t e2 = esp_wifi_set_csi_rx_cb(csi_cb, NULL);
+        esp_err_t e3 = esp_wifi_set_csi(true);
+        ESP_LOGI(TAG, "csi start cfg=%s cb=%s on=%s", esp_err_to_name(e1),
+                 esp_err_to_name(e2), esp_err_to_name(e3));
     } else {
         esp_wifi_set_csi(false);
         esp_wifi_set_csi_rx_cb(NULL, NULL);
         atomic_store(&s_csi_score, 0);
+        atomic_store(&s_csi_frames, 0);
     }
     ESP_LOGI(TAG, "csi %s", on ? "on" : "off");
 }
