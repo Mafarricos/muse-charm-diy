@@ -1,0 +1,254 @@
+--- a/esp32/components/muse/muse_settings_ui.c
++++ b/esp32/components/muse/muse_settings_ui.c
+@@ -299,6 +299,18 @@
+     const struct page_s *parent;   /* back goes there (Developer > Tests > Vibration); NULL: Settings */
+ } page_t;
+ static const page_t *s_page;       /* the sub-page on show (NULL: Settings) */
++#if CONFIG_MUSE_CHARM_OTA
++static const page_t SLEEP, MUSE;
++#if CONFIG_MUSE_UI_THEME
++static const page_t APPEARANCE;
++#endif
++#if CHAT_PAGE
++static const page_t CHAT;
++#endif
++#if CONFIG_MUSE_AVATAR_SYNC
++static const page_t AVATAR;
++#endif
++#endif
+ static bool s_going_back;
+ 
+ /* Home values. */
+@@ -307,6 +319,9 @@
+ static lv_obj_t *s_home_restart;
+ #if CONFIG_MUSE_CHARM_OTA
+ static lv_obj_t *s_home_update;
++#if CONFIG_MUSE_CHARM_OTA
++static lv_obj_t *s_updates;
++#endif
+ /* muse-charm-diy (main/charm_ota.c): manual OTA check + state. */
+ void charm_ota_check_now(void);
+ int charm_ota_state(void);
+@@ -343,6 +358,16 @@
+     s_resetset_armed_us = now;
+     set_text(s_home_resetset, "Tap again to confirm");
+ }
++#if CONFIG_MUSE_CHARM_OTA
++static void on_otaauto_sw(lv_event_t *e)
++{
++    charm_pref_set("ota_auto", lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED));
++}
++static void on_beta_sw(lv_event_t *e)
++{
++    charm_pref_set("beta", lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED));
++}
++#endif
+ static void on_update_row(lv_event_t *e)
+ {
+     (void)e;
+@@ -1065,10 +1090,23 @@
+ #if CONFIG_MUSE_AVATAR_SYNC && CONFIG_MUSE_PIXEL_AVATAR
+     if (p == s_avatar_sources) s_avatar_source_error = NULL;
+ #endif
++#if CONFIG_MUSE_CHARM_OTA
++    if (p == s_updates) s_home_update = NULL;
++    if (p == s_power) { s_home_power = NULL; s_home_restart = NULL; }
++#if CONFIG_MUSE_UI_THEME
++    if (p == s_sleep) s_home_appearance = NULL;
++#endif
++#if CONFIG_MUSE_AVATAR_SYNC
++    if (p == s_avatar) { s_home_chat = NULL; s_home_muse = NULL; }
++#endif
++#endif
+     forget_controls(p);   /* the bench's named controls never point into a freed page */
+     lv_obj_t **const pages[] = { &s_wifi, &s_muse, &s_ble, &s_sound, &s_sleep, &s_battery, &s_power, &s_text,
+                                  &s_talk, &s_chatp, &s_aboutp, &s_dev, &s_tests, &s_vib, &s_passp, &s_pass_lockp,
+                                  &s_facep, &s_proxy,
++#if CONFIG_MUSE_CHARM_OTA
++                                 &s_updates,
++#endif
+ #if CONFIG_MUSE_WIFI_PORTAL
+                                  &s_portal,
+ #endif
+@@ -1102,6 +1140,9 @@
+     lv_obj_t **const pages[] = { &s_wifi, &s_muse, &s_ble, &s_sound, &s_sleep, &s_battery, &s_power, &s_text,
+                                  &s_talk, &s_chatp, &s_aboutp, &s_dev, &s_tests, &s_vib, &s_passp, &s_pass_lockp,
+                                  &s_facep, &s_proxy,
++#if CONFIG_MUSE_CHARM_OTA
++                                 &s_updates,
++#endif
+ #if CONFIG_MUSE_WIFI_PORTAL
+                                  &s_portal,
+ #endif
+@@ -2589,6 +2630,9 @@
+ {
+     lv_obj_t *list;
+     s_sleep = page(tile, "Display", true, &list);
++#if CONFIG_MUSE_CHARM_OTA && CONFIG_MUSE_UI_THEME
++    row(list, LV_SYMBOL_IMAGE, "Appearance", &s_home_appearance, on_nav, (void *)&APPEARANCE);
++#endif
+ #if CONFIG_MUSE_CHARM_OTA
+     row(list, LV_SYMBOL_EYE_OPEN, "Idle clock", &s_home_clock, on_pref_row, (void *)"idle_clock");
+     pref_row_val(s_home_clock, "idle_clock");
+@@ -4004,7 +4048,13 @@
+     note(list,"Automatic follows the content background when available.");
+     s_appearance_status=note(list,"");tick_appearance();
+ }
+-static const page_t APPEARANCE={&s_appearance,build_appearance,NULL};
++static const page_t APPEARANCE={&s_appearance,build_appearance,
++#if CONFIG_MUSE_CHARM_OTA
++&SLEEP
++#else
++NULL
++#endif
++};
+ #endif
+ #if CONFIG_MUSE_AVATAR_SYNC
+ static const page_t AVATAR;
+@@ -4100,6 +4150,12 @@
+     pref_row_val(s_home_allmsg, "all_msgs");
+     row(list, LV_SYMBOL_WARNING, "Avatar reactions", &s_home_react, on_pref_row, (void *)"react");
+     pref_row_val(s_home_react, "react");
++#if CHAT_PAGE && !(CONFIG_MUSE_CHARM_OTA && CONFIG_MUSE_AVATAR_SYNC)
++    row(list, LV_SYMBOL_LIST, "Chat", &s_home_chat, on_nav, (void *)&CHAT);
++#endif
++#if !(CONFIG_MUSE_CHARM_OTA && CONFIG_MUSE_AVATAR_SYNC)
++    icon_row(list, MUSE_ICON_HOME, "Muse", &s_home_muse, on_nav, (void *)&MUSE);
++#endif
+ #endif
+ }
+ static const page_t AVATAR = { &s_avatar, build_avatar_page, NULL };
+@@ -4178,7 +4234,13 @@
+ /* ---------- Home: the v1.0 menu ---------- */
+ 
+ static const page_t WIFI = { &s_wifi, build_wifi_page, NULL };
+-static const page_t MUSE = { &s_muse, build_muse_page, NULL };
++static const page_t MUSE = { &s_muse, build_muse_page,
++#if CONFIG_MUSE_CHARM_OTA && CONFIG_MUSE_AVATAR_SYNC
++&AVATAR
++#else
++NULL
++#endif
++};
+ static const page_t BLE = { &s_ble, build_ble_page, NULL };
+ static const page_t SOUND = { &s_sound, build_sound_page, NULL };
+ static const page_t SLEEP = { &s_sleep, build_sleep_page, NULL };
+@@ -4186,7 +4248,13 @@
+ static const page_t BATTERY = { &s_battery, build_battery_page, NULL };
+ static const page_t TALK = { &s_talk, build_talk_page, NULL };
+ #if CHAT_PAGE
+-static const page_t CHAT = { &s_chatp, build_chat_page, NULL };
++static const page_t CHAT = { &s_chatp, build_chat_page,
++#if CONFIG_MUSE_CHARM_OTA && CONFIG_MUSE_AVATAR_SYNC
++&AVATAR
++#else
++NULL
++#endif
++};
+ #endif
+ static const page_t ABOUT = { &s_aboutp, build_about_page, NULL };
+ #if CONFIG_MUSE_BOARD_WXM_WG1200
+@@ -4194,6 +4262,28 @@
+ static const page_t WEATHERXM = { &s_weatherxm, build_weatherxm_page, NULL };
+ #endif
+ 
++#if CONFIG_MUSE_CHARM_OTA
++static void build_updates_page(lv_obj_t *tile)
++{
++    lv_obj_t *list;
++    s_updates = page(tile, "Updates", true, &list);
++    row(list, LV_SYMBOL_REFRESH, "Check for updates", &s_home_update, on_update_row, NULL);
++    switch_row(list, "Automatic updates", charm_pref_get("ota_auto"), on_otaauto_sw);
++    switch_row(list, "Beta updates", charm_pref_get("beta"), on_beta_sw);
++}
++static const page_t UPDATES = { &s_updates, build_updates_page, NULL };
++static void build_power_page(lv_obj_t *tile)
++{
++    lv_obj_t *list;
++    s_power = page(tile, "Power", true, &list);
++    s_power_armed_us = 0;
++    icon_row(list, MUSE_ICON_POWER, "Power off", &s_home_power, on_power_row, NULL);
++    s_restart_armed_us = 0;
++    row(list, LV_SYMBOL_REFRESH, "Restart", &s_home_restart, on_restart_row, NULL);
++}
++static const page_t POWER = { &s_power, build_power_page, NULL };
++#endif
++
+ #if CONFIG_MUSE_VIDEO
+ /* Phone camera: the video view, which asks the phone for a stream. */
+ static void on_camera(lv_event_t *e)
+@@ -4260,7 +4350,7 @@
+     s_home_face = icon_row(list, MUSE_ICON_DISPLAY, "Watch face", NULL, on_nav, (void *)&FACE);
+     lv_obj_set_flag(s_home_face, LV_OBJ_FLAG_HIDDEN, !muse_link_face_available());
+     icon_row(list, MUSE_ICON_DISPLAY, "Display", &s_home_sleep, on_nav, (void *)&SLEEP);
+-#if CONFIG_MUSE_UI_THEME
++#if CONFIG_MUSE_UI_THEME && !CONFIG_MUSE_CHARM_OTA
+     row(list, LV_SYMBOL_IMAGE, "Appearance", &s_home_appearance, on_nav, (void *)&APPEARANCE);
+ #endif
+ #if CONFIG_MUSE_AVATAR_SYNC
+@@ -4290,44 +4380,43 @@
+     if (muse_settings_apps_on()) {
+         row(list, LV_SYMBOL_LIST, "Apps", NULL, on_apps, NULL);
+     }
++#if CONFIG_MUSE_CHARM_OTA
++    /* One entry only: local apps/tools live in the tappable grid. */
++    row(list, LV_SYMBOL_LIST, "Local apps", NULL, on_tool_row, (void *)7);
+ #endif
+-#if CONFIG_MUSE_VIDEO
++#endif
++#if CONFIG_MUSE_VIDEO && !CONFIG_MUSE_CHARM_OTA
+     if (muse_video_supported()) {
+         icon_row(list, MUSE_ICON_VIDEOCAM, "Phone camera", &s_home_camera, on_camera, NULL);
+     }
+ #endif
+-    icon_row(list, MUSE_ICON_INFO, "About", &s_home_about, on_nav, (void *)&ABOUT);
+ #if CONFIG_MUSE_CHARM_OTA
+-    row(list, LV_SYMBOL_REFRESH, "Check for updates", &s_home_update, on_update_row, NULL);
++    row(list, LV_SYMBOL_REFRESH, "Updates", NULL, on_nav, (void *)&UPDATES);
+     row(list, LV_SYMBOL_LIST, "Language", &s_home_lang, on_lang_row, NULL);
+     set_text(s_home_lang, muse_lang_code());
+-    /* Submenus own the extras: Avatar (all messages, reactions),
+-     * Display (idle clock, night mode), About (reset settings).
+-     * Home keeps updates + beta + language + local apps only. */
+-    row(list, LV_SYMBOL_REFRESH, "Automatic updates", &s_home_otaauto, on_pref_row, (void *)"ota_auto");
+-    pref_row_val(s_home_otaauto, "ota_auto");
+-    row(list, LV_SYMBOL_REFRESH, "Beta updates", &s_home_beta, on_pref_row, (void *)"beta");
+-    pref_row_val(s_home_beta, "beta");
+-    /* One entry only: local apps/tools live in the tappable grid. */
+-    row(list, LV_SYMBOL_LIST, "Local apps", NULL, on_tool_row, (void *)7);
+ #endif
+     if (muse_board->power_off) {
++#if CONFIG_MUSE_CHARM_OTA
++        icon_row(list, MUSE_ICON_POWER, "Power", NULL, on_nav, (void *)&POWER);
++#else
+         s_power_armed_us = 0;
+         icon_row(list, MUSE_ICON_POWER, "Power off", &s_home_power, on_power_row, NULL);
+         s_restart_armed_us = 0;
+         row(list, LV_SYMBOL_REFRESH, "Restart", &s_home_restart, on_restart_row, NULL);
++#endif
+     }
+     /* Developer: only while Developer mode is on. */
+     lv_obj_t *dev = icon_row(list, MUSE_ICON_DEVELOPER, "Developer", NULL, on_nav, (void *)&DEV);
+     s_home_dev = dev;
+     lv_obj_set_flag(dev, LV_OBJ_FLAG_HIDDEN, !muse_settings_developer());
++    icon_row(list, MUSE_ICON_INFO, "About", &s_home_about, on_nav, (void *)&ABOUT);
+     s_about = note(list, "");
+ }
+ 
+ static void tick_home(void)
+ {
+ #if CONFIG_MUSE_UI_THEME
+-    set_text(s_home_appearance,appearance_name());
++    if (s_home_appearance) set_text(s_home_appearance,appearance_name());
+ #endif
+ #if CONFIG_MUSE_AVATAR_SYNC
+     set_text(s_home_avatar, AVATAR_SOURCE_NAMES[avatar_source_choice()]);
+@@ -4342,7 +4431,7 @@
+ 
+     muse_chat_status_t h;
+     muse_chat_status(&h);
+-    set_text(s_home_muse, muse_chat_state_name(h.state));
++    if (s_home_muse) set_text(s_home_muse, muse_chat_state_name(h.state));
+ 
+     muse_ble_status_t b;
+     muse_ble_status(&b);

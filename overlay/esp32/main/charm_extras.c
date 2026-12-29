@@ -659,6 +659,15 @@ static void catalog_row_cb(lv_event_t *e)
         snprintf(s_cat_status, sizeof(s_cat_status), "Erro: sem memoria");
     }
 }
+#if CONFIG_MUSE_VIDEO
+static void catalog_camera_cb(lv_event_t *e)
+{
+    (void)e;
+    extern void muse_video_open(void);
+    charm_tool_close_cb(NULL);
+    muse_video_open();
+}
+#endif
 lv_obj_t *charm_catalog_build(lv_obj_t *root)
 {
     lv_obj_t *grid = lv_obj_create(root);
@@ -689,10 +698,34 @@ lv_obj_t *charm_catalog_build(lv_obj_t *root)
       lv_obj_set_style_text_color(bl, lv_color_hex(0x06202b), 0);
       lv_obj_center(bl);
     }
+#if CONFIG_MUSE_VIDEO
+    { /* Phone camera lives in Apps, not Settings. */
+      lv_obj_t *btn = lv_btn_create(grid);
+      lv_obj_set_size(btn, 300, 38);
+      lv_obj_set_pos(btn, 83, 50);
+      lv_obj_set_style_radius(btn, 14, 0);
+      lv_obj_set_style_bg_color(btn, lv_color_hex(0x10161d), 0);
+      lv_obj_set_style_border_color(btn, lv_color_hex(0x6ea8f2), 0);
+      lv_obj_set_style_border_width(btn, 2, 0);
+      lv_obj_set_style_pad_all(btn, 0, 0);
+      lv_obj_clear_flag(btn, LV_OBJ_FLAG_SCROLLABLE);
+      lv_obj_add_event_cb(btn, catalog_camera_cb, LV_EVENT_CLICKED, NULL);
+      lv_obj_t *lbl = lv_label_create(btn);
+      lv_label_set_text(lbl, "Câmara do telemóvel");
+      lv_obj_set_style_text_color(lbl, lv_color_hex(0xcfe8f2), 0);
+      lv_obj_center(lbl);
+    }
+#endif
     for (size_t i = 0; i < CATALOG_N; i++) {
         lv_obj_t *btn = lv_btn_create(grid);
-        lv_obj_set_size(btn, 300, 42);
-        lv_obj_set_pos(btn, 83, 58 + (int)i * 48);
+        lv_obj_set_size(btn, 300, 38);
+        lv_obj_set_pos(btn, 83,
+#if CONFIG_MUSE_VIDEO
+                       93
+#else
+                       50
+#endif
+                       + (int)i * 43);
         lv_obj_set_style_radius(btn, 14, 0);
         lv_obj_set_style_bg_color(btn, lv_color_hex(0x10161d), 0);
         lv_obj_set_style_border_color(btn, lv_color_hex(0x6ea8f2), 0);
