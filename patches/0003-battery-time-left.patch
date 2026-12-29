@@ -1,0 +1,55 @@
+diff --git a/esp32/components/muse/muse_settings_ui.c b/esp32/components/muse/muse_settings_ui.c
+index 805b5ac8..4b8689c5 100644
+--- a/esp32/components/muse/muse_settings_ui.c
++++ b/esp32/components/muse/muse_settings_ui.c
+@@ -393,7 +393,7 @@ static lv_obj_t *s_rot_checks[4], *s_rot_popup, *s_rot_btn_lbl;
+ static int s_rot_pending;
+ 
+ /* Battery page. */
+-static lv_obj_t *s_batt_status, *s_batt_level, *s_batt_drain, *s_batt_full, *s_batt_off, *s_batt_slept, *s_batt_wakes,
++static lv_obj_t *s_batt_status, *s_batt_level, *s_batt_drain, *s_batt_full, *s_batt_left, *s_batt_off, *s_batt_slept, *s_batt_wakes,
+     *s_batt_busy, *s_batt_awake;
+ static int64_t s_batt_shown_us;
+ 
+@@ -3044,6 +3044,7 @@ static void build_battery_page(lv_obj_t *tile)
+     s_batt_level = info_row(list, "Battery");
+     s_batt_drain = info_row(list, "Used");
+     s_batt_full = info_row(list, "A full charge");
++    s_batt_left = info_row(list, "Time left");   /* muse-charm-diy */
+     s_batt_off = info_row(list, "Screen off");
+     s_batt_slept = info_row(list, "Chip asleep");
+     s_batt_wakes = info_row(list, "Wakes");
+@@ -3109,15 +3110,32 @@ static void tick_battery(void)
+     if (!b.started) {
+         set_text(s_batt_drain, "-");
+         set_text(s_batt_full, "-");
++        set_text(s_batt_left, "-");
+     } else if (muse_battery_drain(&b, &rate10, &full_h)) {
+         snprintf(buf, sizeof(buf), "%d%%, %d.%d%%/h", used, rate10 / 10, rate10 % 10);
+         set_text(s_batt_drain, buf);
+         snprintf(buf, sizeof(buf), T("lasts ~%d h"), full_h);
+         set_text(s_batt_full, buf);
++        /* muse-charm-diy: time left at this run's average rate. The
++         * gauge moves in 1% steps, so only estimate once at least 3%
++         * over half an hour is measured; "~" and "at this rate" keep
++         * it honest (screen-on vs asleep differ hugely). */
++        if (b.running && used >= 3 && b.secs >= 1800 && b.pct_now > 0) {
++            long left_min = (long)b.pct_now * (long)(b.secs / 60) / used;
++            if (left_min >= 60)
++                snprintf(buf, sizeof(buf), T("~%d h %d min at this rate"),
++                         (int)(left_min / 60), (int)(left_min % 60));
++            else
++                snprintf(buf, sizeof(buf), T("~%d min at this rate"), (int)left_min);
++            set_text(s_batt_left, buf);
++        } else {
++            set_text(s_batt_left, T("measuring"));
++        }
+     } else {
+         snprintf(buf, sizeof(buf), T("%d%% so far"), used > 0 ? used : 0);
+         set_text(s_batt_drain, buf);
+-        set_text(s_batt_full, "measuring");
++        set_text(s_batt_full, T("measuring"));
++        set_text(s_batt_left, T("measuring"));
+     }
+ 
+     set_pm(s_batt_off, b.started ? b.screen_off_pm : -1);

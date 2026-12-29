@@ -62,8 +62,12 @@ if [ "${WIFI_PORTAL:-1}" = "1" ]; then
     BUILD_DIR="$BUILD_DIR-portal"
 fi
 if [ -n "${CHARM_VERSION:-}" ]; then
-    printf 'CONFIG_MUSE_CHARM_VERSION="%s"\n' "$CHARM_VERSION" \
-        > "$SDK_DIR/esp32/devices/sdkconfig.charm-version"
+    # Só reescrever se mudou: tocar no sdkconfig força rebuild total.
+    if ! grep -qx "CONFIG_MUSE_CHARM_VERSION=\"$CHARM_VERSION\"" \
+            "$SDK_DIR/esp32/devices/sdkconfig.charm-version" 2>/dev/null; then
+        printf 'CONFIG_MUSE_CHARM_VERSION="%s"\n' "$CHARM_VERSION" \
+            > "$SDK_DIR/esp32/devices/sdkconfig.charm-version"
+    fi
     DEFAULTS="$DEFAULTS;devices/sdkconfig.charm-version"
 fi
 if [ -f "$TOKEN_FRAGMENT" ]; then

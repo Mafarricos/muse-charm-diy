@@ -39,7 +39,7 @@ python3 "$REPO_DIR/scripts/gen-i18n.py" "$REPO_DIR/i18n" \
     "$SDK_DIR/esp32/components/muse/muse_lang_tables.h"
 
 cd "$SDK_DIR"
-for PATCH in 0001-register-google-tts 0002-ui-pt-pt; do
+for PATCH in 0001-register-google-tts 0002-ui-pt-pt 0003-battery-time-left; do
     if git apply --check "$REPO_DIR/patches/$PATCH.patch" 2>/dev/null; then
         git apply "$REPO_DIR/patches/$PATCH.patch"
         echo "Patch $PATCH aplicado."
