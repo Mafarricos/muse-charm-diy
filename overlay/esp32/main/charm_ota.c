@@ -10,6 +10,7 @@
 #include "esp_pm.h"
 #include "esp_system.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/idf_additions.h"
 #include "freertos/task.h"
 #include "esp_timer.h"
 #include "nvs.h"
@@ -320,7 +321,16 @@ void charm_ota_start(void) {
     s_state = 0; /* clean state every boot, no ghost install */
     s_target[0] = '\0'; s_error = "";
     s_install_start_us = 0;
-    xTaskCreate(charm_ota_task, "charm_ota", 6144, NULL, 3, &s_task);
+    /* Stack in PSRAM (see google_tts.c); internal heap is for DMA/ISR. */
+    if (xTaskCreateWithCaps(charm_ota_task, "charm_ota", 6144, NULL, 3,
+                            &s_task,
+                            MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS)
+        xTaskCreate(charm_ota_task, "charm_ota", 6144, NULL, 3, &s_task);
+    { extern void charm_log(const char *, ...);
+      charm_log("arranque heap %uK blk %uK psram %uK",
+                (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)/1024),
+                (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL)/1024),
+                (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM)/1024)); }
 }
 
 void charm_ota_check_now(void) {

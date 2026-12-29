@@ -17,6 +17,7 @@
 #include "esp_system.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/idf_additions.h"
 #include "freertos/task.h"
 #include "nvs.h"
 #include "esp_heap_caps.h"
@@ -255,7 +256,12 @@ static void extras_task(void *arg)
 
 void charm_extras_start(void)
 {
-    xTaskCreate(extras_task, "charm_extras", 3072, NULL, 3, NULL);
+    /* Stack in PSRAM: internal heap stays for DMA/ISR (board runs
+     * ~17 KB free internal; PSRAM has hundreds of KB). */
+    if (xTaskCreateWithCaps(extras_task, "charm_extras", 3072, NULL, 3,
+                            NULL,
+                            MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS)
+        xTaskCreate(extras_task, "charm_extras", 3072, NULL, 3, NULL);
 }
 
 /* ---------- tools overlay state (flashlight/noise/steps) ---------- */
@@ -321,7 +327,7 @@ const char *charm_diag_label(void)
     static char buf[640];
     muse_power_t p = muse_state_power();
     int n = snprintf(buf, sizeof(buf),
-             "Diag %s bat %d%%\nheap %uK min %uK blk %uK\nsessao %s\navatar %s\n%s\n-- log --",
+             "Diag %s bat %d%%\nheap %uK min %uK blk %uK\npsram %uK livres\nsessao %s\navatar %s\n%s\n-- log --",
 #ifdef CONFIG_MUSE_CHARM_VERSION
              CONFIG_MUSE_CHARM_VERSION,
 #else
@@ -331,6 +337,7 @@ const char *charm_diag_label(void)
              (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024),
              (unsigned)(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL) / 1024),
              (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024),
+             (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024),
              muse_link_state_name(muse_link_state()),
              muse_avatar_status() ? muse_avatar_status() : "?",
              charm_ota_diag());
@@ -627,7 +634,7 @@ static void catalog_install_task(void *arg)
     if (buf) heap_caps_free(buf);
     s_cat_cache_valid = false;
     atomic_store(&s_cat_busy, false);
-    vTaskDelete(NULL);
+    vTaskDeleteWithCaps(NULL); /* created WithCaps below */
 }
 static void catalog_row_cb(lv_event_t *e)
 {
@@ -638,8 +645,13 @@ static void catalog_row_cb(lv_event_t *e)
         return;
     }
     if (atomic_exchange(&s_cat_busy, true)) return;
-    xTaskCreate(catalog_install_task, "cat_install", 8192,
-                (void *)(intptr_t)i, 3, NULL);
+    /* 8 KB stack in PSRAM; on failure clear busy instead of wedging. */
+    if (xTaskCreateWithCaps(catalog_install_task, "cat_install", 8192,
+                            (void *)(intptr_t)i, 3, NULL,
+                            MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS) {
+        atomic_store(&s_cat_busy, false);
+        snprintf(s_cat_status, sizeof(s_cat_status), "Erro: sem memoria");
+    }
 }
 lv_obj_t *charm_catalog_build(lv_obj_t *root)
 {

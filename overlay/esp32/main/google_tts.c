@@ -30,6 +30,7 @@
 #include "esp_http_client.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/idf_additions.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "sdkconfig.h"
@@ -303,7 +304,13 @@ void google_tts_register(void)
         return;
     }
     s_tts.state = MUSE_TTS_IDLE;
-    if (xTaskCreate(fetch_task, "google_tts", FETCH_TASK_STACK, NULL,
+    /* Stack in PSRAM: internal heap runs ~17 KB free on this board;
+     * code/rodata already execute from PSRAM (board sdkconfig), and
+     * this task never touches DMA/ISR context. */
+    if (xTaskCreateWithCaps(fetch_task, "google_tts", FETCH_TASK_STACK,
+                            NULL, FETCH_TASK_PRIO, &s_tts.task,
+                            MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS &&
+        xTaskCreate(fetch_task, "google_tts", FETCH_TASK_STACK, NULL,
                     FETCH_TASK_PRIO, &s_tts.task) != pdPASS) {
         ESP_LOGE(TAG, "could not start fetch task; replies stay text-only");
         return;
