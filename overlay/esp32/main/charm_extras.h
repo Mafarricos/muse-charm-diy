@@ -4,6 +4,8 @@
 bool charm_pref_get(const char *key);
 void charm_pref_set(const char *key, bool on);
 void charm_extras_start(void);
+/* Append to the recent-event log shown in Diagnostics (uptime-stamped). */
+void charm_log(const char *fmt, ...);
 /* Brightness cap 0..100 (100 = no cap): night schedule / idle clock. */
 int charm_brightness_cap(void);
 void charm_idle_clock_set_active(bool active);

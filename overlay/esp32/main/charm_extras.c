@@ -7,7 +7,9 @@
  * host/vm/token/ssid/pass/passcode) plus these prefs, keeping language. */
 #include "charm_extras.h"
 
+#include <stdarg.h>
 #include <stdatomic.h>
+#include <stdio.h>
 #include <string.h>
 #include <time.h>
 
@@ -22,7 +24,10 @@
 #include "esp_netif.h"
 #include "lwip/sockets.h"
 
+#include "muse_app_view.h"
+#include "muse_avatar.h"
 #include "muse_board.h"
+#include "muse_link.h"
 #include "muse_clock.h"
 #include "muse_state.h"
 #include "muse_ui.h"
@@ -31,6 +36,58 @@
 static const char *TAG = "charm_extras";
 static atomic_int s_find_until_s;
 int charm_press_y;
+
+/* ---------- recent-event log (Diagnostics page) ----------
+ * Ring of the last events that matter when something "just fails":
+ * session link, avatar sync, Wi-Fi/IP and OTA stages. RAM only (the
+ * last OTA stage is already persisted in NVS); timestamps are uptime
+ * mm:ss so a photo of the round screen is enough to diagnose. */
+#define CHARM_LOG_LINES 10
+#define CHARM_LOG_LEN 56
+static char s_log[CHARM_LOG_LINES][CHARM_LOG_LEN];
+static atomic_int s_log_head; /* next slot to write */
+static atomic_int s_log_count;
+
+void charm_log(const char *fmt, ...)
+{
+    char msg[CHARM_LOG_LEN];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(msg, sizeof(msg), fmt, ap);
+    va_end(ap);
+    int slot = atomic_fetch_add(&s_log_head, 1) % CHARM_LOG_LINES;
+    int64_t s = esp_timer_get_time() / 1000000;
+    snprintf(s_log[slot], CHARM_LOG_LEN, "%02d:%02d %.47s",
+             (int)(s / 60) % 100, (int)(s % 60), msg);
+    if (atomic_load(&s_log_count) < CHARM_LOG_LINES)
+        atomic_fetch_add(&s_log_count, 1);
+    ESP_LOGI(TAG, "event: %s", s_log[slot]);
+}
+
+/* Poll link/avatar/Wi-Fi once a second; log only changes. */
+static void log_poll(void)
+{
+    static int last_link = -1, last_ip = -1;
+    static char last_avatar[40] = "";
+    int link = (int)muse_link_state();
+    if (link != last_link) {
+        last_link = link;
+        charm_log("sessao %s", muse_link_state_name(muse_link_state()));
+    }
+    const char *av = muse_avatar_status();
+    if (av && strcmp(av, last_avatar)) {
+        strlcpy(last_avatar, av, sizeof(last_avatar));
+        charm_log("avatar %s", av);
+    }
+    esp_netif_t *netif = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
+    esp_netif_ip_info_t ip;
+    int have_ip = netif && esp_netif_get_ip_info(netif, &ip) == ESP_OK &&
+                  ip.ip.addr != 0;
+    if (have_ip != last_ip) {
+        last_ip = have_ip;
+        charm_log("wifi %s", have_ip ? "com IP" : "sem IP");
+    }
+}
 
 bool charm_pref_get(const char *key)
 {
@@ -153,6 +210,7 @@ static void extras_task(void *arg)
     int64_t last_report = 0;
     for (;;) {
         vTaskDelay(pdMS_TO_TICKS(1000));
+        log_poll();
         { /* CSI needs frames: light UDP traffic to the gateway while
            * the radar tool is open (10/s, stops on exit). */
           extern bool charm_csi_active(void);
@@ -220,6 +278,30 @@ void charm_tool_close_cb(void *e)
     muse_state_poke();
 }
 
+/* OTA exclusive mode: an update kills everything that is not Muse
+ * itself before downloading. Internal heap on this board runs at
+ * ~17 KB free / 6 KB largest block with everything on, and the OTA
+ * task alone wants a 16 KB stack (now in PSRAM, patch 0007) plus TLS
+ * buffers. Close tools/apps/video/CSI/monitor, log heap before/after
+ * so the Diagnostics page proves what was freed. */
+void charm_ota_exclusive(void)
+{
+    charm_log("OTA exclusivo heap %uK blk %uK",
+              (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024),
+              (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024));
+    charm_tool_close_cb(NULL); /* tools + CSI + noise monitor */
+    muse_app_view_preempt(MUSE_APP_STOP_USER); /* WASM app, if open */
+#if CONFIG_MUSE_VIDEO
+    { extern void muse_video_close(void); muse_video_close(); }
+#endif
+    muse_state_set_caption("%s", "Updating...");
+    muse_state_poke();
+    vTaskDelay(pdMS_TO_TICKS(500)); /* let closes actually free */
+    charm_log("OTA pronto heap %uK blk %uK",
+              (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024),
+              (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024));
+}
+
 /* ---------- sound/light patterns by origin (no vibration motor) ---------- */
 void charm_pattern(int kind) /* 1 message, 2 alarm/timer, 3 call/find */
 {
@@ -236,22 +318,30 @@ void charm_find_start(void)
 }
 const char *charm_diag_label(void)
 {
-    static char buf[512];
+    static char buf[640];
     muse_power_t p = muse_state_power();
-    snprintf(buf, sizeof(buf),
-             "Diagnostics\nHeap %u KB (min %u, block %u)\nPSRAM %u KB\nBattery %d%% %d mV\nCharm %s\n%s",
+    int n = snprintf(buf, sizeof(buf),
+             "Diag %s bat %d%%\nheap %uK min %uK blk %uK\nsessao %s\navatar %s\n%s\n-- log --",
+#ifdef CONFIG_MUSE_CHARM_VERSION
+             CONFIG_MUSE_CHARM_VERSION,
+#else
+             "?",
+#endif
+             p.battery_pct,
              (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024),
              (unsigned)(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL) / 1024),
              (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024),
-             (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024),
-             p.battery_pct, p.battery_mv,
-#ifdef CONFIG_MUSE_CHARM_VERSION
-             CONFIG_MUSE_CHARM_VERSION
-#else
-             "?"
-#endif
-             , charm_ota_diag()
-    );
+             muse_link_state_name(muse_link_state()),
+             muse_avatar_status() ? muse_avatar_status() : "?",
+             charm_ota_diag());
+    int count = atomic_load(&s_log_count);
+    int head = atomic_load(&s_log_head);
+    int show = count < 6 ? count : 6; /* last 6 fit the round screen */
+    for (int i = show; i >= 1 && n > 0 && n < (int)sizeof(buf); i--) {
+        int slot = ((head - i) % CHARM_LOG_LINES + CHARM_LOG_LINES) %
+                   CHARM_LOG_LINES;
+        n += snprintf(buf + n, sizeof(buf) - n, "\n%s", s_log[slot]);
+    }
     return buf;
 }
 

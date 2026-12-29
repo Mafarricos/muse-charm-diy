@@ -567,7 +567,7 @@ index 970dc153..7096fa1a 100644
 +              lv_obj_set_style_bg_color(tool_root, lv_color_black(), 0);
 +              lv_obj_set_style_bg_opa(tool_root, LV_OPA_COVER, 0);
 +              lv_obj_set_style_text_color(tool_lbl, lv_color_hex(0x9fd8e8), 0);
-+              char buf[192];
++              char buf[640];
 +              if (tool == 2) {
 +                  extern float muse_voice_monitor_db(void);
 +                  float db = muse_voice_monitor_db();
@@ -603,7 +603,7 @@ index 970dc153..7096fa1a 100644
 +                  snprintf(buf, sizeof(buf), "Steps\n%u", muse_motion_steps());
 +              }
 +              lv_label_set_text(tool_lbl, buf);
-+              lv_obj_center(tool_lbl);
++              lv_obj_set_style_text_font(tool_lbl, muse_lang_montserrat(tool == 4 ? &lv_font_montserrat_14 : &lv_font_montserrat_28), 0), lv_obj_set_width(tool_lbl, tool == 4 ? 360 : 466), lv_obj_set_style_text_align(tool_lbl, tool == 4 ? LV_TEXT_ALIGN_LEFT : LV_TEXT_ALIGN_CENTER, 0), lv_obj_center(tool_lbl);
 +          }
 +          { /* ring gauge: noise / radar / breathing / metronome */
 +              int pct = -1; uint32_t col = 0x4ec9f2;

@@ -42,6 +42,8 @@ static void diag_set(const char *stage, const char *detail) {
         nvs_set_str(h, "ota_diag", s_diag); nvs_commit(h); nvs_close(h);
     }
     ESP_LOGI(TAG, "diag: %s", s_diag);
+    { extern void charm_log(const char *, ...);
+      charm_log("OTA %s %s", stage, detail ? detail : ""); }
 }
 /* No light sleep while checking/installing: on battery the board
  * light-sleeps between polls and Wi-Fi/TLS downloads stall or die
@@ -249,6 +251,7 @@ static void check_once(void) {
     s_download_retries = 0;
     s_install_start_us = esp_timer_get_time();
     s_state = 3;
+    { extern void charm_ota_exclusive(void); charm_ota_exclusive(); }
     ota_start(full, true, ota_done, NULL);
 }
 
@@ -302,6 +305,7 @@ static void charm_ota_task(void *arg) {
             vTaskDelay(pdMS_TO_TICKS(3000));
             s_install_start_us = esp_timer_get_time();
             s_state = 3;
+            { extern void charm_ota_exclusive(void); charm_ota_exclusive(); }
             ota_start(s_full_url, true, ota_done, NULL);
         }
     }
