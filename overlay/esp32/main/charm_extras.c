@@ -78,7 +78,8 @@ static void log_poll(void)
     const char *av = muse_avatar_status();
     if (av && strcmp(av, last_avatar)) {
         strlcpy(last_avatar, av, sizeof(last_avatar));
-        charm_log("avatar %s", av);
+        charm_log("avatar %s heap %uK", av,
+                  (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024));
     }
     esp_netif_t *netif = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
     esp_netif_ip_info_t ip;

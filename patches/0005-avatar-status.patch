@@ -1,7 +1,25 @@
 diff --git a/esp32/main/avatar_sync.c b/esp32/main/avatar_sync.c
+index 3e0b2b69..83b0e739 100644
 --- a/esp32/main/avatar_sync.c
 +++ b/esp32/main/avatar_sync.c
-@@ -1012,5 +1012,8 @@ static void worker_task(void *arg) {
+@@ -441,7 +441,14 @@ static bool busy_with_reserve(size_t reserve) {
+            heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) < reserve ||
+            !noise_tx_has_dma_headroom(NULL) || !noise_tx_has_contiguous_dma_headroom();
+ }
+-static bool busy(void) { return busy_with_reserve(48 * 1024); }
++/* muse-charm-diy: 48 KiB internal reserve is unreachable on the 1.75C
++ * with wakeword/apps/video compiled in (~33 KiB free, measured on
++ * device), so sync waited "busy" forever. Avatar payloads, decode
++ * workspace and the worker stack live in PSRAM (request_alloc /
++ * AVATAR_TASK_CAPS); the internal reserve only guards small session/UI
++ * allocations during the fetch, and the DMA headroom checks in
++ * busy_with_reserve() stay. 16 KiB keeps that guard with margin. */
++static bool busy(void) { return busy_with_reserve(16 * 1024); }
+ static bool cancelled(unsigned generation) {
+     return generation != atomic_load(&s_generation) || atomic_load(&s_source) != MUSE_AVATAR_PERSONAL;
+ }
+@@ -1013,6 +1020,9 @@ static void worker_task(void *arg) {
+         if (online && !connected) { next = 0; atomic_fetch_or(&s_jobs, JOB_BINDING); }
          connected = online;
          if (!s_have_binding) atomic_store(&s_status, "Waiting for Muse");
 +        else if (!online) atomic_store(&s_status, "Waiting for connection");
