@@ -1,0 +1,46 @@
+diff --git a/esp32/components/muse/muse_voice.c b/esp32/components/muse/muse_voice.c
+index 42022c4..0bbe91a 100644
+--- a/esp32/components/muse/muse_voice.c
++++ b/esp32/components/muse/muse_voice.c
+@@ -2514,7 +2514,12 @@ static void run_call(bool ptt, size_t waking_chunks)
+ #if CONFIG_MUSE_VOICE_SOFTWARE_AEC
+     /* Hands-free only (#382): the mic stays open while Muse talks; NULL (no
+      * AEC, or it couldn't start): half-duplex, as without it. */
+-    muse_aec_t *aec = ptt || duplex ? NULL : muse_aec_start();   /* (the board cancels the echo itself) */
++    /* muse-charm-diy: AEC is opt-in (Settings > Sound > Interrupt
++     * Muse (AEC), off by default). Uncalibrated on the 1.75C it leaked
++     * Muse's own voice back and cut replies off; off = half-duplex,
++     * mic shut while Muse speaks, as before AEC existed. */
++    extern bool charm_pref_get(const char *key);
++    muse_aec_t *aec = ptt || duplex || !charm_pref_get("aec") ? NULL : muse_aec_start();
+ #endif
+     /* One mode line per call, once the mode is known (software echo cancellation started or not). */
+     if (duplex) ESP_LOGI(TAG, "call: full duplex (the mic is echo-cancelled; shut for each reply's first %d ms)%s",
+diff --git a/esp32/components/muse/muse_settings_ui.c b/esp32/components/muse/muse_settings_ui.c
+index e4fdd57..1b3a72b 100644
+--- a/esp32/components/muse/muse_settings_ui.c
++++ b/esp32/components/muse/muse_settings_ui.c
+@@ -2280,6 +2280,12 @@ static void text_size_row(lv_obj_t *list)
+     set_text(s_text_val, TEXT_SIZE_NAMES[muse_settings_text_size()]);
+ }
+ 
++#if CONFIG_MUSE_VOICE_SOFTWARE_AEC
++static void on_aec_sw(lv_event_t *e)
++{
++    charm_pref_set("aec", lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED));
++}
++#endif
+ static void build_sound_page(lv_obj_t *tile)
+ {
+     lv_obj_t *list;
+@@ -2339,6 +2345,10 @@ static void build_sound_page(lv_obj_t *tile)
+         note(list, "Talk at arm's length: the bar should reach green (-30 to -15 dBFS) without going orange.");
+     }
+ 
++#if CONFIG_MUSE_VOICE_SOFTWARE_AEC
++    switch_row(list, "Interrupt Muse (AEC)", charm_pref_get("aec"), on_aec_sw);
++    note(list, "Off (default): the mic shuts while Muse speaks. On: talk over Muse to interrupt; needs calibration, may cut Muse off. Applies to the next call.");
++#endif
+ #if CONFIG_MUSE_WAKEWORD_ENABLE
+     s_wake_sw = switch_row(list, "Wake word", muse_wakeword_enabled(), on_wake_sw);
+     note(list, "Listens for \"Hey Muse\" so you can start a voice note without holding the talk button.");

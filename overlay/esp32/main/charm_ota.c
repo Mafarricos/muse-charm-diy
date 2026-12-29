@@ -241,7 +241,7 @@ static void check_once(void) {
                  CONFIG_MUSE_CHARM_OTA_MANIFEST_URL, url);
     }
     ESP_LOGI(TAG, "updating from %s", full);
-    { char d[200]; snprintf(d, sizeof(d), "canal %s alvo %s\n%s",
+    { char d[256]; snprintf(d, sizeof(d), "canal %s alvo %s\n%.160s",
         charm_pref_get("beta") ? "beta" : "stable", version, full);
       diag_set("a descarregar", d); }
     strlcpy(s_target, version, sizeof(s_target));
