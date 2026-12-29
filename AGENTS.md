@@ -14,10 +14,12 @@ app Muse depois de gravar.
 
 ## Comprar a placa
 
-https://link.amazon/B05M6wA8R — a bateria é comprada à parte
-(conector MX1.25); sem bateria funciona por USB-C. Bateria certa
-(3,7V 500mAh, 1,25-2P): https://link.amazon/B03xVMNNc — confirmar a
-polaridade antes de fechar a caixa (vermelho no +).
+https://link.amazon/B05M6wA8R — a bateria pode vir incluída ou ser
+comprada à parte, conforme o vendedor; sem bateria funciona por
+USB-C. Formato exato original: 702530 (30×25×7 mm), 3,7V 500mAh,
+conector MX1.25 / 1,25-2P. Confirmar a polaridade antes de fechar
+a caixa (vermelho no +). Formatos parecidos (ex.: 602040) e
+conectores JST 2.0 não são os originais.
 
 ## Instalação (caminho preferido: flashador web)
 

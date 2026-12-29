@@ -10,11 +10,13 @@ e acrescentando-lhe **resposta falada** via Google Translate TTS.
 ## Comprar a placa
 
 Waveshare ESP32-S3-Touch-AMOLED-1.75C: https://link.amazon/B05M6wA8R
-A bateria tem de ser comprada à parte (conector MX1.25); sem bateria
-funciona ligada por USB-C. Bateria certa (3,7V 500mAh, conector
-1,25-2P): https://link.amazon/B03xVMNNc — antes de fechar a caixa,
-confirmar a polaridade (vermelho no + da placa); há baterias MX1.25
-com os fios trocados.
+A bateria pode vir incluída ou ser comprada à parte, conforme o
+vendedor; sem bateria funciona ligada por USB-C. Formato exato da
+bateria original: **702530** (30×25×7 mm), 3,7V 500mAh, conector
+MX1.25 / 1,25-2P. Antes de fechar a caixa, confirmar a polaridade
+(vermelho no + da placa); há baterias MX1.25 com os fios trocados.
+Atenção a formatos parecidos (ex.: 602040) e a conectores JST 2.0:
+não são o formato/conector originais.
 
 ## Instalar (flashador web)
 
