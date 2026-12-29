@@ -1,0 +1,48 @@
+diff --git a/esp32/components/muse/muse_ui.c b/esp32/components/muse/muse_ui.c
+index f082d1ca..d4cccfce 100644
+--- a/esp32/components/muse/muse_ui.c
++++ b/esp32/components/muse/muse_ui.c
+@@ -5180,12 +5180,13 @@ static void drawer_root_cb(lv_event_t *e)
+ }
+ static lv_obj_t *drawer_build(lv_obj_t *root)
+ {
+-    static const struct { const char *icon; const char *label; int mode; uint32_t color; } tiles[10] = {
+-        {LV_SYMBOL_EYE_OPEN, "Flashlight", 1, 0xf2c14e}, {LV_SYMBOL_VOLUME_MAX, "Noise", 2, 0x4ec9f2},
+-        {LV_SYMBOL_UP, "Steps", 3, 0x7ee08a},            {LV_SYMBOL_EYE_CLOSE, "Breathing", 5, 0xb49ae0},
+-        {LV_SYMBOL_AUDIO, "Metronome", 6, 0xf28ab2},     {LV_SYMBOL_WIFI, "Radar", 8, 0x4ef2c8},
+-        {LV_SYMBOL_SETTINGS, "Diagnostics", 4, 0x9fb4c8},{LV_SYMBOL_BELL, "Timer", 9, 0xf29a4e},
+-        {LV_SYMBOL_LIST, "Apps", 11, 0x6ea8f2}, {LV_SYMBOL_IMAGE, "Camera", 12, 0xf2e14e},
++    /* muse-charm-diy: native only where WASM cannot go (CSI radar,
++     * phone camera, diagnostics, flashlight) + the WASM catalog.
++     * Noise/Steps/Breathing/Metronome/Timer live as WASM apps. */
++    static const struct { const char *icon; const char *label; int mode; uint32_t color; } tiles[5] = {
++        {LV_SYMBOL_EYE_OPEN, "Flashlight", 1, 0xf2c14e}, {LV_SYMBOL_WIFI, "Radar", 8, 0x4ef2c8},
++        {LV_SYMBOL_SETTINGS, "Diagnostics", 4, 0x9fb4c8},
++        {LV_SYMBOL_IMAGE, "Camera", 12, 0xf2e14e}, {LV_SYMBOL_LIST, "Apps", 11, 0x6ea8f2},
+     };
+     lv_obj_t *grid = lv_obj_create(root);
+     lv_obj_set_size(grid, 466, 466);
+@@ -5202,10 +5203,11 @@ static lv_obj_t *drawer_build(lv_obj_t *root)
+     /* 466x466 round, centre (233,233): 10 tiles (incl. Camera) in
+      * 3 cols x 4 rows of 80px, 8px gaps -> 256x344, origin
+      * x=(466-256)/2=105, y=72 under the title; worst corner r=207. */
+-    for (int i = 0; i < 10; i++) {
++    /* 5 native tiles, 110px, 3+2 centred; worst corner r=214. */
++    for (int i = 0; i < 5; i++) {
+         lv_obj_t *btn = lv_btn_create(grid);
+-        lv_obj_set_size(btn, 80, 80);
+-        lv_obj_set_pos(btn, 105 + (i % 3) * 88, 72 + (i / 3) * 88);
++        lv_obj_set_size(btn, 110, 110);
++        lv_obj_set_pos(btn, (i < 3 ? 58 : 118) + (i % 3) * 120, 105 + (i / 3) * 120);
+         lv_obj_set_style_radius(btn, 24, 0);
+         lv_obj_set_style_bg_color(btn, lv_color_hex(0x10161d), 0);
+         lv_obj_set_style_bg_opa(btn, LV_OPA_COVER, 0);
+@@ -5219,7 +5221,7 @@ static lv_obj_t *drawer_build(lv_obj_t *root)
+         { extern void charm_drawer_icon(lv_obj_t *, int, uint32_t);
+           charm_drawer_icon(btn, tiles[i].mode, tiles[i].color); }
+         lv_label_set_text(lbl, muse_lang_menu(tiles[i].label));
+-        lv_obj_set_width(lbl, 74); lv_label_set_long_mode(lbl, LV_LABEL_LONG_MODE_WRAP);
++        lv_obj_set_width(lbl, 100); lv_label_set_long_mode(lbl, LV_LABEL_LONG_MODE_WRAP);
+         lv_obj_set_style_text_align(lbl, LV_TEXT_ALIGN_CENTER, 0);
+         lv_obj_set_style_text_font(lbl, muse_lang_montserrat(&lv_font_montserrat_14), 0);
+         lv_obj_set_style_text_color(lbl, lv_color_hex(tiles[i].color), 0);
