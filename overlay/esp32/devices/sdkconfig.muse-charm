@@ -41,3 +41,18 @@ CONFIG_MUSE_UI_THEME=y
 # Wi-Fi CSI motion radar tool: without this esp_wifi_set_csi() fails and
 # no callbacks ever fire (radar stuck at 0).
 CONFIG_ESP_WIFI_CSI_ENABLED=y
+# Heap interno: stacks das tarefas longas do SDK em PSRAM (sessao Noise
+# 12K + keeper 6K + player 4K + tunnel TX 4K; boot/scan estacionadas).
+# Seguro nesta placa: codigo/rodata executam de PSRAM
+# (SPIRAM_FETCH_INSTRUCTIONS+RODATA no fragmento da placa), condicao do
+# Kconfig; e o perfil oficial gadget da mesma placa
+# (sdkconfig.muse-waveshare-s3-175c-gadget) ja o liga. Tarefas que mapeiam
+# flash (OTA, verify, bug report, consola) ficam internas no SDK; a nossa
+# stack OTA continua reservada estatica interna (patch 0007) e
+# charm_ota/cat_install (escrevem NVS/LittleFS) nao vao para PSRAM.
+# Sem isto o heap interno fica ~12K livres e o avatar sync (reserva 48K)
+# fica "Waiting (busy)" para sempre.
+CONFIG_MUSE_STACKS_IN_PSRAM=y
+# Buffers estaticos avatar/audio/legendas em PSRAM (~30K). Ja selecionado
+# por realtime/AEC; explicito para nao depender deles.
+CONFIG_MUSE_STATIC_BUFFERS_IN_PSRAM=y
