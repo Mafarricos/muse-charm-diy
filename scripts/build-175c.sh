@@ -35,7 +35,7 @@ command -v idf.py >/dev/null || {
     exit 1
 }
 
-DEFAULTS="sdkconfig.defaults;devices/sdkconfig.muse;devices/sdkconfig.muse-waveshare-s3-175c"
+DEFAULTS="sdkconfig.defaults;devices/sdkconfig.muse;devices/sdkconfig.muse-waveshare-s3-175c;devices/sdkconfig.muse-charm"
 BUILD_DIR="build-175c"
 if [ "${GOOGLE_TTS:-1}" = "1" ]; then
     DEFAULTS="$DEFAULTS;devices/sdkconfig.muse-charm-google-tts"
@@ -54,7 +54,7 @@ if [ "${APPS:-1}" = "1" ]; then
     BUILD_DIR="$BUILD_DIR-apps"
 fi
 if [ "${AVATAR:-1}" = "1" ]; then
-    DEFAULTS="$DEFAULTS;devices/sdkconfig.muse-avatar-rendering"
+    DEFAULTS="$DEFAULTS;devices/sdkconfig.muse-avatar-rendering;devices/sdkconfig.muse-avatar-sync"
     BUILD_DIR="$BUILD_DIR-avatar"
 fi
 if [ "${WIFI_PORTAL:-1}" = "1" ]; then

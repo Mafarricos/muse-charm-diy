@@ -1,153 +1,158 @@
-# Muse Charm DIY — Waveshare ESP32-S3-Touch-AMOLED-1.75C com voz (Google TTS)
+English · **[Português (pt-PT)](README.pt-PT.md)**
 
-Projeto para transformar a placa **Waveshare ESP32-S3-Touch-AMOLED-1.75C**
-(ESP32-S3R8, AMOLED redondo 1,75" 466×466 touch, caixa CNC de alumínio,
-dual-microfone com cancelamento de eco, altifalante, IMU QMI8658,
-AXP2101, bateria MX1.25) num "Muse Charm" caseiro, usando o
-[Muse Gadget SDK oficial](https://github.com/facebookincubator/muse-gadget-sdk)
-e acrescentando-lhe **resposta falada** via Google Translate TTS.
+# Muse Charm DIY — Waveshare ESP32-S3-Touch-AMOLED-1.75C with voice (Google TTS)
 
-## Comprar a placa
+A project to turn the **Waveshare ESP32-S3-Touch-AMOLED-1.75C** board
+(ESP32-S3R8, round 1.75" 466×466 AMOLED touch display, CNC aluminium
+case, dual microphones with echo cancellation, speaker, QMI8658 IMU,
+AXP2101, MX1.25 battery) into a home-made "Muse Charm", using the
+[official Muse Gadget SDK](https://github.com/facebookincubator/muse-gadget-sdk)
+and adding **spoken replies** via Google Translate TTS.
 
-Waveshare ESP32-S3-Touch-AMOLED-1.75C: https://link.amazon/B05M6wA8R
-A bateria pode vir incluída ou ser comprada à parte, conforme o
-vendedor; sem bateria funciona ligada por USB-C. Formato exato da
-bateria original: **702530** (30×25×7 mm), 3,7V 500mAh, conector
-MX1.25 / 1,25-2P. Antes de fechar a caixa, confirmar a polaridade
-(vermelho no + da placa); há baterias MX1.25 com os fios trocados.
-Atenção a formatos parecidos (ex.: 602040) e a conectores JST 2.0:
-não são o formato/conector originais.
+## Buying the board
 
-## Instalar (flashador web)
+Complete board with battery included (the one ordered):
+AliExpress https://a.aliexpress.com/_bM3FCIQC or Mauser (Waveshare
+33691) https://mauser.pt/095-9590/waveshare-33691-kit-desenvolvimento-esp32-s3-com-ecra-amoled-1-75
+Amazon alternative: https://link.amazon/B05M6wA8R — there the battery
+is bought separately. Without a battery it runs on USB-C. Exact
+original battery format: **702530** (30×25×7 mm), 3.7V 500mAh,
+MX1.25 / 1.25-2P connector. Before closing the case, check the
+polarity (red on the board's +); some MX1.25 batteries have reversed
+wires. Watch out for similar formats (e.g. 602040) and JST 2.0
+connectors: they are not the original format/connector.
 
-Placa por USB-C ao computador, abrir
-**https://mafarricos.github.io/muse-charm-diy/** em Chrome/Edge,
-«Instalar firmware» e escolher a porta. Depois emparelhar na app Muse
-(Settings > Devices > Developer mode > Allow community devices) e
-ligar o Wi-Fi 2,4 GHz em Settings > Wi-Fi > Set up with phone (QR).
-Antes de emparelhar, gerar o token do SDK em
-https://gadgets.muse.ai/settings/sdk-tokens e dá-lo à placa por
-serial: `>sdk_token=O_TEU_TOKEN` (responde `@sdk_token ok` e reinicia;
-fica na NVS, nunca no repo). Toque = chamada de voz ao vivo; segurar
-= nota de voz com TTS pt-PT.
-Updates chegam sozinhos por OTA. Guia completo para agentes/humanos:
+## Install (web flasher)
+
+Board on USB-C to your computer, open
+**https://mafarricos.github.io/muse-charm-diy/** in Chrome/Edge,
+"Install firmware" and pick the port. Then pair in the Muse app
+(Settings > Devices > Developer mode > Allow community devices) and
+join 2.4 GHz Wi-Fi in Settings > Wi-Fi > Set up with phone (QR).
+Before pairing, generate an SDK token at
+https://gadgets.muse.ai/settings/sdk-tokens and give it to the board
+over serial: `>sdk_token=YOUR_TOKEN` (replies `@sdk_token ok` and
+reboots; stored in NVS, never in the repo). Tap = live voice call;
+hold = voice note with pt-PT TTS.
+Updates arrive on their own over OTA. Full guide for agents/humans:
 [AGENTS.md](AGENTS.md).
 
-## Porquê este repo existe
+## Why this repo exists
 
-No SDK oficial, o push-to-talk envia a nota de voz, o Muse transcreve e
-responde **em texto/legendas** — a resposta falada não é de origem. O SDK
-expõe, porém, um hook próprio para isso: `components/muse/muse_tts.h`
-define um `muse_tts_provider_t` (`start`/`read`/`state`/`cancel`) que
-recebe o texto de cada resposta e devolve MP3; o descodificador, o
-altifalante, o volume e as legendas a acompanhar já estão ligados no
-`start_tts` de `components/muse/muse_chat_session.cpp`. Este repo
-implementa esse provider com o endpoint gratuito e sem chave
-`translate_tts` da Google.
+In the official SDK, push-to-talk sends the voice note, Muse
+transcribes it and replies **in text/captions** — spoken replies are
+not built in. The SDK does, however, expose a hook for exactly that:
+`components/muse/muse_tts.h` defines a `muse_tts_provider_t`
+(`start`/`read`/`state`/`cancel`) that receives each reply's text and
+returns MP3; the decoder, speaker, volume and accompanying captions
+are already wired up in `start_tts` in
+`components/muse/muse_chat_session.cpp`. This repo implements that
+provider with Google's free, keyless `translate_tts` endpoint.
 
-## Como está organizado (overlay, não fork)
+## How it is organised (overlay, not a fork)
 
-Em vez de copiar o SDK inteiro, este repo guarda só o que é nosso e
-aplica-o sobre um clone limpo do SDK. Assim, atualizar o SDK é
-`git pull` + reaplicar, e a diferença face ao oficial lê-se em minutos.
+Instead of copying the whole SDK, this repo keeps only what is ours
+and applies it over a clean SDK clone. Updating the SDK is therefore
+`git pull` + reapply, and the difference from the official SDK reads
+in minutes.
 
 ```
-overlay/esp32/main/google_tts.c        provider TTS (tarefa de fetch + ring buffer)
+overlay/esp32/main/google_tts.c        TTS provider (fetch task + ring buffer)
 overlay/esp32/main/google_tts.h
-overlay/esp32/main/google_tts_text.c   chunking/URL (sem ESP-IDF, testável no host)
+overlay/esp32/main/google_tts_text.c   chunking/URL (no ESP-IDF, host-testable)
 overlay/esp32/main/google_tts_text.h
-overlay/esp32/devices/sdkconfig.muse-charm-google-tts   liga o TTS (pt-PT)
-patches/0001-register-google-tts.patch 3 pontos de ligação no SDK:
-                                       CMakeLists, Kconfig, registo no app_main
-scripts/apply-overlay.sh               clona o SDK + copia overlay + aplica patch
-scripts/build-175c.sh                  compila/grava para a 1.75C
-tests/                                 testes de host da lógica de texto
-docs/checklist-chegada.md              o que testar quando a placa chegar
-secrets.example                        onde vive o token (fora do repo)
+overlay/esp32/devices/sdkconfig.muse-charm-google-tts   enables TTS (pt-PT)
+patches/0001-register-google-tts.patch 3 wiring points in the SDK:
+                                       CMakeLists, Kconfig, registration in app_main
+scripts/apply-overlay.sh               clones the SDK + copies overlay + applies patch
+scripts/build-175c.sh                  builds/flashes for the 1.75C
+tests/                                 host tests for the text logic
+docs/checklist-chegada.md              what to test when the board arrives
+secrets.example                        where the token lives (outside the repo)
 ```
 
-## Como o TTS funciona
+## How the TTS works
 
-1. O Muse responde em texto; a sessão chama `start(texto)`.
-2. O texto é partido em pedaços de **≤180 caracteres** (o endpoint aceita
-   ~200 por pedido), cortando preferencialmente no fim de frases.
-3. Uma tarefa própria faz GET a cada pedaço:
+1. Muse replies in text; the session calls `start(text)`.
+2. The text is split into chunks of **≤180 characters** (the endpoint
+   accepts ~200 per request), preferably cutting at sentence ends.
+3. A dedicated task GETs each chunk:
    `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=pt-PT&q=…`
-   e empurra o MP3 para um ring buffer de 128 KB em PSRAM.
-4. A sessão lê o MP3 à medida que chega e toca-o no altifalante, com as
-   legendas a acompanhar. MP3 de pedaços consecutivos concatena-se como
-   um stream só.
-5. Se o fetch falhar antes de haver áudio (sem rede, HTTP 429, etc.), a
-   resposta aparece em silêncio, como no SDK de origem. Nunca fica preso.
+   and pushes the MP3 into a 128 KB ring buffer in PSRAM.
+4. The session reads the MP3 as it arrives and plays it on the
+   speaker, with captions alongside. MP3 from consecutive chunks
+   concatenates as a single stream.
+5. If the fetch fails before any audio (no network, HTTP 429, etc.),
+   the reply shows silently, as in the stock SDK. It never hangs.
 
-### Ativar / desativar
+### Enable / disable
 
-- **Ligado:** compilar com o overlay `sdkconfig.muse-charm-google-tts`
-  (é o que `scripts/build-175c.sh` faz por omissão).
-- **Desligado:** `GOOGLE_TTS=0 scripts/build-175c.sh` compila o SDK
-  oficial sem voz, ou retirar o overlay do comando `idf.py`.
+- **On:** build with the `sdkconfig.muse-charm-google-tts` overlay
+  (what `scripts/build-175c.sh` does by default).
+- **Off:** `GOOGLE_TTS=0 scripts/build-175c.sh` builds the official
+  SDK without voice, or drop the overlay from the `idf.py` command.
 - **Live voice (experimental):** `REALTIME=1 scripts/build-175c.sh`
-  junta o overlay oficial `sdkconfig.muse-realtime-voice`: toque no
-  botão inicia chamada ao vivo com voz nativa do Muse, segurar
-  continua nota de voz (legendas/TTS). Mic desligado enquanto o Muse
-  fala; chamada cai após 45 s de silêncio ou 15 min.
-- **Outra língua/voz:** `CONFIG_MUSE_GOOGLE_TTS_LANG` no overlay
-  (ex.: `"pt-BR"`). Verificado a 2026-12-19: `tl=pt-PT` devolve uma voz
-  europeia distinta de `pt`/`pt-BR`.
+  adds the official `sdkconfig.muse-realtime-voice` overlay: tapping
+  the button starts a live call with Muse's native voice, holding
+  still sends a voice note (captions/TTS). Mic is off while Muse
+  speaks; the call drops after 45 s of silence or 15 min.
+- **Another language/voice:** `CONFIG_MUSE_GOOGLE_TTS_LANG` in the
+  overlay (e.g. `"pt-BR"`). Verified 2026-12-19: `tl=pt-PT` returns a
+  European voice distinct from `pt`/`pt-BR`.
 
-## ⚠️ Privacidade
+## ⚠️ Privacy
 
-Com o TTS ligado, **o texto completo de cada resposta do Muse sai da
-placa para a Google** (é assim que o endpoint funciona; não há chave nem
-conta, mas há o IP e o texto). Não uses isto para respostas com dados
-sensíveis, e diz isso no vídeo se o mostrares. Sem o overlay, nada sai:
-as respostas ficam só em legendas.
+With TTS on, **the full text of every Muse reply leaves the board to
+Google** (that is how the endpoint works; no key or account, but there
+is the IP and the text). Do not use it for replies with sensitive
+data, and say so in the video if you show it. Without the overlay,
+nothing leaves: replies stay as captions only.
 
-## Limites conhecidos
+## Known limits
 
-- **Endpoint não oficial:** `translate_tts` não é uma API pública da
-  Google; pode mudar, limitar (HTTP 429) ou desaparecer sem aviso. Para
-  uso a sério, o caminho suportado seria Google Cloud TTS (com chave e
-  faturação) ou ElevenLabs — ambos cabem no mesmo provider.
-- **Latência:** há um pedido HTTPS por pedaço de ~180 caracteres; a
-  primeira palavra demora tipicamente 0,5–2 s depois de a resposta
-  chegar. Respostas longas começam a falar antes de o resto chegar
-  (streaming), mas pode haver pausas entre pedaços em redes fracas.
-- **Voz:** é a voz do Google Translate, não uma voz natural premium;
-  números, siglas e inglês misturado podem sair mal pronunciados.
-  Pedir respostas curtas ("responde numa frase") ajuda muito.
-- **Só push-to-talk:** respostas a turnos escritos (consola) não são
-  faladas — é o comportamento do SDK, não deste overlay.
-- **Wi-Fi 2,4 GHz** e internet são precisos tanto para o Muse como
-  para o TTS.
+- **Unofficial endpoint:** `translate_tts` is not a public Google
+  API; it can change, rate-limit (HTTP 429) or disappear without
+  notice. For serious use, the supported path would be Google Cloud
+  TTS (key + billing) or ElevenLabs — both fit the same provider.
+- **Latency:** one HTTPS request per ~180-character chunk; the first
+  word typically comes 0.5–2 s after the reply arrives. Long replies
+  start speaking before the rest arrives (streaming), but there may
+  be pauses between chunks on weak networks.
+- **Voice:** it is the Google Translate voice, not a premium natural
+  voice; numbers, acronyms and mixed English may come out
+  mispronounced. Asking for short replies ("answer in one sentence")
+  helps a lot.
+- **Push-to-talk only:** replies to typed turns (console) are not
+  spoken — that is SDK behaviour, not this overlay's.
+- **2.4 GHz Wi-Fi** and internet are needed for both Muse and TTS.
 
-## Compilar e gravar
+## Build and flash
 
-Pré-requisitos: **ESP-IDF v6.0.3** (a versão que o SDK pede; outras não
-são suportadas), cabo USB-C de dados e um **token do SDK** de
-[gadgets.muse.ai](https://gadgets.muse.ai/settings/sdk-tokens)
-guardado fora do repo (ver `secrets.example`).
+Prerequisites: **ESP-IDF v6.0.3** (the version the SDK asks for;
+others are not supported), a USB-C data cable and an **SDK token**
+from [gadgets.muse.ai](https://gadgets.muse.ai/settings/sdk-tokens)
+kept outside the repo (see `secrets.example`).
 
 ```sh
-# 1. Instalar o ESP-IDF v6.0.3 (uma vez; instruções do SDK)
+# 1. Install ESP-IDF v6.0.3 (once; SDK instructions)
 git clone -b v6.0.3 --recursive https://github.com/espressif/esp-idf.git ~/esp/esp-idf-v6
 ~/esp/esp-idf-v6/install.sh esp32s3
-. ~/esp/esp-idf-v6/export.sh        # em cada terminal novo
+. ~/esp/esp-idf-v6/export.sh        # in every new terminal
 
-# 2. Clonar o SDK e aplicar o overlay
+# 2. Clone the SDK and apply the overlay
 scripts/apply-overlay.sh
 
-# 3. Compilar para a 1.75C (com TTS)
+# 3. Build for the 1.75C (with TTS)
 scripts/build-175c.sh
 
-# 4. Gravar e ver o log (ajusta a porta)
+# 4. Flash and watch the log (adjust the port)
 scripts/build-175c.sh flash /dev/ttyACM0
 ```
 
-Por baixo, a compilação é o comando manual do SDK para esta placa
-(`devices/README.md`: overlays `sdkconfig.muse` +
-`sdkconfig.muse-waveshare-s3-175c`, "by hand"), com o nosso overlay no
-fim:
+Under the hood, the build is the SDK's manual command for this board
+(`devices/README.md`: `sdkconfig.muse` +
+`sdkconfig.muse-waveshare-s3-175c` overlays, "by hand"), with our
+overlay last:
 
 ```sh
 cd muse-gadget-sdk/esp32
@@ -157,59 +162,112 @@ idf.py -B build-175c-google-tts -DIDF_TARGET=esp32s3 \
   build
 ```
 
-Alternativa sem compilar: o **web flasher** do SDK grava o firmware
-oficial (sem TTS) e trata do token — bom para validar a placa e o
-emparelhamento antes de compilar a versão com voz.
+No-build alternative: the SDK's **web flasher** flashes the official
+firmware (no TTS) and handles the token — good for validating the
+board and pairing before building the voice version.
 
-## Emparelhar
+## Pairing
 
-1. Na app Muse: **Settings > Devices > Developer mode > Allow community
-   devices**, depois **Settings > Devices > Add Device**.
-2. O gadget aparece como `MuseGadget-XXXXXX`; confirma no ecrã/botão
-   quando ele pedir e liga-o ao Wi-Fi de casa (2,4 GHz).
-3. Botão de cima (segurar): grava a nota de voz; largar envia. A
-   resposta aparece em legendas e, com este overlay, é falada.
-4. Arrastar para cima/baixo no avatar muda o volume; zero = mudo.
+1. In the Muse app: **Settings > Devices > Developer mode > Allow
+   community devices**, then **Settings > Devices > Add Device**.
+2. The gadget shows up as `MuseGadget-XXXXXX`; confirm on
+   screen/button when asked and join your home Wi-Fi (2.4 GHz).
+3. Top button (hold): records the voice note; release sends. The
+   reply appears as captions and, with this overlay, is spoken.
+4. Dragging up/down on the avatar changes the volume; zero = mute.
 
-Nunca mostres o token em vídeo/prints. Um firmware compilado com o
-token contém-no: não partilhes o `.bin` nem a pasta de build.
+Never show the token in videos/screenshots. Firmware built with the
+token contains it: do not share the `.bin` or the build folder.
 
-## Estado de validação
+## Validation status
 
-- ✅ Lógica de texto (chunking UTF-8, URL) testada no host:
-  `tests/run.sh` — todos os testes passam.
-- ✅ `google_tts.c` passa verificação de sintaxe/tipos com stubs das
-  APIs ESP-IDF/FreeRTOS usadas.
-- ✅ Endpoint confirmado ao vivo a 2026-12-19: `tl=pt-PT` devolve MP3
-  (HTTP 200, `audio/mpeg`) com voz distinta de `pt`/`pt-BR`.
-- ✅ **Compilação completa a 2026-12-28** (ESP-IDF v6.0.3, SDK
-  `cda38d4`, `REALTIME=1`): `muse-gadget.bin` 0x261000 bytes, 41% da
-  partição livre, sem token. Patch regenerado nesse dia (o SDK
-  continua sem provider TTS de origem: "the SDK ships none"; a via
-  nativa falada é a live voice experimental).
-- ⏳ **Gravar e testar na placa** (chegou a 2026-12-28): ver
+- ✅ Text logic (UTF-8 chunking, URL) host-tested: `tests/run.sh` —
+  all tests pass.
+- ✅ `google_tts.c` passes syntax/type checking with stubs of the
+  ESP-IDF/FreeRTOS APIs used.
+- ✅ Endpoint confirmed live 2026-12-19: `tl=pt-PT` returns MP3
+  (HTTP 200, `audio/mpeg`) with a voice distinct from `pt`/`pt-BR`.
+- ✅ **Full build 2026-12-28** (ESP-IDF v6.0.3, SDK `cda38d4`,
+  `REALTIME=1`): `muse-gadget.bin` 0x261000 bytes, 41% of the
+  partition free, no token. Patch regenerated that day (the SDK
+  still ships no built-in TTS provider: "the SDK ships none"; the
+  native spoken path is the experimental live voice).
+- ⏳ **Flash and test on the board** (arrived 2026-12-28): see
   `docs/checklist-chegada.md`.
 
-## Licença
+## Licence
 
-O overlay e os scripts deste repo são código nosso, para uso do Carlos.
-O Muse Gadget SDK é da Meta, Apache-2.0, e **não** está incluído aqui —
-é clonado à parte por `scripts/apply-overlay.sh`.
+The overlay and scripts in this repo are our code, for Carlos's use.
+The Muse Gadget SDK is Meta's, Apache-2.0, and is **not** included
+here — it is cloned separately by `scripts/apply-overlay.sh`.
 
-## Línguas / traduções (comunidade)
+## Languages / translations (community)
 
-A interface vem em inglês por omissão; nas Settings, «Língua» circula
-EN + todas as línguas em `i18n/` e a escolha fica guardada na placa.
-Cada língua é um ficheiro `i18n/<código>.txt` (texto inglês <TAB>
-tradução, por secções [status]/[messages]/[menu]); no build,
-`scripts/gen-i18n.py` (chamado por `scripts/apply-overlay.sh`) deteta
-os ficheiros, gera as tabelas e o registo — sem tocar em código C.
+The interface is in English by default; in Settings, "Language"
+cycles EN + every language in `i18n/` and the choice is stored on the
+board. Each language is an `i18n/<code>.txt` file (English text <TAB>
+translation, in [status]/[messages]/[menu] sections); at build time,
+`scripts/gen-i18n.py` (called by `scripts/apply-overlay.sh`) detects
+the files, generates the tables and the registry — no C code touched.
 
-Para corrigir ou melhorar: editar o ficheiro da língua e abrir PR.
-Não mudar o lado esquerdo nem os `%s`/`%d`. Para uma língua nova:
-copiar `i18n/pt-PT.txt` para `i18n/<código>.txt` (ex.: `es.txt`,
-`fr.txt`), traduzir o lado direito e abrir PR — entra no seletor
-automaticamente no próximo firmware. Nota: os glifos da fonte cobrem
-o latim básico/ocidental (acentos como ã ç õ í é à ú); caracteres fora
-disso (ex.: cirílico, CJK) saem como caixas até haver fonte para eles.
+To fix or improve: edit the language file and open a PR. Do not
+change the left-hand side or the `%s`/`%d`. For a new language: copy
+`i18n/pt-PT.txt` to `i18n/<code>.txt` (e.g. `es.txt`, `fr.txt`),
+translate the right-hand side and open a PR — it enters the selector
+automatically in the next firmware. Note: the font glyphs cover basic/
+western Latin (accents such as ã ç õ í é à ú); characters outside
+that (e.g. Cyrillic, CJK) render as boxes until there is a font for
+them.
 
+## Extras (offline commit 2026-12-29, to validate on the board)
+
+Settings: All messages (push with captions+TTS, off by default),
+Idle clock (on by default: dim pocket clock from 30 s idle until the
+screen timeout turns the display off; needs the phone-synced time),
+Night mode (22:00–07:00, half brightness, on by default), Beta updates
+(`ota-beta.json`), Avatar reactions (shake=dizzy, sleepy Zzz,
+tickle), background Timer, Reset settings (keeps
+pairing/token/Wi-Fi/language), Flashlight, Noise meter, Steps,
+Diagnostics, Breathing, Metronome, Motion radar (Wi-Fi CSI, only
+while open). Gestures: vertical drag on the central/right avatar
+area = volume with indicator (as in the SDK); swipe down from the
+top edge (first 70 px) = tools drawer (tappable 3x3 app grid:
+Flashlight, Noise, Steps, Breathing, Metronome, Radar, Diagnostics,
+Timer, Apps), without touching the volume; Settings has a single
+"Local apps" entry opening the same grid, no per-app settings rows;
+swipe up or tap closes the tool and returns to the avatar. History:
+last-reply tile (swipe left). Battery: time remaining.
+Watchdogs on (windows from the official gadget profile); boot guard
+off for now. Avatar sync (source "My Muse" by default; if the face
+stays the built-in Jollybot, check Settings > Avatar > Source =
+My Muse, then Refresh now with Wi-Fi/phone connected), offline notes (resend), AEC barge-in
+(delay 2 chunks), Wi-Fi video (Settings > Phone camera, SDK test
+app) and UI theme enabled. BLE HID/mouse NOT included: it needs the
+standalone BLE profile, which kills Wi-Fi/OTA/realtime and creates
+bonding that then demands an encrypted link — real exclusive modes
+would need separate firmware. Internet radio, weather and guest QR
+were left out (no stream player/QR encoder/weather service for this
+board in the SDK). Accelerometer in WASM apps: `accel` device
+(see `apps/README.md`). Find my Charm: a "Find my Charm" message
+with All messages on rings/flashes for 60 s. Sound/light patterns by
+origin (the board has no vibration motor).
+
+**32 MB partitions:** 6 MB OTA slots (`partitions_charm_32mb.csv`),
+nvs/otadata at the same offsets. Existing boards need ONE USB flash
+via the web flasher; installed apps/files are lost in that migration,
+pairing/settings stay (without erasing flash). OTA as normal after
+that. Beta channel: publish `ota-beta.json` + beta binary on Pages
+(beta branch); stable stays `ota.json`.
+
+---
+
+## 👨‍💻 About Me & Acknowledgments
+
+Hi, I'm **Carlos Correia**! I'm a tech enthusiast, geek, and developer who has always been passionate about the Android TV box ecosystem. For years, I have actively advocated for and recommended certified Google TV and Android TV devices to friends, family, and the community.
+
+Building my own Muse Charm on the Waveshare ESP32-S3-Touch-AMOLED-1.75C motivated me to create this open repository — a thin, translatable overlay on the official Muse Gadget SDK, with a web flasher, OTA updates and practical extras, so anyone can build and maintain their own gadget.
+
+### Support My Work:
+If you find this project useful and want to support it:
+- 📺 **Subscribe and check out my YouTube channel:** [@Carlos___Correia](https://www.youtube.com/@Carlos___Correia)
+- ⭐ Star this repository and share it with the Muse Gadget community!

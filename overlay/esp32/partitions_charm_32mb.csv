@@ -1,0 +1,16 @@
+# muse-charm-diy: 32 MB table for the Waveshare 1.75C.
+# nvs/otadata/phy_init keep the SDK offsets (pairing/settings survive a
+# USB reflash that does not erase flash); OTA slots grow 4M -> 6M.
+# Migrating from the 16 MB table needs ONE USB flash (web flasher);
+# installed apps/files are lost in the move. OTA after that is normal.
+# Name,    Type, SubType, Offset,   Size,    Flags
+nvs,       data, nvs,     0x11000,  0xC000,
+otadata,   data, ota,     0x1D000,  0x2000,
+phy_init,  data, phy,     0x1F000,  0x1000,
+ota_0,     app,  ota_0,   0x20000,  6M,
+ota_1,     app,  ota_1,   0x620000, 6M,
+prod_data, data, 0x40,    0xC20000, 0x1000,
+prod_bak,  data, 0x41,    0xC21000, 0x1000,
+apps,      data, littlefs, 0xC30000, 4M,
+files,     data, littlefs, 0x1030000, 8M,
+mg_queue,  data, 0x4D,    0x1830000, 0x7D0000,
