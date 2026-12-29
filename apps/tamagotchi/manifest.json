@@ -1,0 +1,1 @@
+{"name": "tamagotchi", "desc": "Bichinho virtual com fome, tédio, sujidade e sono guardados; alimentar, brincar, limpar e virar a placa para baixo para dormir.", "requires": [], "uses": ["accel", "speaker", "vibration"]}

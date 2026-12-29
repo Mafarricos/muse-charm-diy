@@ -1,0 +1,1 @@
+{"name": "morse", "desc": "Treino de Morse: ouvir e escolher a letra, e chave de toque curto/longo que descodifica. Ideia nova.", "requires": [], "uses": ["speaker", "vibration"]}

@@ -1,0 +1,1 @@
+{"name": "respirar", "desc": "Respiração guiada com círculo a expandir/contrair e padrões 4-4-6, caixa e 4-7-8; aviso com som e ecrã. Ideia nova.", "requires": [], "uses": ["speaker", "vibration"]}

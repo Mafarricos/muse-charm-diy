@@ -1,0 +1,1 @@
+{"name": "sismografo", "desc": "Gráfico ao vivo da magnitude do acelerómetro com pico da sessão e limiar de tremor. Ideia nova.", "requires": ["accel"], "uses": ["speaker", "vibration"]}

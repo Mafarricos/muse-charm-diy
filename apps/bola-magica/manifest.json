@@ -1,0 +1,1 @@
+{"name": "bola-magica", "desc": "Bola mágica em pt-PT: pensa na pergunta, abana a placa ou toca. Ideia nova.", "requires": [], "uses": ["accel", "speaker"]}

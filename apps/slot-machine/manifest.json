@@ -1,0 +1,1 @@
+{"name": "slot-machine", "desc": "Caça-níqueis de 3 rolos com créditos guardados e tabela de prémios; toque gira.", "requires": [], "uses": ["speaker", "vibration"]}

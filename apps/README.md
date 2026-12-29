@@ -5,7 +5,14 @@ Apps WebAssembly para a sandbox «Run apps» do Muse Gadget SDK
 fixa em `scripts/apply-overlay.sh`). O firmware já compila com apps
 ligadas por omissão (`APPS=1` em `scripts/build-175c.sh`, que junta
 `devices/sdkconfig.muse-apps`); é preciso ativar «Run apps» nas
-Settings da placa.
+Settings da placa. As mini apps abrem pelo tile **Apps** da gaveta
+de ferramentas e pela entrada **«Apps locais»** nas Definições.
+Cada app tem pasta com `manifest.json` (nome, descrição, permissões
+`requires`/`uses`, formato do catálogo da main) e fonte `app.c` com o
+manifesto embebido que o build verifica. Apps, vídeo e HID são modos
+exclusivos: nunca em simultâneo. O `apps/timer/manifest.json` vindo
+do pacote de extras do firmware corresponde ao temporizador que vive
+dentro do `cronometro`.
 
 Critério: funcionalidades práticas e úteis primeiro, depois a lista
 completa de ideias da comunidade e ideias próprias adicionais.
@@ -101,9 +108,10 @@ python3 tools/muse/app.py --list
 python3 tools/muse/app.py --run pomodoro
 ```
 
-Ou, sem cabo, pedindo ao Muse da placa para instalar a partir da VM
-(`app.install`), depois de lá pôr o `.wasm`. As apps instaladas
-aparecem no launcher «Apps» nas Settings.
+Ou, sem cabo, pedindo ao Muse da placa por voz/chat («instala a app
+Pomodoro do catálogo») ou via `app.install` a partir da VM, depois de
+lá pôr o `.wasm`. As apps instaladas abrem pelo tile Apps da gaveta
+de ferramentas e por «Apps locais» nas Definições.
 
 ## O que a API permite — e o que não permite
 

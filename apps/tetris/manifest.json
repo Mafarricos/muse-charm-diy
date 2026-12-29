@@ -1,0 +1,1 @@
+{"name": "tetris", "desc": "Tetris 10x20 com saco de 7, peça seguinte e fantasma, linhas, níveis e recorde guardado.", "requires": [], "uses": ["speaker"]}

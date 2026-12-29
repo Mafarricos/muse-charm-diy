@@ -1,0 +1,1 @@
+{"name": "equilibrio", "desc": "Bola a equilibrar com o acelerómetro até ao alvo; pontos, tempo extra e recorde guardado. Aviso com som e ecrã.", "requires": ["accel"], "uses": ["speaker", "vibration"]}

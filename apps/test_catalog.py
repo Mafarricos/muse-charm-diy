@@ -33,6 +33,16 @@ for entry in catalog["apps"]:
     for perm in ("chat.read", "chat.send", "files.home", "files.gadget"):
         if perm in manifest.get("uses", []) and perm not in entry["permissions"]:
             errors.append(f"{name}: permissão {perm} não declarada no catálogo")
+    mf = APPS / name / "manifest.json"
+    if not mf.exists():
+        errors.append(f"{name}: falta manifest.json")
+    else:
+        mj = json.loads(mf.read_text(encoding="utf-8"))
+        if mj.get("name") != name:
+            errors.append(f"{name}: manifest.json diz {mj.get('name')!r}")
+        for key in ("requires", "uses"):
+            if sorted(mj.get(key, [])) != sorted(entry["devices"][key]):
+                errors.append(f"{name}: manifest.json {key} diverge do catálogo")
 for d in APPS.iterdir():
     if (d / "app.c").exists() and d.name not in seen:
         errors.append(f"{d.name}: app sem entrada no catálogo")

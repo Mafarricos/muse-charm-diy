@@ -1,0 +1,1 @@
+{"name": "passos", "desc": "Contador de passos com meta diária ajustável e total do dia guardado. Ideia nova.", "requires": ["steps"], "uses": ["speaker", "vibration"]}

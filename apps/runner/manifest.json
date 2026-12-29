@@ -1,0 +1,1 @@
+{"name": "runner", "desc": "Corredor infinito: toque salta (duplo salto), obstáculos, velocidade crescente e recorde guardado.", "requires": [], "uses": ["speaker"]}
