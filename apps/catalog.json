@@ -1,1 +1,431 @@
-{"api":"1.5","apps":[{"color":"red","description":"25 min de foco e 5 de pausa (15 a cada 4 ciclos); toque pausa/retoma, arrastar muda a duração do foco, ciclos guardados.","devices":{"requires":[],"uses":["vibration","speaker"]},"icon":"timer","name":"pomodoro","permissions":[],"title":"Pomodoro"},{"color":"teal","description":"Nível de bolha com o acelerómetro, graus de roll/pitch e calibração do zero guardada.","devices":{"requires":["accel"],"uses":["orientation"]},"icon":"target","name":"nivel-bolha","permissions":[],"title":"Nível"},{"color":"purple","description":"Dado de 6 faces com pintas e moeda cara/coroa; toque ou abana a placa para lançar.","devices":{"requires":[],"uses":["accel"]},"icon":"dice","name":"dados-moeda","permissions":[],"title":"Dados"},{"color":"blue","description":"Cronómetro com voltas e temporizador com presets de 1/5/10/15 min, vibração e apito no fim.","devices":{"requires":[],"uses":["vibration","speaker"]},"icon":"clock","name":"cronometro","permissions":[],"title":"Cronómetro"},{"color":"orange","description":"40 a 208 BPM, compassos 2/3/4/6 com acento no primeiro tempo, som e pulso visual.","devices":{"requires":[],"uses":["speaker"]},"icon":"music","name":"metronomo","permissions":[],"title":"Metrónomo"},{"color":"green","description":"Repete a sequência de cores e sons; acelera a cada nível e guarda o recorde.","devices":{"requires":[],"uses":["speaker"]},"icon":"game","name":"simon","permissions":[],"title":"Simon"},{"color":"yellow","description":"Espera pelo verde e toca; mede o tempo de reação e guarda o melhor.","devices":{"requires":[],"uses":[]},"icon":"bolt","name":"reflexos","permissions":[],"title":"Reflexos"}],"sdk_pin":"cda38d43"}
+{
+ "api": "1.5",
+ "sdk_pin": "cda38d43",
+ "apps": [
+  {
+   "name": "pomodoro",
+   "title": "Pomodoro",
+   "icon": "timer",
+   "color": "red",
+   "description": "25 min de foco e 5 de pausa (15 a cada 4 ciclos); toque pausa/retoma, arrastar muda a duração do foco, ciclos guardados. Aviso com som e ecrã.",
+   "permissions": [],
+   "devices": {
+    "requires": [],
+    "uses": [
+     "vibration",
+     "speaker"
+    ]
+   }
+  },
+  {
+   "name": "nivel-bolha",
+   "title": "NÃ­vel",
+   "icon": "target",
+   "color": "teal",
+   "description": "Nível de bolha com o acelerómetro, graus de roll/pitch e calibração do zero guardada.",
+   "permissions": [],
+   "devices": {
+    "requires": [
+     "accel"
+    ],
+    "uses": [
+     "orientation"
+    ]
+   }
+  },
+  {
+   "name": "dados-moeda",
+   "title": "Dados",
+   "icon": "dice",
+   "color": "purple",
+   "description": "Dado de 6 faces com pintas e moeda cara/coroa; toque ou abana a placa para lançar.",
+   "permissions": [],
+   "devices": {
+    "requires": [],
+    "uses": [
+     "accel"
+    ]
+   }
+  },
+  {
+   "name": "cronometro",
+   "title": "CronÃ³metro",
+   "icon": "clock",
+   "color": "blue",
+   "description": "Cronómetro com voltas e temporizador com presets de 1/5/10/15 min; aviso com som e ecrã no fim.",
+   "permissions": [],
+   "devices": {
+    "requires": [],
+    "uses": [
+     "vibration",
+     "speaker"
+    ]
+   }
+  },
+  {
+   "name": "metronomo",
+   "title": "MetrÃ³nomo",
+   "icon": "music",
+   "color": "orange",
+   "description": "40 a 208 BPM, compassos 2/3/4/6 com acento no primeiro tempo, som e pulso visual.",
+   "permissions": [],
+   "devices": {
+    "requires": [],
+    "uses": [
+     "speaker"
+    ]
+   }
+  },
+  {
+   "name": "simon",
+   "title": "Simon",
+   "icon": "game",
+   "color": "green",
+   "description": "Repete a sequência de cores e sons; acelera a cada nível e guarda o recorde.",
+   "permissions": [],
+   "devices": {
+    "requires": [],
+    "uses": [
+     "speaker"
+    ]
+   }
+  },
+  {
+   "name": "reflexos",
+   "title": "Reflexos",
+   "icon": "bolt",
+   "color": "yellow",
+   "description": "Espera pelo verde e toca; mede o tempo de reação e guarda o melhor.",
+   "permissions": [],
+   "devices": {
+    "requires": [],
+    "uses": []
+   }
+  },
+  {
+   "name": "snow-globe",
+   "title": "Globo de neve",
+   "icon": "game",
+   "color": "blue",
+   "description": "Globo de neve com ~120 flocos: a gravidade segue a inclinação da placa e abanar levanta a neve.",
+   "permissions": [],
+   "devices": {
+    "requires": [
+     "accel"
+    ],
+    "uses": []
+   }
+  },
+  {
+   "name": "tamagotchi",
+   "title": "Bichinho",
+   "icon": "game",
+   "color": "green",
+   "description": "Bichinho virtual com fome, tédio, sujidade e sono guardados; alimentar, brincar, limpar e virar a placa para baixo para dormir.",
+   "permissions": [],
+   "devices": {
+    "requires": [],
+    "uses": [
+     "accel",
+     "speaker",
+     "vibration"
+    ]
+   }
+  },
+  {
+   "name": "radar-dragonball",
+   "title": "Radar",
+   "icon": "target",
+   "color": "green",
+   "description": "Radar circular estilo Dragon Ball com varrimento, bip e zoom; brincadeira visual, sem GPS nem posição real.",
+   "permissions": [],
+   "devices": {
+    "requires": [],
+    "uses": [
+     "speaker"
+    ]
+   }
+  },
+  {
+   "name": "slot-machine",
+   "title": "Slot",
+   "icon": "game",
+   "color": "yellow",
+   "description": "Caça-níqueis de 3 rolos com créditos guardados e tabela de prémios; toque gira.",
+   "permissions": [],
+   "devices": {
+    "requires": [],
+    "uses": [
+     "speaker",
+     "vibration"
+    ]
+   }
+  },
+  {
+   "name": "gyre",
+   "title": "Gyre",
+   "icon": "game",
+   "color": "purple",
+   "description": "Shooter circular: nave no centro, inimigos vêm da borda, tocar/arrastar aponta e dispara; recorde guardado.",
+   "permissions": [],
+   "devices": {
+    "requires": [],
+    "uses": [
+     "speaker",
+     "vibration"
+    ]
+   }
+  },
+  {
+   "name": "runner",
+   "title": "Corredor",
+   "icon": "bolt",
+   "color": "orange",
+   "description": "Corredor infinito: toque salta (duplo salto), obstáculos, velocidade crescente e recorde guardado.",
+   "permissions": [],
+   "devices": {
+    "requires": [],
+    "uses": [
+     "speaker"
+    ]
+   }
+  },
+  {
+   "name": "flappy",
+   "title": "PÃ¡ssaro",
+   "icon": "game",
+   "color": "blue",
+   "description": "Pássaro entre canos: toque bate a asa, um ponto por cano, recorde guardado.",
+   "permissions": [],
+   "devices": {
+    "requires": [],
+    "uses": [
+     "speaker"
+    ]
+   }
+  },
+  {
+   "name": "equilibrio",
+   "title": "EquilÃ­brio",
+   "icon": "target",
+   "color": "teal",
+   "description": "Bola a equilibrar com o acelerómetro até ao alvo; pontos, tempo extra e recorde guardado. Aviso com som e ecrã.",
+   "permissions": [],
+   "devices": {
+    "requires": [
+     "accel"
+    ],
+    "uses": [
+     "speaker",
+     "vibration"
+    ]
+   }
+  },
+  {
+   "name": "snake",
+   "title": "Snake",
+   "icon": "game",
+   "color": "green",
+   "description": "Cobra clássica em grelha 16x16, gestos ou toque nos lados, recorde guardado.",
+   "permissions": [],
+   "devices": {
+    "requires": [],
+    "uses": [
+     "speaker"
+    ]
+   }
+  },
+  {
+   "name": "pong",
+   "title": "Pong",
+   "icon": "game",
+   "color": "blue",
+   "description": "Pong contra IA: arrasta a raquete na vertical, primeiro a 7 ganha.",
+   "permissions": [],
+   "devices": {
+    "requires": [],
+    "uses": [
+     "speaker"
+    ]
+   }
+  },
+  {
+   "name": "invaders",
+   "title": "Invasores",
+   "icon": "game",
+   "color": "purple",
+   "description": "Invasores a descer e a disparar; arrasta a nave, tiro automático, vidas, níveis e recorde guardado.",
+   "permissions": [],
+   "devices": {
+    "requires": [],
+    "uses": [
+     "speaker",
+     "vibration"
+    ]
+   }
+  },
+  {
+   "name": "jogo-2048",
+   "title": "2048",
+   "icon": "game",
+   "color": "orange",
+   "description": "2048 clássico: desliza para fundir peças, pontos e recorde guardado.",
+   "permissions": [],
+   "devices": {
+    "requires": [],
+    "uses": [
+     "speaker"
+    ]
+   }
+  },
+  {
+   "name": "tetris",
+   "title": "Tetris",
+   "icon": "game",
+   "color": "purple",
+   "description": "Tetris 10x20 com saco de 7, peça seguinte e fantasma, linhas, níveis e recorde guardado.",
+   "permissions": [],
+   "devices": {
+    "requires": [],
+    "uses": [
+     "speaker"
+    ]
+   }
+  },
+  {
+   "name": "ruido",
+   "title": "RuÃ­do",
+   "icon": "music",
+   "color": "blue",
+   "description": "Ruído branco, rosa e castanho gerado na app em loop contínuo, volume e temporizador de desligar.",
+   "permissions": [],
+   "devices": {
+    "requires": [],
+    "uses": [
+     "speaker"
+    ]
+   }
+  },
+  {
+   "name": "respirar",
+   "title": "Respirar",
+   "icon": "target",
+   "color": "teal",
+   "description": "Respiração guiada com círculo a expandir/contrair e padrões 4-4-6, caixa e 4-7-8; aviso com som e ecrã. Ideia nova.",
+   "permissions": [],
+   "devices": {
+    "requires": [],
+    "uses": [
+     "speaker",
+     "vibration"
+    ]
+   }
+  },
+  {
+   "name": "passos",
+   "title": "Passos",
+   "icon": "bolt",
+   "color": "green",
+   "description": "Contador de passos com meta diária ajustável e total do dia guardado. Ideia nova.",
+   "permissions": [],
+   "devices": {
+    "requires": [
+     "steps"
+    ],
+    "uses": [
+     "speaker",
+     "vibration"
+    ]
+   }
+  },
+  {
+   "name": "bola-magica",
+   "title": "Bola MÃ¡gica",
+   "icon": "dice",
+   "color": "purple",
+   "description": "Bola mágica em pt-PT: pensa na pergunta, abana a placa ou toca. Ideia nova.",
+   "permissions": [],
+   "devices": {
+    "requires": [],
+    "uses": [
+     "accel",
+     "speaker"
+    ]
+   }
+  },
+  {
+   "name": "tabata",
+   "title": "Tabata",
+   "icon": "timer",
+   "color": "orange",
+   "description": "HIIT por intervalos com presets, rondas e aviso com som e ecrã nas transições. Ideia nova.",
+   "permissions": [],
+   "devices": {
+    "requires": [],
+    "uses": [
+     "vibration",
+     "speaker"
+    ]
+   }
+  },
+  {
+   "name": "morse",
+   "title": "Morse",
+   "icon": "music",
+   "color": "blue",
+   "description": "Treino de Morse: ouvir e escolher a letra, e chave de toque curto/longo que descodifica. Ideia nova.",
+   "permissions": [],
+   "devices": {
+    "requires": [],
+    "uses": [
+     "speaker",
+     "vibration"
+    ]
+   }
+  },
+  {
+   "name": "sismografo",
+   "title": "SismÃ³grafo",
+   "icon": "bolt",
+   "color": "teal",
+   "description": "Gráfico ao vivo da magnitude do acelerómetro com pico da sessão e limiar de tremor. Ideia nova.",
+   "permissions": [],
+   "devices": {
+    "requires": [
+     "accel"
+    ],
+    "uses": [
+     "speaker",
+     "vibration"
+    ]
+   }
+  },
+  {
+   "name": "lanterna",
+   "title": "Lanterna",
+   "icon": "bolt",
+   "color": "yellow",
+   "description": "Lanterna de ecrã branco, âmbar e vermelho noturno com níveis de brilho. Ideia nova.",
+   "permissions": [],
+   "devices": {
+    "requires": [],
+    "uses": []
+   }
+  },
+  {
+   "name": "roda-decisoes",
+   "title": "Roda das DecisÃµes",
+   "icon": "dice",
+   "color": "purple",
+   "description": "Roda de decisões com conjuntos pré-definidos; toque gira, toque longo muda o conjunto. Ideia nova.",
+   "permissions": [],
+   "devices": {
+    "requires": [],
+    "uses": [
+     "speaker",
+     "vibration"
+    ]
+   }
+  }
+ ]
+}
