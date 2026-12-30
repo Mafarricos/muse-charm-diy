@@ -14,10 +14,21 @@ mkdir -p "$SITE/firmware" "$SITE/firmware-beta"
 cp "$REPO_DIR/docs/index.html" "$SITE/"
 
 fetch() { # path dest ; 0 ok, 1 absent(404), fail otherwise
-  local code
-  code=$(curl -sSL -w '%{http_code}' -o "$2.tmp" "$BASE/$1?t=$(date +%s)") || return 2
-  if [ "$code" = 200 ]; then mv "$2.tmp" "$2"; return 0; fi
-  rm -f "$2.tmp"; [ "$code" = 404 ] && return 1; return 2
+  # python3, not curl: the espressif/idf CI container has no curl and
+  # the first stable+beta run died here (step assemble, exit 1).
+  python3 - "$BASE/$1?t=$(date +%s)" "$2" <<'PY'
+import sys, urllib.error, urllib.request
+url, dest = sys.argv[1], sys.argv[2]
+try:
+    with urllib.request.urlopen(url, timeout=60) as r:
+        data = r.read()
+except urllib.error.HTTPError as e:
+    sys.exit(1 if e.code == 404 else 2)
+except Exception:
+    sys.exit(2)
+with open(dest, "wb") as f:
+    f.write(data)
+PY
 }
 preserve() { # manifest-name ; downloads manifest + its firmware url
   local man="$1" url
