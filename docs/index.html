@@ -247,7 +247,8 @@ document.querySelectorAll('.log-cmd').forEach(b=>b.onclick=async()=>{
   w.releaseLock(); logPush('> '+b.dataset.cmd);
 });
 
-fetch('ota.json').then(r=>r.json()).then(d=>document.getElementById('ver').textContent=d.version).catch(()=>{});
+fetch('ota.json?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(d=>document.getElementById('ver').textContent=d.version).catch(()=>{});
+document.querySelector('esp-web-install-button').setAttribute('manifest','manifest.json?t='+Date.now());
 </script>
 </main>
 </body>
