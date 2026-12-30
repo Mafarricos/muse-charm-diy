@@ -1,0 +1,23 @@
+diff --git a/esp32/components/muse/muse_ui.c b/esp32/components/muse/muse_ui.c
+--- a/esp32/components/muse/muse_ui.c
++++ b/esp32/components/muse/muse_ui.c
+@@ -3811,7 +3811,18 @@ static void build_overlays(void)
+ #if CONFIG_MUSE_VOICE_SESSION
+     /* Answers go out through the voice task, which display-only boards don't run. */
+     if (muse_board->touch && (muse_board->audio_init || muse_board->mic_init))
+-        muse_options_ui_start(s_w, s_h, muse_board->round, caption_font());
++        muse_options_ui_start(s_w, s_h, muse_board->round,
++#if CONFIG_MUSE_LATIN_FONT
++            /* muse-charm-diy: option text comes from the chat and can
++             * carry PT accents (opcao/angulo/avancar drew tofu boxes
++             * on board, 2026-12-30); unscii-16 has no accented glyphs.
++             * Unifont latin 8x16 covers ASCII + Latin-1, same pixel
++             * look, flash only -- no heap. */
++            latin_caption_font()
++#else
++            caption_font()
++#endif
++        );
+ #endif
+ 
+     /* The passcode lock's screens on the v1.0 home: on the top layer

@@ -103,3 +103,7 @@ CONFIG_LV_DRAW_SW_DRAW_UNIT_CNT=1
 # minimo era 14 e o texto saia desproporcionado.
 CONFIG_LV_FONT_MONTSERRAT_10=y
 CONFIG_LV_FONT_MONTSERRAT_12=y
+
+# Fonte latina Unifont 8x16 (flash, sem heap): cartao de opcoes e
+# legendas com acentos PT (opcao/angulo/avancar eram tofu, 2026-12-30).
+CONFIG_MUSE_LATIN_FONT=y

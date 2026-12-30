@@ -195,6 +195,10 @@ grep -q 's_cat_dirty' "$REPO_DIR/overlay/esp32/main/charm_extras.c" && grep -q '
 # Unicode U+2026 NAO tem glifo (Simon Observa+quadrado, placa 2026-12-30):
 # usar '...' ASCII. Idem travessao/ponto medio/aspas curvas.
 grep -rq '0018-apps-pt-font' "$REPO_DIR/scripts/apply-overlay.sh" && grep -q 'muse_lang_montserrat(&lv_font_montserrat_14)' "$REPO_DIR/patches/0018-apps-pt-font.patch" && ok "apps fonte PT fallback" || err "apps sem fonte PT"
+# Cartao de opcoes: texto do chat com acentos PT nao pode ir na
+# unscii-16 (sem glifos acentuados -> tofu opcao/angulo/avancar,
+# placa 2026-12-30). Fonte latina Unifont em flash, sem heap.
+grep -rq '0021-options-pt-font' "$REPO_DIR/scripts/apply-overlay.sh" && grep -q 'latin_caption_font()' "$REPO_DIR/patches/0021-options-pt-font.patch" && grep -q '^CONFIG_MUSE_LATIN_FONT=y' "$REPO_DIR/overlay/esp32/devices/sdkconfig.muse-charm" && ok "opcoes fonte latina PT (sem tofu)" || err "opcoes sem fonte latina PT"
 python3 - "$REPO_DIR" <<'PYEOF' && ok "strings PT sem tofu (glifos cobertos)" || err "strings PT com glifos sem fonte"
 import json, pathlib, sys
 root=pathlib.Path(sys.argv[1])
