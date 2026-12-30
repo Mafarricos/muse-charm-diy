@@ -125,15 +125,19 @@ static bool fetch_url(const char *url, char *buf, size_t cap) {
     esp_http_client_config_t config = {
         .url = url,
         .crt_bundle_attach = esp_crt_bundle_attach,
-        .timeout_ms = 4000, /* manifest is tiny; fail fast, row shows reason */
+        .timeout_ms = 12000, /* DNS+TCP+TLS at boot, beside the session
+         * connecting, took >4 s and failed HTTP_CONNECT (2026-12-30) */
     };
     esp_http_client_handle_t http = esp_http_client_init(&config);
     if (!http) return false;
     bool ok = false;
     esp_err_t open_err = esp_http_client_open(http, 0);
     if (open_err != ESP_OK) {
-        char d[160]; snprintf(d, sizeof(d), "%s\n%s",
-            esp_err_to_name(open_err), url);
+        int tls_code = 0, tls_flags = 0;
+        esp_http_client_get_and_clear_last_tls_error(http, &tls_code, &tls_flags);
+        char d[160]; snprintf(d, sizeof(d), "%s tls=%d/%d heap %uK\n%s",
+            esp_err_to_name(open_err), tls_code, tls_flags,
+            (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)/1024), url);
         diag_set("manifesto ligacao", d);
     }
     if (open_err == ESP_OK) {
@@ -175,11 +179,11 @@ static bool fetch_manifest(char *buf, size_t cap) {
         }
     }
     ESP_LOGI(TAG, "channel stable: %s", CONFIG_MUSE_CHARM_OTA_MANIFEST_URL);
-    for (int i = 0; i < 2; i++) {
+    for (int i = 0; i < 3; i++) {
         if (fetch_url(CONFIG_MUSE_CHARM_OTA_MANIFEST_URL, buf, cap))
             return true;
-        ESP_LOGW(TAG, "manifest retry %d/2", i + 1);
-        vTaskDelay(pdMS_TO_TICKS(1000));
+        ESP_LOGW(TAG, "manifest retry %d/3", i + 1);
+        vTaskDelay(pdMS_TO_TICKS(i == 0 ? 2000 : 5000)); /* backoff */
     }
     return false;
 }
@@ -357,7 +361,7 @@ void charm_ota_check_now(void) {
      * showing the current state ("Checking..." / "Installing..."). */
     if (s_state == 3) return;
     if (s_state == 1 &&
-        esp_timer_get_time() - s_check_start_us < 30 * 1000000LL) return;
+        esp_timer_get_time() - s_check_start_us < 60 * 1000000LL) return;
     /* A checking state older than 30 s is stuck (fetch timeout is 8 s):
      * a fresh tap restarts it instead of being ignored forever. */
     s_manual = true; s_error = "";
@@ -367,12 +371,12 @@ void charm_ota_check_now(void) {
 }
 
 int charm_ota_state(void) {
-    /* Checking watchdog: fetch is 2 tries x 4 s + 1 s, so >15 s in
+    /* Checking watchdog: fetch is 3 tries x 12 s + backoff, so >60 s in
      * state 1 is stuck (task starved/blocked), not "still searching".
      * Surface Failed instead of "A procurar..." forever; the task
      * overwrites with the real outcome if it ever returns. */
     if (s_state == 1 && s_check_start_us &&
-        esp_timer_get_time() - s_check_start_us > 15 * 1000000LL) {
+        esp_timer_get_time() - s_check_start_us > 60 * 1000000LL) {
         s_error = "network"; s_state = 4;
     }
     return s_state;

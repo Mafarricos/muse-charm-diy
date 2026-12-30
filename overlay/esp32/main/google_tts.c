@@ -47,7 +47,7 @@ static const char *TAG = "google_tts";
 /* ~4 s of the endpoint's ~64 kbit/s MP3. The producer blocks when the
  * ring is full, so long replies stream instead of needing to fit.
  * 32K, not 128K: PSRAM free in use is ~44K and WASM apps need room. */
-#define RING_SIZE (32 * 1024)
+#define RING_SIZE (16 * 1024) /* ~2 s MP3, streams; frees 16K PSRAM for WASM launch */
 #define HTTP_READ_CHUNK 4096
 #define FETCH_TASK_STACK 8192
 #define FETCH_TASK_PRIO 5

@@ -9,7 +9,7 @@ index a43d9edf..0b72a0cc 100644
 -#define BUDGET_MIN_BYTES (1024 * 1024)      /* less than this beside the reserve: no app runs */
 -#define RESERVE_BYTES (1024 * 1024)         /* PSRAM left for the rest of the gadget */
 +#define BUDGET_MIN_BYTES (128 * 1024)       /* muse-charm-diy: 2 linear pages + 16K stack + module; board has ~44K PSRAM free in use */
-+#define RESERVE_BYTES (32 * 1024)           /* muse-charm-diy: app is exclusive; avatar sync already yields while it runs */
++#define RESERVE_BYTES (16 * 1024)           /* muse-charm-diy: app is exclusive; avatar sync already yields while it runs */
  #define FETCH_TIMEOUT_MS 30000
  #define STOP_GRACE_MS 2000                  /* on_stop's saves may finish this long */
  #define WASM_STACK_BYTES (16 * 1024)        /* the app's operand and call stack */

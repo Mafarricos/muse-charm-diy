@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# Regressao heap/OTA/sessao: corre depois do build, antes de publicar.
+# Falha (exit 1) bloqueia o deploy no CI. Nasceu 2026-12-30: sessao e
+# OTA TLS falhavam HTTP_CONNECT com heap interno 23K/blk 18K enquanto
+# a PSRAM tinha 1 MB livre -- publicar sem margem interna nao volta.
+set -u
+REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+B="${1:-$REPO_DIR/muse-gadget-sdk/esp32/build-175c-google-tts-realtime-wake-apps-avatar-portal}"
+CFG="$B/sdkconfig"; BIN="$B/muse-gadget.bin"; MAP="$B/muse-gadget.map"
+fail=0
+err() { echo "VALIDATE FAIL: $*" >&2; fail=1; }
+ok()  { echo "validate ok: $*"; }
+[ -f "$CFG" ] || { err "sem sdkconfig em $B"; exit 1; }
+[ -f "$BIN" ] || { err "sem binario em $B"; exit 1; }
+
+# --- config efectiva (nao fragmentos: o que compilou mesmo) ---
+val() { grep -E "^CONFIG_$1=" "$CFG" | tail -1 | cut -d= -f2; }
+le() { # nome maximo
+  v="$(val "$1")"; [ -n "$v" ] || { err "$1 ausente"; return; }
+  [ "$v" -le "$2" ] 2>/dev/null && ok "$1=$v <= $2" || err "$1=$v > $2 (heap interno)"
+}
+eq() { v="$(val "$1")"; [ "$v" = "$2" ] && ok "$1=$v" || err "$1=$v != $2"; }
+le ESP_WIFI_STATIC_RX_BUFFER_NUM 5
+le ESP_WIFI_STATIC_TX_BUFFER_NUM 5
+le ESP_WIFI_DYNAMIC_RX_BUFFER_NUM 16
+# TX dinamico ausente = TX estatico (5 acima); presente tem de ser <=16
+v="$(val ESP_WIFI_DYNAMIC_TX_BUFFER_NUM)"; [ -z "$v" ] && ok 'TX dinamico ausente (estatico)' || le ESP_WIFI_DYNAMIC_TX_BUFFER_NUM 16
+le ESP_WIFI_CACHE_TX_BUFFER_NUM 16
+le ESP_WIFI_RX_BA_WIN 6
+le BT_CTRL_BLE_MAX_ACT 2
+le SPIRAM_MALLOC_ALWAYSINTERNAL 512
+eq MUSE_STACKS_IN_PSRAM y
+eq MUSE_STATIC_BUFFERS_IN_PSRAM y
+eq MBEDTLS_EXTERNAL_MEM_ALLOC y
+eq HOMEHUB_DMA_RESERVE_KB 64
+eq LWIP_TCP_WND_DEFAULT 16384
+eq LWIP_TCP_SND_BUF_DEFAULT 16384
+
+# --- binario: cabe no slot OTA 6 MB com >=1,5 MB de margem ---
+size=$(stat -c%s "$BIN")
+[ "$size" -le 4718592 ] && ok "binario $size bytes (slot 6MB, margem $((6291456-size)))" \
+  || err "binario $size bytes sem margem no slot OTA 6MB"
+
+# --- RAM interna estatica (map): .dram0.data+.bss com tecto ---
+if [ -f "$MAP" ]; then
+  dram=$(awk '/^\.dram0\.(data|bss)[[:space:]]/ {s+=strtonum($3)} END {print s+0}' "$MAP" 2>/dev/null || echo 0)
+  # awk sem strtonum (mawk): fallback python
+  if [ "${dram:-0}" = 0 ]; then
+    dram=$(python3 - "$MAP" <<'PY'
+import re,sys
+total=0
+for line in open(sys.argv[1],errors='ignore'):
+    m=re.match(r'^\.dram0\.(data|bss)\s+0x[0-9a-fA-F]+\s+(0x[0-9a-fA-F]+)',line)
+    if m: total+=int(m.group(2),16)
+print(total)
+PY
+)
+  fi
+  echo "validate: dram0 data+bss = $dram bytes"
+  # Tecto com margem sobre o medido 2026-12-30; subir so com prova na placa.
+  [ "$dram" -le 204800 ] && ok "dram0 $dram <= 204800" || err "dram0 $dram > 204800 (heap interno)"
+fi
+
+# --- fonte: OTA nao regride (timeout/backoff/erro TLS/exclusivo) ---
+OTA="$REPO_DIR/overlay/esp32/main/charm_ota.c"
+grep -q 'timeout_ms = 12000' "$OTA" && ok "OTA timeout 12s" || err "OTA timeout <12s"
+grep -q 'manifest retry %d/3' "$OTA" && ok "OTA 3 tentativas backoff" || err "OTA retries <3"
+grep -q 'get_and_clear_last_tls_error' "$OTA" && ok "OTA sub-erro TLS no diag" || err "OTA sem sub-erro TLS"
+grep -q 'charm_ota_exclusive' "$OTA" && ok "OTA modo exclusivo" || err "OTA sem modo exclusivo"
+grep -q 'wake_lock(true)' "$OTA" && ok "OTA wake lock" || err "OTA sem wake lock"
+# stack OTA interna reservada (PSRAM crasha a escrever flash)
+grep -rq 'ota_stack' "$REPO_DIR/patches/0007-ota-psram-stack.patch" \
+  && ok "stack OTA interna (patch 0007)" || err "patch 0007 sem ota_stack"
+# strings no binario publicado
+for s in 'manifesto ligacao' 'tls=' 'OTA exclusivo'; do
+  grep -aq "$s" "$BIN" && ok "binario tem '$s'" || err "binario sem '$s'"
+done
+
+# --- PSRAM/WASM: launch precisa 144K, margem >40K (2026-12-30: 133K livres) ---
+grep -q 'RING_SIZE (16 \* 1024)' "$REPO_DIR/overlay/esp32/main/google_tts.c" && ok "ring TTS 16K" || err "ring TTS >16K PSRAM"
+grep -q 'edge > 128) edge = 128' "$REPO_DIR/patches/0010-avatar-decode-fit.patch" && ok "avatar still cap 128" || err "avatar cap >128 PSRAM"
+grep -q 'RESERVE_BYTES (16 \* 1024)' "$REPO_DIR/patches/0015-wasm-launch-budget.patch" && ok "reserva WASM 16K (precisa 144K)" || err "reserva WASM >16K"
+for s in '@diag' '@ota.check started'; do
+  grep -aq "$s" "$BIN" && ok "binario tem '$s'" || err "binario sem '$s' (debug serial)"
+done
+[ "$fail" = 0 ] && echo "VALIDATE PASS heap/OTA/sessao" || echo "VALIDATE FAIL -- nao publicar" >&2
+exit "$fail"

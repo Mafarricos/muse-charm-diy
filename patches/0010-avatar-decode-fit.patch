@@ -30,9 +30,9 @@ diff --git a/esp32/main/avatar_sync.c b/esp32/main/avatar_sync.c
      int slot = cache_loadable(&h, &pixels, &newest);
      if (slot < 0) return false;
      s_cache_newest = newest;
-+    /* muse-charm-diy: a cached still over the 192 cap (older firmware)
++    /* muse-charm-diy: a cached still over the 128 cap (older firmware)
 +     * would bypass it and starve WASM apps; refetch and decode capped. */
-+    if (h.width > 192 || h.height > 192) { muse_webp_free(pixels); return false; }
++    if (h.width > 128 || h.height > 128) { muse_webp_free(pixels); return false; }
      avatar_cache_identity_read(CACHE_META, &h);
      image_t *image = new_image(pixels, h.width, h.height, content_epoch);
      if (!image) return false;
@@ -53,8 +53,8 @@ index c9aa43b1..d2ad6fb3 100644
 +        size_t bpp0 = cfg.input.has_alpha ? 4 : 2;
 +        size_t live = atomic_load(&s_live);
 +        size_t avail = budget > live ? budget - live : 0;
-+        if (edge > 192) edge = 192; /* muse-charm-diy: resident still must leave room for WASM apps */
-+        while (edge > 128 && (size_t)edge * edge * bpp0 > avail * 3 / 4)
++        if (edge > 128) edge = 128; /* muse-charm-diy: resident still 32K: WASM launch needs 144K, board had 133K free (2026-12-30) */
++        while (edge > 64 && (size_t)edge * edge * bpp0 > avail * 3 / 4)
 +            edge = edge * 7 / 8;
 +    }
      int w = cfg.input.width * edge / longest, h = cfg.input.height * edge / longest;

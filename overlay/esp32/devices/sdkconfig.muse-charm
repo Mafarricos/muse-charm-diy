@@ -72,3 +72,23 @@ CONFIG_LWIP_UDP_RECVMBOX_SIZE=32
 # A janela block-ack nao pode passar o dobro dos buffers estaticos
 # (ai-passport: 5 buffers, janela 6); sem isto o build falha.
 CONFIG_ESP_WIFI_RX_BA_WIN=6
+# Heap interno/DMA (2026-12-30): sessao+OTA TLS falhavam HTTP_CONNECT
+# com heap interno 23K/blk 18K (PSRAM 1 MB livre: nao e PSRAM).
+# Reducoes com precedente no SDK, sem tocar na janela TCP 16384
+# (validate_config exige-a):
+# - TX estatico Wi-Fi 8->5: cada buffer ~1,6 KB DMA residente,
+#   liberta ~4,8 KB (precedente sensecap-watcher-wakeword, mesma
+#   razao: reserva DMA da sessao).
+# - Dinamicos RX/TX 32->16 e cache TX 32->16: teto do dreno interno
+#   sob carga a metade (precedente dynamic 16/8 noutras placas);
+#   tentam PSRAM primeiro (SPIRAM_TRY_ALLOCATE_WIFI_LWIP).
+# - BLE so pairing/setup telemovel (1 ligacao, sem scan, sem ext adv):
+#   MAX_ACT 6->2, sem duplicados de scan nem DTM (precedente exacto
+#   sdkconfig.muse-ai-passport, mesmo servico de setup).
+CONFIG_ESP_WIFI_STATIC_TX_BUFFER_NUM=5
+CONFIG_ESP_WIFI_DYNAMIC_RX_BUFFER_NUM=16
+CONFIG_ESP_WIFI_DYNAMIC_TX_BUFFER_NUM=16
+CONFIG_ESP_WIFI_CACHE_TX_BUFFER_NUM=16
+CONFIG_BT_CTRL_BLE_MAX_ACT=2
+CONFIG_BT_CTRL_BLE_SCAN_DUPL=n
+CONFIG_BT_CTRL_DTM_ENABLE=n

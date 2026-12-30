@@ -1,0 +1,27 @@
+diff --git a/esp32/main/muse_glue.c b/esp32/main/muse_glue.c
+index a2472e1c..c51fe01a 100644
+--- a/esp32/main/muse_glue.c
++++ b/esp32/main/muse_glue.c
+@@ -1119,6 +1119,22 @@ static bool glue_console_command(const char *line) {
+         fflush(stdout);
+         return true;
+     }
++    /* muse-charm-diy debug console (USB serial, >diag >heap >ota.check):
++     * the flasher page sends these while collecting the log, so a board
++     * problem can be validated from the PC without touching the screen. */
++    if (!strcmp(line, "diag") || !strcmp(line, "heap")) {
++        extern const char *charm_diag_label(void);
++        printf("@diag\n%s\n", charm_diag_label());
++        fflush(stdout);
++        return true;
++    }
++    if (!strcmp(line, "ota.check")) {
++        extern void charm_ota_check_now(void);
++        charm_ota_check_now();
++        printf("@ota.check started\n");
++        fflush(stdout);
++        return true;
++    }
+     return glue_link_console(line);
+ }
+ 

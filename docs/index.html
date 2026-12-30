@@ -40,28 +40,26 @@ style="width:100%;padding:.6rem;border-radius:.4rem;border:1px solid #26305c;bac
 <p><button id="send" data-i18n="sendToken" style="padding:.6rem 1.2rem;border:0;border-radius:.4rem;background:#2563eb;color:#fff;cursor:pointer"></button></p>
 <p id="tok-status"></p>
 <hr style="border-color:#26305c">
-<h2 id="debug" style="font-size:1.15rem" data-i18n="debugTitle"></h2>
-<p data-i18n="debugIntro"></p>
+<h2 style="font-size:1.15rem" data-i18n="logTitle"></h2>
+<p data-i18n="logIntro"></p>
 <p>
-<button id="dbg-connect" data-i18n="debugConnect" style="padding:.6rem 1.2rem;border:0;border-radius:.4rem;background:#2563eb;color:#fff;cursor:pointer"></button>
-<button id="dbg-copy" data-i18n="debugCopy" style="padding:.6rem 1rem;border:1px solid #26305c;border-radius:.4rem;background:#111936;color:#e8ecf8;cursor:pointer"></button>
-<button id="dbg-download" data-i18n="debugDownload" style="padding:.6rem 1rem;border:1px solid #26305c;border-radius:.4rem;background:#111936;color:#e8ecf8;cursor:pointer"></button>
-<button id="dbg-clear" data-i18n="debugClear" style="padding:.6rem 1rem;border:1px solid #26305c;border-radius:.4rem;background:#111936;color:#e8ecf8;cursor:pointer"></button>
+<button id="log-connect" data-i18n="logConnect" style="padding:.6rem 1.2rem;border:0;border-radius:.4rem;background:#2563eb;color:#fff;cursor:pointer"></button>
+<button id="log-copy" data-i18n="logCopy" style="padding:.6rem 1rem;border:1px solid #26305c;border-radius:.4rem;background:#111936;color:#e8ecf8;cursor:pointer"></button>
+<button id="log-download" data-i18n="logDownload" style="padding:.6rem 1rem;border:1px solid #26305c;border-radius:.4rem;background:#111936;color:#e8ecf8;cursor:pointer"></button>
+<button id="log-clear" data-i18n="logClear" style="padding:.6rem 1rem;border:1px solid #26305c;border-radius:.4rem;background:#111936;color:#e8ecf8;cursor:pointer"></button>
 </p>
 <p>
-<button class="dbg-cmd" data-cmd="heap">&gt;heap</button>
-<button class="dbg-cmd" data-cmd="diag">&gt;diag</button>
-<button class="dbg-cmd" data-cmd="version">&gt;version</button>
-<button class="dbg-cmd" data-cmd="apps">&gt;apps</button>
-<button class="dbg-cmd" data-cmd="app.open=pomodoro">&gt;app.open=pomodoro</button>
-<button class="dbg-cmd" data-cmd="app.open=tetris">&gt;app.open=tetris</button>
-<button class="dbg-cmd" data-cmd="ota.check">&gt;ota.check</button>
+<button class="log-cmd" data-cmd="diag" style="padding:.5rem 1rem;border:1px solid #26305c;border-radius:.4rem;background:#111936;color:#e8ecf8;cursor:pointer">&gt;diag</button>
+<button class="log-cmd" data-cmd="heap" style="padding:.5rem 1rem;border:1px solid #26305c;border-radius:.4rem;background:#111936;color:#e8ecf8;cursor:pointer">&gt;heap</button>
+<button class="log-cmd" data-cmd="ota.check" style="padding:.5rem 1rem;border:1px solid #26305c;border-radius:.4rem;background:#111936;color:#e8ecf8;cursor:pointer">&gt;ota.check</button>
+<button class="log-cmd" data-cmd="apps" style="padding:.5rem 1rem;border:1px solid #26305c;border-radius:.4rem;background:#111936;color:#e8ecf8;cursor:pointer">&gt;apps</button>
+<button class="log-cmd" data-cmd="app.open=pomodoro" style="padding:.5rem 1rem;border:1px solid #26305c;border-radius:.4rem;background:#111936;color:#e8ecf8;cursor:pointer">&gt;app.open=pomodoro</button>
+<button class="log-cmd" data-cmd="app.open=tetris" style="padding:.5rem 1rem;border:1px solid #26305c;border-radius:.4rem;background:#111936;color:#e8ecf8;cursor:pointer">&gt;app.open=tetris</button>
+<button class="log-cmd" data-cmd="version" style="padding:.5rem 1rem;border:1px solid #26305c;border-radius:.4rem;background:#111936;color:#e8ecf8;cursor:pointer">&gt;version</button>
 </p>
-<p><input id="dbg-free" type="text" placeholder="heap" style="padding:.55rem;border-radius:.4rem;border:1px solid #26305c;background:#111936;color:#e8ecf8">
-<button id="dbg-send" data-i18n="debugSend"></button>
-<label><input type="checkbox" id="dbg-filter"> <span data-i18n="debugFilter"></span></label></p>
-<p id="dbg-status"></p>
-<pre id="dbg-log" style="text-align:left;white-space:pre-wrap;word-break:break-all;background:#05070f;border:1px solid #26305c;border-radius:.4rem;padding:.7rem;height:20rem;overflow:auto;font-size:.78rem;line-height:1.45"></pre>
+<p><label><input type="checkbox" id="log-filter"> <span data-i18n="logFilter"></span></label></p>
+<p id="log-status"></p>
+<pre id="log-out" style="text-align:left;white-space:pre-wrap;word-break:break-all;background:#05070f;border:1px solid #26305c;border-radius:.4rem;padding:.7rem;height:18rem;overflow:auto;font-size:.78rem;line-height:1.4"></pre>
 <script>
 const I18N = {
   en: {
@@ -84,14 +82,14 @@ const I18N = {
     ok: '✅ @sdk_token ok — token stored on the board. Now pair in the Muse app.',
     noConfirm: 'Sent, but no visible confirmation (the board may have rebooted right away). If pairing fails, try again.',
     failed: 'Failed: ',
-    debugTitle: '3. Serial debug (log + commands)',
-    debugIntro: 'Connect uses the already-authorized board port when there is one (no new approval). Commands: heap, diag, version, apps, app.open=<id>, ota.check. heap/diag/apps/app.open/ota.check need firmware with the debug console. Nothing leaves your browser; token lines are redacted.',
-    debugConnect: 'Connect debug', debugDisconnect: 'Disconnect debug',
-    debugCopy: 'Copy log', debugDownload: 'Download .log', debugClear: 'Clear',
-    debugSend: 'Send', debugFilter: 'Only heap/OTA/session/apps/errors',
-    debugOn: 'Connected at 115200. Collecting log.',
-    debugOff: 'Disconnected.', debugCopied: 'Log copied.', debugEmpty: 'No log yet.',
-    debugNotConnected: 'Not connected yet.', debugBlocked: 'Blocked: tokens are never sent here.'
+    logTitle: '3. Collect the serial log (diagnostics)',
+    logIntro: 'Board on USB-C, Chrome/Edge on the computer. Connect, reproduce the problem (update, app, call), then copy or download the log and send it. Nothing leaves your browser; any SDK token line is redacted.',
+    logConnect: 'Connect and collect log', logStop: 'Stop collecting',
+    logCopy: 'Copy', logDownload: 'Download .log', logClear: 'Clear',
+    logFilter: 'Only heap / OTA / session / Wi-Fi / avatar / errors',
+    logOn: 'Collecting at 115200… reproduce the problem now.',
+    logOff: 'Stopped. Copy or download the log.',
+    logCopied: 'Log copied.', logEmpty: 'No log yet.'
   },
   pt: {
     title: 'Muse Charm DIY — Flashador web',
@@ -113,14 +111,14 @@ const I18N = {
     ok: '✅ @sdk_token ok — token guardado na placa. Agora emparelha na app Muse.',
     noConfirm: 'Enviado, mas sem confirmação visível (a placa pode ter reiniciado logo). Se o emparelhamento falhar, tenta outra vez.',
     failed: 'Não deu: ',
-    debugTitle: '3. Debug série (log + comandos)',
-    debugIntro: 'Ligar usa a porta da placa já autorizada quando existe (sem nova aprovação). Comandos: heap, diag, version, apps, app.open=<id>, ota.check. heap/diag/apps/app.open/ota.check precisam de firmware com consola de debug. Nada sai do browser; linhas com token são apagadas.',
-    debugConnect: 'Ligar debug', debugDisconnect: 'Desligar debug',
-    debugCopy: 'Copiar log', debugDownload: 'Descarregar .log', debugClear: 'Limpar',
-    debugSend: 'Enviar', debugFilter: 'Só heap/OTA/sessão/apps/erros',
-    debugOn: 'Ligado a 115200. A recolher log.',
-    debugOff: 'Desligado.', debugCopied: 'Log copiado.', debugEmpty: 'Ainda sem log.',
-    debugNotConnected: 'Ainda não ligado.', debugBlocked: 'Bloqueado: tokens nunca são enviados aqui.'
+    logTitle: '3. Recolher o log série (diagnóstico)',
+    logIntro: 'Placa por USB-C, Chrome/Edge no computador. Liga, reproduz o problema (atualização, app, chamada), depois copia ou descarrega o log e envia-o. Nada sai do teu browser; qualquer linha com token do SDK é apagada.',
+    logConnect: 'Ligar e recolher log', logStop: 'Parar recolha',
+    logCopy: 'Copiar', logDownload: 'Descarregar .log', logClear: 'Limpar',
+    logFilter: 'Só heap / OTA / sessão / Wi-Fi / avatar / erros',
+    logOn: 'A recolher a 115200… reproduz o problema agora.',
+    logOff: 'Parado. Copia ou descarrega o log.',
+    logCopied: 'Log copiado.', logEmpty: 'Ainda sem log.'
   }
 };
 let lang = 'en';
@@ -179,36 +177,75 @@ document.getElementById('send').onclick = async () => {
   }
 };
 
-/* Serial debug: log + commands. Connect reuses the authorized port
- * (getPorts) so no picker/approval is needed after the first grant;
- * it never auto-connects, so flashing keeps the port free. */
-let dbgPort=null, dbgReader=null, dbgLines=[];
-const dbgLog=document.getElementById('dbg-log'), dbgStatus=document.getElementById('dbg-status'), dbgBtn=document.getElementById('dbg-connect');
-const DBG_KEEP=/heap|psram|ota|link\.|sessao|session|wifi|avatar|error|erro|fail|tls|http|won't open|app|rst=|^@|^>/i;
-function dbgRender(){const only=document.getElementById('dbg-filter').checked;dbgLog.textContent=dbgLines.filter(l=>!only||DBG_KEEP.test(l)).join('\n');dbgLog.scrollTop=dbgLog.scrollHeight;}
-function dbgPush(text){for(const raw of text.split(/\r?\n/)){if(!raw)continue;dbgLines.push(new Date().toISOString().slice(11,19)+' '+raw.replace(/sdk_token=\S+/g,'sdk_token=<redacted>'));}if(dbgLines.length>8000)dbgLines=dbgLines.slice(-8000);dbgRender();}
-document.getElementById('dbg-filter').onchange=dbgRender;
-document.getElementById('dbg-clear').onclick=()=>{dbgLines=[];dbgRender();};
-document.getElementById('dbg-copy').onclick=async()=>{if(!dbgLines.length){dbgStatus.textContent=t().debugEmpty;return;}await navigator.clipboard.writeText(dbgLines.join('\n'));dbgStatus.textContent=t().debugCopied;};
-document.getElementById('dbg-download').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([dbgLines.join('\n')],{type:'text/plain'}));a.download='muse-charm-debug.log';a.click();URL.revokeObjectURL(a.href);};
-async function dbgSend(cmd){cmd=cmd.trim().replace(/^>+/,'');if(!cmd)return;if(/sdk_token/i.test(cmd)){dbgStatus.textContent=t().debugBlocked;return;}if(!dbgPort||!dbgPort.writable){dbgStatus.textContent=t().debugNotConnected;return;}const w=dbgPort.writable.getWriter();await w.write(new TextEncoder().encode('>'+cmd+'\n'));w.releaseLock();dbgPush('> '+cmd);}
-document.querySelectorAll('.dbg-cmd').forEach(b=>b.onclick=()=>dbgSend(b.dataset.cmd));
-document.getElementById('dbg-send').onclick=()=>{dbgSend(document.getElementById('dbg-free').value);document.getElementById('dbg-free').value='';};
-async function dbgStop(){try{await dbgReader?.cancel();}catch(e){}try{dbgReader?.releaseLock();}catch(e){}try{await dbgPort?.close();}catch(e){}dbgPort=null;dbgReader=null;dbgBtn.textContent=t().debugConnect;dbgStatus.textContent=t().debugOff;}
-dbgBtn.onclick=async()=>{
-  if(dbgPort){await dbgStop();return;}
-  if(!('serial' in navigator)){dbgStatus.textContent=t().noSerial;return;}
-  try{
-    const known=await navigator.serial.getPorts();
-    dbgPort=known[0]||await navigator.serial.requestPort();
-    await dbgPort.open({baudRate:115200});
-    dbgBtn.textContent=t().debugDisconnect;dbgStatus.textContent=t().debugOn;
-    dbgReader=dbgPort.readable.getReader();
-    const dec=new TextDecoder();let pending='';
-    while(dbgPort){const{value,done}=await dbgReader.read();if(done)break;pending+=dec.decode(value,{stream:true});const cut=pending.lastIndexOf('\n');if(cut>=0){dbgPush(pending.slice(0,cut));pending=pending.slice(cut+1);}}
-  }catch(e){dbgStatus.textContent=t().failed+e.message;dbgPort=null;dbgReader=null;dbgBtn.textContent=t().debugConnect;return;}
-  if(dbgPort)await dbgStop();
+/* Serial log collector: read-only, local, redacts token lines. */
+let logPort=null, logReader=null, logLines=[];
+const logOut=document.getElementById('log-out');
+const logStatus=document.getElementById('log-status');
+const logBtn=document.getElementById('log-connect');
+const LOG_KEEP=/heap|ota|charm_ota|link\.|sessao|session|wifi|avatar|error|erro|fail|tls|http|won't open|psram|rst=/i;
+function logRender(){
+  const only=document.getElementById('log-filter').checked;
+  logOut.textContent=logLines.filter(l=>!only||LOG_KEEP.test(l)).join('\n');
+  logOut.scrollTop=logOut.scrollHeight;
+}
+function logPush(text){
+  for(const raw of text.split(/\r?\n/)){
+    if(!raw) continue;
+    const line=raw.replace(/sdk_token=\S+/g,'sdk_token=<redacted>');
+    logLines.push(new Date().toISOString().slice(11,19)+' '+line);
+  }
+  if(logLines.length>5000) logLines=logLines.slice(-5000);
+  logRender();
+}
+document.getElementById('log-filter').onchange=logRender;
+document.getElementById('log-clear').onclick=()=>{logLines=[];logRender();};
+document.getElementById('log-copy').onclick=async()=>{
+  if(!logLines.length){logStatus.textContent=t().logEmpty;return;}
+  await navigator.clipboard.writeText(logLines.join('\n'));
+  logStatus.textContent=t().logCopied;
 };
+document.getElementById('log-download').onclick=()=>{
+  if(!logLines.length){logStatus.textContent=t().logEmpty;return;}
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([logLines.join('\n')],{type:'text/plain'}));
+  a.download='muse-charm-serial.log'; a.click(); URL.revokeObjectURL(a.href);
+};
+async function logStop(){
+  try{await logReader?.cancel();}catch(e){}
+  try{logReader?.releaseLock();}catch(e){}
+  try{await logPort?.close();}catch(e){}
+  logPort=null; logReader=null;
+  logBtn.textContent=t().logConnect; logStatus.textContent=t().logOff;
+}
+logBtn.onclick=async()=>{
+  if(logPort){await logStop();return;}
+  if(!('serial' in navigator)){logStatus.textContent=t().noSerial;return;}
+  try{
+    logStatus.textContent=t().pickPort;
+    const known=await navigator.serial.getPorts();
+    logPort=known[0]||await navigator.serial.requestPort();
+    await logPort.open({baudRate:115200});
+    logBtn.textContent=t().logStop; logStatus.textContent=t().logOn;
+    logReader=logPort.readable.getReader();
+    const dec=new TextDecoder(); let pending='';
+    while(logPort){
+      const {value,done}=await logReader.read();
+      if(done) break;
+      pending+=dec.decode(value,{stream:true});
+      const cut=pending.lastIndexOf('\n');
+      if(cut>=0){logPush(pending.slice(0,cut));pending=pending.slice(cut+1);}
+    }
+  }catch(e){ if(logPort) logStatus.textContent=t().failed+e.message; }
+  if(logPort) await logStop();
+};
+
+
+document.querySelectorAll('.log-cmd').forEach(b=>b.onclick=async()=>{
+  if(!logPort){logStatus.textContent=t().logOn;return;}
+  const w=logPort.writable.getWriter();
+  await w.write(new TextEncoder().encode('>'+b.dataset.cmd+'\n'));
+  w.releaseLock(); logPush('> '+b.dataset.cmd);
+});
 
 fetch('ota.json').then(r=>r.json()).then(d=>document.getElementById('ver').textContent=d.version).catch(()=>{});
 </script>
