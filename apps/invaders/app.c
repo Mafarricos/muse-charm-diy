@@ -22,6 +22,7 @@ static int32_t pbx[MAX_PB], pby[MAX_PB], pb_on[MAX_PB];
 static int32_t ebx[MAX_EB], eby[MAX_EB], eb_on[MAX_EB];
 static int32_t state;                     /* 0 pronto, 1 jogar, 2 fim, 3 nível */
 static int32_t score, best, lives, level;
+static int32_t best_buf, loaded;  /* buffer do load, separado de best */
 static int32_t step_acc, fire_acc, enemy_acc, pause_ms, invuln_ms, over_at;
 static int32_t boom_x, boom_y, boom_ms;
 
@@ -71,10 +72,11 @@ static void text_c(int32_t y, int32_t font, int32_t color, const char *t)
 
 static void save_best(void)
 {
-    if (score > best) {
-        best = score;
+    if (score > best) best = score;
+    /* Antes do load terminar, guardar pisaria o recorde guardado com
+     * um valor ainda sem o merge: fica só em memória até ao EV_DONE. */
+    if (loaded && best > 0)
         state_save("best", &best, sizeof best);
-    }
 }
 
 static void setup_level(void)
@@ -135,13 +137,36 @@ static int32_t inv_x(int32_t c) { return fx + c * (iw + gapx); }
 static int32_t inv_y(int32_t r) { return fy + r * (ih + gapy); }
 static int32_t formation_bottom(void)
 {
-    return fy + rows * (ih + gapy) - gapy;
+    /* Só filas vivas: filas mortas em baixo não fazem perder vida. */
+    for (int32_t r = rows - 1; r >= 0; r--)
+        for (int32_t c = 0; c < COLS; c++)
+            if (alive[r][c])
+                return fy + r * (ih + gapy) + ih;
+    return fy;
+}
+
+/* Extremos horizontais das colunas vivas (colunas mortas não fazem
+ * a formação bater na parede antes do tempo). */
+static void formation_extents(int32_t *left, int32_t *right)
+{
+    int32_t lo = COLS, hi = -1;
+    for (int32_t c = 0; c < COLS; c++)
+        for (int32_t r = 0; r < rows; r++)
+            if (alive[r][c]) {
+                if (c < lo) lo = c;
+                if (c > hi) hi = c;
+            }
+    if (hi < 0) { *left = fx; *right = fx + fw; return; }
+    *left = fx + lo * (iw + gapx);
+    *right = fx + hi * (iw + gapx) + iw;
 }
 
 static void formation_step(void)
 {
     int32_t dx = fdir * clampi(P * 2 / 100, 3, 8);
-    if (fx + dx < bx + 2 || fx + fw + dx > bx + P - 2) {
+    int32_t left, right;
+    formation_extents(&left, &right);
+    if (left + dx < bx + 2 || right + dx > bx + P - 2) {
         fdir = -fdir;
         fy += clampi(P * 4 / 100, 6, 14);
         if (formation_bottom() >= ship_y - 4) lose_life();
@@ -335,11 +360,7 @@ GADGET_EXPORT(on_start) void on_start(void)
     ui_set(UI_ROOT, P_BG_COLOR, COL_BG);
     S = screen_min();
     OX = (sys_info(INFO_SCREEN_WIDTH) - S) / 2;
-    canvas = ui_create(W_CANVAS, UI_ROOT);
-    ui_set(canvas, P_WIDTH, S);
-    ui_set(canvas, P_HEIGHT, S);
-    ui_set(canvas, P_CLICKABLE, 0);
-    ui_align(canvas, ALIGN_CENTER, 0, 0);
+    canvas = make_canvas(S, S);
     P = S - 2 * (S * 15 / 100);
     bx = by = (S - P) / 2;
     iw = P * 9 / 100;
@@ -352,7 +373,8 @@ GADGET_EXPORT(on_start) void on_start(void)
     ship_y = by + P - ship_h - 4;
     speaker = dev_find(DEV_SPEAKER);
     buzzer = dev_find(DEV_VIBRATION);
-    load_op = state_load("best", &best, sizeof best);
+    load_op = state_load("best", &best_buf, sizeof best_buf);
+    if (load_op < 0) loaded = 1;
     sys_keep_awake(1);
     new_game();
     draw();
@@ -369,7 +391,14 @@ GADGET_EXPORT(on_frame) void on_frame(int32_t now_ms)
 
 GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
 {
-    if (type == EV_DONE && a == load_op) return;
+    if (type == EV_DONE && a == load_op) {
+        loaded = 1;
+        if (b >= (int32_t)sizeof best_buf && best_buf > best)
+            best = best_buf;
+        if (best > 0 && (b < (int32_t)sizeof best_buf || best > best_buf))
+            state_save("best", &best, sizeof best);
+        return;
+    }
     if (type == EV_TOUCH_DOWN || type == EV_TOUCH_MOVE) {
         if (state == 2) {
             if (type == EV_TOUCH_DOWN && sys_millis() - over_at > 600)

@@ -93,7 +93,7 @@ index 3ea5956c..89082455 100644
      muse_boot_mark("guard");
  #if CONFIG_MUSE_ENABLED
 +#if CONFIG_MUSE_GOOGLE_TTS
-+    google_tts_register();  /* muse-charm-diy: before the session starts */
++    google_tts_register();  /* muse-charm-diy: before the session starts; idempotent, and start() recreates the ring after google_tts_release() */
 +#endif
 +#if CONFIG_MUSE_CHARM_OTA
 +    charm_ota_start();

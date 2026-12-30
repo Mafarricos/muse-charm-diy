@@ -20,6 +20,7 @@
  */
 #include "google_tts.h"
 
+#include <stdatomic.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -63,9 +64,25 @@ typedef struct {
     uint32_t generation; /* bumped by start()/cancel() */
     muse_tts_state_t state;
     bool any_audio;      /* at least one byte reached the ring */
+    bool fetching;       /* fetch task owns a reply (release waits) */
+    bool registered;     /* provider handed to muse_tts_set_provider */
 } google_tts_t;
 
 static google_tts_t s_tts;
+/* Serialises register/start-recreate/release so a ring is never freed
+ * while start() is recreating it (or vice versa). The fetch task never
+ * takes it, so release can wait for the fetch to go idle under it. */
+static atomic_flag s_lifecycle = ATOMIC_FLAG_INIT;
+static void lifecycle_lock(void)
+{
+    while (atomic_flag_test_and_set_explicit(&s_lifecycle,
+                                             memory_order_acquire))
+        vTaskDelay(pdMS_TO_TICKS(1));
+}
+static void lifecycle_unlock(void)
+{
+    atomic_flag_clear_explicit(&s_lifecycle, memory_order_release);
+}
 
 /* ---- ring buffer (call with lock held unless noted) ---- */
 
@@ -90,7 +107,7 @@ static bool ring_push_all(const uint8_t *data, size_t len, uint32_t generation)
     size_t done = 0;
     while (done < len) {
         xSemaphoreTake(s_tts.lock, portMAX_DELAY);
-        if (generation != s_tts.generation) {
+        if (generation != s_tts.generation || !s_tts.ring) {
             xSemaphoreGive(s_tts.lock);
             return false;
         }
@@ -198,6 +215,7 @@ static void fetch_task(void *arg)
         char *text = s_tts.text;
         s_tts.text = NULL;
         uint32_t generation = s_tts.generation;
+        s_tts.fetching = text != NULL;
         xSemaphoreGive(s_tts.lock);
         if (!text) continue;
 
@@ -215,6 +233,11 @@ static void fetch_task(void *arg)
             chunks++;
         }
         free(text);
+        xSemaphoreTake(s_tts.lock, portMAX_DELAY);
+        s_tts.fetching = false;
+        xSemaphoreGive(s_tts.lock);
+        ESP_LOGI(TAG, "fetch stack high-water %u",
+                 (unsigned)uxTaskGetStackHighWaterMark(NULL));
 
         if (!generation_current(generation)) continue; /* superseded */
         if (ok && chunks > 0) {
@@ -229,9 +252,18 @@ static void fetch_task(void *arg)
 
 /* ---- muse_tts_provider_t ---- */
 
+static bool ensure_resources_locked(void); /* lifecycle held */
+
 static bool tts_start(const char *text)
 {
-    if (!text || !text[0] || !s_tts.task) return false;
+    if (!text || !text[0]) return false;
+    /* After google_tts_release() freed the ring for an app/OTA, the
+     * next reply recreates ring/task and re-registers the provider
+     * instead of TTS staying dead until reboot (audit critical). */
+    lifecycle_lock();
+    bool ready = ensure_resources_locked();
+    lifecycle_unlock();
+    if (!ready) return false;
     size_t text_len = strlen(text) + 1;
     char *copy = malloc(text_len);
     if (copy) memcpy(copy, text, text_len);
@@ -252,7 +284,9 @@ static bool tts_start(const char *text)
 
 static size_t tts_read(uint8_t *buf, size_t len)
 {
+    if (!s_tts.lock || !buf) return 0;
     xSemaphoreTake(s_tts.lock, portMAX_DELAY);
+    if (!s_tts.ring) { xSemaphoreGive(s_tts.lock); return 0; }
     if (len > s_tts.used) len = s_tts.used;
     size_t first = RING_SIZE - s_tts.head;
     if (first > len) first = len;
@@ -266,6 +300,7 @@ static size_t tts_read(uint8_t *buf, size_t len)
 
 static muse_tts_state_t tts_state(void)
 {
+    if (!s_tts.lock) return MUSE_TTS_IDLE;
     xSemaphoreTake(s_tts.lock, portMAX_DELAY);
     muse_tts_state_t state = s_tts.state;
     xSemaphoreGive(s_tts.lock);
@@ -274,6 +309,7 @@ static muse_tts_state_t tts_state(void)
 
 static void tts_cancel(void)
 {
+    if (!s_tts.lock) return;
     xSemaphoreTake(s_tts.lock, portMAX_DELAY);
     s_tts.generation++;
     free(s_tts.text);
@@ -291,43 +327,90 @@ static const muse_tts_provider_t s_provider = {
     .cancel = tts_cancel,
 };
 
-void google_tts_register(void)
+/* Lifecycle held. Creates whatever is missing (lock, ring, task) and
+ * (re-)registers the provider. Partial failure leaves no dangling
+ * task/ring and the next call retries. */
+static bool ensure_resources_locked(void)
 {
-    if (s_tts.task) return; /* once */
-    s_tts.lock = xSemaphoreCreateMutex();
-    s_tts.ring = heap_caps_malloc(RING_SIZE,
-                                  MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!s_tts.lock) s_tts.lock = xSemaphoreCreateMutex();
+    if (!s_tts.lock) return false;
     if (!s_tts.ring) {
-        s_tts.ring = heap_caps_malloc(RING_SIZE, MALLOC_CAP_8BIT);
+        s_tts.ring = heap_caps_malloc(RING_SIZE,
+                                      MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+        if (!s_tts.ring)
+            s_tts.ring = heap_caps_malloc(RING_SIZE, MALLOC_CAP_8BIT);
+        if (!s_tts.ring) {
+            ESP_LOGE(TAG, "no memory for TTS ring; replies stay text-only");
+            return false;
+        }
+        xSemaphoreTake(s_tts.lock, portMAX_DELAY);
+        s_tts.head = s_tts.tail = s_tts.used = 0;
+        s_tts.any_audio = false;
+        s_tts.state = MUSE_TTS_IDLE;
+        xSemaphoreGive(s_tts.lock);
     }
-    if (!s_tts.lock || !s_tts.ring) {
-        ESP_LOGE(TAG, "no memory for TTS ring; replies stay text-only");
-        return;
+    if (!s_tts.task) {
+        /* Stack in PSRAM: internal heap runs ~17 KB free on this board;
+         * code/rodata already execute from PSRAM (board sdkconfig), and
+         * this task never writes flash/NVS, so its stack is never
+         * accessed with the cache disabled. */
+        if (xTaskCreateWithCaps(fetch_task, "google_tts", FETCH_TASK_STACK,
+                                NULL, FETCH_TASK_PRIO, &s_tts.task,
+                                MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS &&
+            xTaskCreate(fetch_task, "google_tts", FETCH_TASK_STACK, NULL,
+                        FETCH_TASK_PRIO, &s_tts.task) != pdPASS) {
+            s_tts.task = NULL;
+            ESP_LOGE(TAG, "could not start fetch task; replies stay text-only");
+            return false;
+        }
     }
-    s_tts.state = MUSE_TTS_IDLE;
-    /* Stack in PSRAM: internal heap runs ~17 KB free on this board;
-     * code/rodata already execute from PSRAM (board sdkconfig), and
-     * this task never writes flash/NVS, so its stack is never
-     * accessed with the cache disabled. */
-    if (xTaskCreateWithCaps(fetch_task, "google_tts", FETCH_TASK_STACK,
-                            NULL, FETCH_TASK_PRIO, &s_tts.task,
-                            MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS &&
-        xTaskCreate(fetch_task, "google_tts", FETCH_TASK_STACK, NULL,
-                    FETCH_TASK_PRIO, &s_tts.task) != pdPASS) {
-        ESP_LOGE(TAG, "could not start fetch task; replies stay text-only");
-        return;
+    muse_tts_set_provider(&s_provider); /* idempotent re-register */
+    if (!s_tts.registered) {
+        s_tts.registered = true;
+        ESP_LOGI(TAG, "Google TTS provider registered (lang %s)",
+                 CONFIG_MUSE_GOOGLE_TTS_LANG);
     }
-    muse_tts_set_provider(&s_provider);
-    ESP_LOGI(TAG, "Google TTS provider registered (lang %s)",
-             CONFIG_MUSE_GOOGLE_TTS_LANG);
+    return true;
 }
 
+void google_tts_register(void)
+{
+    lifecycle_lock();
+    (void)ensure_resources_locked();
+    lifecycle_unlock();
+}
+
+/* Free the ring for an exclusive app/OTA/catalog fetch WITHOUT killing
+ * TTS: the task, lock and provider registration survive, and the next
+ * tts_start() recreates the ring (ensure_resources_locked). Never
+ * vTaskDelete()s a task that may be inside esp_http_client_*, and never
+ * frees the ring under an active fetch: cancel bumps the generation,
+ * then we wait (bounded by the 10 s HTTP timeout + margin) for the
+ * fetch task to report idle; if it somehow does not, the ring is kept
+ * rather than risking use-after-free. */
 void google_tts_release(void)
 {
+    lifecycle_lock();
+    if (!s_tts.lock) { lifecycle_unlock(); return; }
     tts_cancel();
-    vTaskDelay(pdMS_TO_TICKS(300)); /* fetch larga o ring */
-    if (s_tts.task) { vTaskDelete(s_tts.task); s_tts.task = NULL; }
-    if (s_tts.ring) { free(s_tts.ring); s_tts.ring = NULL; }
+    bool idle = false;
+    for (int i = 0; i < 1300 && !idle; i++) { /* up to ~13 s */
+        xSemaphoreTake(s_tts.lock, portMAX_DELAY);
+        idle = !s_tts.fetching;
+        xSemaphoreGive(s_tts.lock);
+        if (!idle) vTaskDelay(pdMS_TO_TICKS(10));
+    }
+    if (!idle) {
+        ESP_LOGW(TAG, "release: fetch still active, keeping ring");
+        lifecycle_unlock();
+        return;
+    }
+    xSemaphoreTake(s_tts.lock, portMAX_DELAY);
+    free(s_tts.ring); s_tts.ring = NULL; /* freed with the lock held */
     free(s_tts.text); s_tts.text = NULL;
     s_tts.used = s_tts.head = s_tts.tail = 0;
+    s_tts.any_audio = false;
+    s_tts.state = MUSE_TTS_IDLE;
+    xSemaphoreGive(s_tts.lock);
+    lifecycle_unlock();
 }

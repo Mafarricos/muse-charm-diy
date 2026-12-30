@@ -16,7 +16,7 @@ static int32_t level;                  /* comprimento atual */
 static int32_t shown;                  /* passos já mostrados */
 static int32_t input_pos;
 static int32_t state;                  /* 0 mostrar, 1 jogar, 2 fim */
-static int32_t best, load_op, speaker;
+static int32_t best, best_buf, load_op, loaded, speaker;
 
 static void tone(int32_t pad)
 {
@@ -77,10 +77,9 @@ static void new_game(void)
 
 static void next_level(void)
 {
-    if (level > best) {
-        best = level;
+    if (level > best) best = level;
+    if (loaded && best > 0)  /* não pisar o recorde antes do load */
         state_save("best", &best, sizeof best);
-    }
     if (level < MAX_SEQ)
         seq[level++] = rand_below(4);
     state = 0;
@@ -111,7 +110,8 @@ GADGET_EXPORT(on_start) void on_start(void)
                               size / 2 + 6);
     score_label = make_label(UI_ROOT, "", FONT_14, COL_DIM, size / 2 + 38);
     speaker = dev_find(DEV_SPEAKER);
-    load_op = state_load("best", &best, sizeof best);
+    load_op = state_load("best", &best_buf, sizeof best_buf);
+    if (load_op < 0) loaded = 1;
     new_game();
 }
 
@@ -145,7 +145,12 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
             next_level();
     } else if (type == EV_TIMER && a == 3) {
         for (int32_t i = 0; i < 4; i++) flash(i, 0);
-    } else if (type == EV_DONE && a == load_op && b >= 0) {
+    } else if (type == EV_DONE && a == load_op) {
+        loaded = 1;
+        if (b >= (int32_t)sizeof best_buf && best_buf > best)
+            best = best_buf;
+        if (best > 0 && (b < (int32_t)sizeof best_buf || best > best_buf))
+            state_save("best", &best, sizeof best);
         draw_score();
     }
 }

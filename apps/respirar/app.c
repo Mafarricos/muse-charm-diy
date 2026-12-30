@@ -104,7 +104,7 @@ static void draw(int32_t now)
     text_center(cy + S * 3 / 100, FONT_20, COL_DIM, num);
 
     char buf[32]; copy_str(buf, T("Cycles: "));
-    fmt_int(buf + 8, cycles);
+    fmt_int(buf + str_len(buf), cycles);
     text_center(S * 82 / 100, FONT_16, COL_DIM, buf);
     text_center(S * 89 / 100, FONT_14, COL_DIM, T("Tap: pattern"));
 }
@@ -113,12 +113,7 @@ GADGET_EXPORT(on_start) void on_start(void)
 {
     ui_set(UI_ROOT, P_BG_COLOR, COL_BG);
     S = screen_min();
-    canvas = ui_create(W_CANVAS, UI_ROOT);
-    ui_set(canvas, P_WIDTH, S);
-    ui_set(canvas, P_HEIGHT, S);
-    ui_set(canvas, P_CLICKABLE, 0);
-    ui_set(canvas, P_SCROLLABLE, 0);
-    ui_align(canvas, ALIGN_CENTER, 0, 0);
+    canvas = make_canvas(S, S);
     buzzer = dev_find(DEV_VIBRATION);
     speaker = dev_find(DEV_SPEAKER);
     pattern = 0;

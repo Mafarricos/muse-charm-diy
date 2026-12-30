@@ -17,6 +17,7 @@ static int32_t qx[3], qy[3], qn;          /* fila de mudanças de direção */
 static int32_t foodx, foody;
 static int32_t state;                     /* 0 pronto, 1 a jogar, 2 fim */
 static int32_t score, best, tick_ms, acc_ms, over_at, won;
+static int32_t best_buf, loaded;  /* buffer do load, separado de best */
 
 static int32_t clampi(int32_t v, int32_t lo, int32_t hi)
 {
@@ -68,10 +69,11 @@ static void place_food(void)
 
 static void save_best(void)
 {
-    if (score > best) {
-        best = score;
+    if (score > best) best = score;
+    /* Antes do load terminar, guardar pisaria o recorde guardado com
+     * um valor ainda sem o merge: fica só em memória até ao EV_DONE. */
+    if (loaded && best > 0)
         state_save("best", &best, sizeof best);
-    }
 }
 
 static void new_game(void)
@@ -175,17 +177,14 @@ GADGET_EXPORT(on_start) void on_start(void)
     S = screen_min();
     OX = (sys_info(INFO_SCREEN_WIDTH) - S) / 2;
     OY = (sys_info(INFO_SCREEN_HEIGHT) - S) / 2;
-    canvas = ui_create(W_CANVAS, UI_ROOT);
-    ui_set(canvas, P_WIDTH, S);
-    ui_set(canvas, P_HEIGHT, S);
-    ui_set(canvas, P_CLICKABLE, 0);
-    ui_align(canvas, ALIGN_CENTER, 0, 0);
+    canvas = make_canvas(S, S);
     int32_t play = S - 2 * (S * 15 / 100);   /* quadrado inscrito no círculo */
     cell = play / N;
     bx = (S - cell * N) / 2;
     by = bx;
     speaker = dev_find(DEV_SPEAKER);
-    load_op = state_load("best", &best, sizeof best);
+    load_op = state_load("best", &best_buf, sizeof best_buf);
+    if (load_op < 0) loaded = 1;
     sys_keep_awake(1);
     new_game();
     draw();
@@ -208,7 +207,14 @@ GADGET_EXPORT(on_frame) void on_frame(int32_t now_ms)
 
 GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
 {
-    if (type == EV_DONE && a == load_op) return;
+    if (type == EV_DONE && a == load_op) {
+        loaded = 1;
+        if (b >= (int32_t)sizeof best_buf && best_buf > best)
+            best = best_buf;
+        if (best > 0 && (b < (int32_t)sizeof best_buf || best > best_buf))
+            state_save("best", &best, sizeof best);
+        return;
+    }
     if (state == 2) {
         int32_t act = type == EV_TOUCH_DOWN || type == EV_GESTURE ||
                       (type == EV_BUTTON && b == BTN_DOWN);

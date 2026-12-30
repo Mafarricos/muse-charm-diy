@@ -7,7 +7,7 @@ GADGET_MANIFEST("{\"api\":\"1.5\",\"name\":\"reflexos\",\"title\":\"Reflexes\","
 
 static int32_t disc, status_label, best_label;
 static int32_t state;                  /* 0 espera, 1 verde, 2 resultado */
-static int32_t green_at, best, load_op;
+static int32_t green_at, best, best_buf, load_op, loaded;
 
 static void draw_best(void)
 {
@@ -46,7 +46,8 @@ GADGET_EXPORT(on_start) void on_start(void)
     ui_align(disc, ALIGN_CENTER, 0, -30);
     status_label = make_label(UI_ROOT, "", FONT_20, COL_TEXT, size / 2 + 4);
     best_label = make_label(UI_ROOT, "", FONT_14, COL_DIM, size / 2 + 40);
-    load_op = state_load("best", &best, sizeof best);
+    load_op = state_load("best", &best_buf, sizeof best_buf);
+    if (load_op < 0) loaded = 1;
     draw_best();
     arm();
 }
@@ -69,7 +70,8 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
             state = 2;
             if (best == 0 || ms < best) {
                 best = ms;
-                state_save("best", &best, sizeof best);
+                if (loaded)  /* não pisar o recorde antes do load */
+                    state_save("best", &best, sizeof best);
             }
             char buf[32], num[12];
             fmt_int(num, ms);
@@ -84,7 +86,14 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
         } else {
             arm();
         }
-    } else if (type == EV_DONE && a == load_op && b >= 0) {
+    } else if (type == EV_DONE && a == load_op) {
+        loaded = 1;
+        if (b >= (int32_t)sizeof best_buf && best_buf > 0 &&
+            (best == 0 || best_buf < best))
+            best = best_buf;
+        if (best > 0 && (b < (int32_t)sizeof best_buf ||
+                         best_buf == 0 || best < best_buf))
+            state_save("best", &best, sizeof best);
         draw_best();
     }
     (void)b;

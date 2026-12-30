@@ -195,11 +195,7 @@ GADGET_EXPORT(on_start) void on_start(void)
 {
     ui_set(UI_ROOT, P_BG_COLOR, 0x10131C);
     size = screen_min();
-    canvas = ui_create(W_CANVAS, UI_ROOT);
-    ui_set(canvas, P_WIDTH, size);
-    ui_set(canvas, P_HEIGHT, size);
-    ui_set(canvas, P_CLICKABLE, 0);
-    ui_align(canvas, ALIGN_CENTER, 0, 0);
+    canvas = make_canvas(size, size);
     grav_x = 0.0f;
     grav_y = 1.0f;
     seed_flakes();

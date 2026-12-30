@@ -59,6 +59,7 @@ static void buzz(int32_t ms)
 
 static void persist(void)
 {
+    if (!loaded) return;  /* não pisar o bicho guardado com os defaults */
     save_t s;
     s.magic = SAVE_MAGIC;
     for (int32_t i = 0; i < N_NEEDS; i++)
@@ -240,14 +241,16 @@ static void draw(void)
     fmt_int(num, age_days);
     append_str(buf, &n, num);
     append_str(buf, &n, age_days == 1 ? T(" day") : T(" days"));
-    cv_text(canvas, s / 5, s * 75 / 100, s * 3 / 5, FONT_14, COL_DIM,
+    cv_text(canvas, s / 5, s * 74 / 100, s * 3 / 5, FONT_14, COL_DIM,
             TEXT_ALIGN_CENTER, buf);
 
-    /* Botões: Comer / Brincar / Limpar. */
+    /* Botões: Comer / Brincar / Limpar. Largura/altura contidas para
+     * os cantos ficarem dentro da corda do ecrã redondo (antes
+     * 3x24% a 83-94% da altura: cantos cortados pela moldura). */
     static const char *btns[3] = {"Eat", "Play", "Clean"};
-    int32_t bw = s * 24 / 100, bh = s * 11 / 100;
+    int32_t bw = s * 18 / 100, bh = s * 9 / 100;
     int32_t bx0 = s / 2 - (3 * bw + 2 * s / 50) / 2;
-    int32_t by = s * 83 / 100;
+    int32_t by = s * 80 / 100;
     for (int32_t i = 0; i < 3; i++) {
         int32_t x = bx0 + i * (bw + s / 50);
         int32_t active = anim_kind == i + 1 && now < anim_until;
@@ -259,12 +262,13 @@ static void draw(void)
                 sleeping ? COL_DIM : COL_TEXT, TEXT_ALIGN_CENTER, T(btns[i]));
     }
     if (sleeping)
-        cv_text(canvas, s / 5, s * 95 / 100, s * 3 / 5, FONT_14, COL_DIM,
+        cv_text(canvas, s / 5, s * 90 / 100, s * 3 / 5, FONT_14, COL_DIM,
                 TEXT_ALIGN_CENTER, T("Turn face up to wake"));
 }
 
 static void do_action(int32_t which)   /* 0 comer 1 brincar 2 limpar */
 {
+    if (!loaded) return;  /* o load ainda vai substituir o estado */
     if (sleeping) {
         tone(330, 120);
         return;
@@ -293,11 +297,7 @@ GADGET_EXPORT(on_start) void on_start(void)
 {
     ui_set(UI_ROOT, P_BG_COLOR, COL_BG);
     size = screen_min();
-    canvas = ui_create(W_CANVAS, UI_ROOT);
-    ui_set(canvas, P_WIDTH, size);
-    ui_set(canvas, P_HEIGHT, size);
-    ui_set(canvas, P_CLICKABLE, 0);
-    ui_align(canvas, ALIGN_CENTER, 0, 0);
+    canvas = make_canvas(size, size);
 
     need[NEED_FOME] = 30.0f;
     need[NEED_TEDIO] = 30.0f;
@@ -347,9 +347,9 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
         int32_t ox = (sys_info(INFO_SCREEN_WIDTH) - size) / 2;
         int32_t oy = (sys_info(INFO_SCREEN_HEIGHT) - size) / 2;
         int32_t x = a - ox, y = b - oy;
-        int32_t bw = size * 24 / 100, bh = size * 11 / 100;
+        int32_t bw = size * 18 / 100, bh = size * 9 / 100;
         int32_t bx0 = size / 2 - (3 * bw + 2 * size / 50) / 2;
-        int32_t by = size * 83 / 100;
+        int32_t by = size * 80 / 100;
         if (y >= by - 6 && y <= by + bh + 6) {
             for (int32_t i = 0; i < 3; i++) {
                 int32_t bx = bx0 + i * (bw + size / 50);
@@ -357,7 +357,7 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
                     do_action(i);
             }
         }
-    } else if (type == EV_DEV_EVENT && a == accel) {
+    } else if (type == EV_DEV_EVENT && a == accel && loaded) {
         if (b == DEV_ACCEL_FACE_DOWN && !sleeping) {
             sleeping = 1;
             anim_kind = 0;

@@ -295,10 +295,12 @@ static void cycle_timer(void)
 
 static void toggle_pause(void)
 {
-    if (want_play)
+    if (want_play) {
         pause_playback();
-    else
+    } else {
+        arm_deadline();  /* retomar rearma o temporizador de desligar */
         start_playback();
+    }
     draw();
 }
 
@@ -317,12 +319,7 @@ GADGET_EXPORT(on_start) void on_start(void)
 {
     ui_set(UI_ROOT, P_BG_COLOR, COL_BG);
     S = screen_min();
-    canvas = ui_create(W_CANVAS, UI_ROOT);
-    ui_set(canvas, P_WIDTH, S);
-    ui_set(canvas, P_HEIGHT, S);
-    ui_set(canvas, P_CLICKABLE, 0);
-    ui_set(canvas, P_SCROLLABLE, 0);
-    ui_align(canvas, ALIGN_CENTER, 0, 0);
+    canvas = make_canvas(S, S);
     rng_state = (uint32_t)sys_random();
     if (rng_state == 0)
         rng_state = 0x9E3779B9u;
@@ -335,9 +332,9 @@ GADGET_EXPORT(on_start) void on_start(void)
         loaded = 1;
         reset_filter();
         start_playback();
-    } else {
-        sys_timer(3, 1500, 0);      /* arranca mesmo se EV_DONE falhar */
     }
+    /* Sem fallback por timer: marcar loaded com os defaults e guardar
+     * antes de um EV_DONE tardio pisaria as definições guardadas. */
     sys_timer(1, 1000, 1);          /* contagem do temporizador */
     sys_frame_rate(0);              /* sem animação contínua: poupa bateria */
     draw();
@@ -381,14 +378,6 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
         if (want_play && speaker_busy)
             start_playback();
         draw();
-    } else if (type == EV_TIMER && a == 3) {
-        if (!loaded) {
-            loaded = 1;
-            load_op = -1;
-            reset_filter();
-            start_playback();
-            draw();
-        }
     } else if (type == EV_TOUCH_DOWN) {
         touch_down = 1;
         moved = 0;
@@ -452,7 +441,6 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
     } else if (type == EV_DONE && a == load_op) {
         loaded = 1;
         load_op = -1;
-        sys_timer_stop(3);
         if (b >= (int32_t)sizeof saved) {
             if (saved[0] >= 0 && saved[0] < 3)
                 noise_type = saved[0];

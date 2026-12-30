@@ -14,7 +14,7 @@ enum { ST_READY, ST_PLAY, ST_OVER };
 #define TRAIL 14
 
 static int32_t canvas, S, accel, buzzer, speaker;
-static int32_t state, score, best, best_buf, load_op;
+static int32_t state, score, best, best_buf, load_op, loaded;
 static float bx, by, vx, vy;           /* bola */
 static float tx, ty;                   /* alvo */
 static float tilt_x, tilt_y;           /* inclinação atual (g, ecrã) */
@@ -72,10 +72,11 @@ static float target_r(void)
 
 static void save_best(void)
 {
-    if (score > best) {
-        best = score;
+    if (score > best) best = score;
+    /* Antes do load terminar, guardar pisaria o recorde guardado com
+     * um valor ainda sem o merge: fica só em memória até ao EV_DONE. */
+    if (loaded && best > 0)
         state_save("best", &best, sizeof best);
-    }
 }
 
 static void place_target(void)
@@ -305,12 +306,7 @@ GADGET_EXPORT(on_start) void on_start(void)
 {
     ui_set(UI_ROOT, P_BG_COLOR, COL_BG);
     S = screen_min();
-    canvas = ui_create(W_CANVAS, UI_ROOT);
-    ui_set(canvas, P_WIDTH, S);
-    ui_set(canvas, P_HEIGHT, S);
-    ui_set(canvas, P_CLICKABLE, 0);
-    ui_set(canvas, P_SCROLLABLE, 0);
-    ui_align(canvas, ALIGN_CENTER, 0, 0);
+    canvas = make_canvas(S, S);
     accel = dev_find(DEV_ACCEL);
     if (accel > 0) dev_open(accel, 30);
     buzzer = dev_find(DEV_VIBRATION);
@@ -320,6 +316,7 @@ GADGET_EXPORT(on_start) void on_start(void)
     state = ST_READY;
     last_ms = sys_millis();
     load_op = state_load("best", &best_buf, sizeof best_buf);
+    if (load_op < 0) loaded = 1;
     draw(last_ms);
 }
 
@@ -329,8 +326,11 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
         gadget_reading_t batch[8];
         int32_t n = dev_take(accel, batch, sizeof batch);
         if (n > 0 && batch[n - 1].count > DEV_ACCEL_Y) {
-            tilt_x = batch[n - 1].v[DEV_ACCEL_X];
-            tilt_y = -batch[n - 1].v[DEV_ACCEL_Y];  /* ecrã: y para baixo */
+            /* Sensor x direita/y cima; gravidade no ecrã (y baixo):
+             * gx=-ax, gy=+ay (igual ao snow-globe, verificado na placa).
+             * Antes estava invertido nos dois eixos. */
+            tilt_x = -batch[n - 1].v[DEV_ACCEL_X];
+            tilt_y = batch[n - 1].v[DEV_ACCEL_Y];
             have_reading = 1;
         }
     } else if (type == EV_TOUCH_DOWN ||
@@ -347,9 +347,12 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
                 new_game();
             }
         }
-    } else if (type == EV_DONE && a == load_op &&
-               b >= (int32_t)sizeof best_buf) {
-        if (best_buf > best) best = best_buf;
+    } else if (type == EV_DONE && a == load_op) {
+        loaded = 1;
+        if (b >= (int32_t)sizeof best_buf && best_buf > best)
+            best = best_buf;
+        if (best > 0 && (b < (int32_t)sizeof best_buf || best > best_buf))
+            state_save("best", &best, sizeof best);
     }
 }
 

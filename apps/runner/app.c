@@ -14,7 +14,7 @@ enum { ST_READY, ST_PLAY, ST_OVER };
 typedef struct { float x, w, h; int32_t kind, alive; } obs_t;
 
 static int32_t canvas, S, speaker;
-static int32_t state, score, best, best_buf, load_op;
+static int32_t state, score, best, best_buf, load_op, loaded;
 static float py, vy;                   /* pés do corredor (y do chão=0) */
 static int32_t jumps;
 static float speed, dist, spawn_in, scroll;
@@ -47,10 +47,11 @@ static float player_size(void) { return (float)S * 0.085f; }
 
 static void save_best(void)
 {
-    if (score > best) {
-        best = score;
+    if (score > best) best = score;
+    /* Antes do load terminar, guardar pisaria o recorde guardado com
+     * um valor ainda sem o merge: fica só em memória até ao EV_DONE. */
+    if (loaded && best > 0)
         state_save("best", &best, sizeof best);
-    }
 }
 
 static void new_game(void)
@@ -312,16 +313,12 @@ GADGET_EXPORT(on_start) void on_start(void)
 {
     ui_set(UI_ROOT, P_BG_COLOR, COL_BG);
     S = screen_min();
-    canvas = ui_create(W_CANVAS, UI_ROOT);
-    ui_set(canvas, P_WIDTH, S);
-    ui_set(canvas, P_HEIGHT, S);
-    ui_set(canvas, P_CLICKABLE, 0);
-    ui_set(canvas, P_SCROLLABLE, 0);
-    ui_align(canvas, ALIGN_CENTER, 0, 0);
+    canvas = make_canvas(S, S);
     speaker = dev_find(DEV_SPEAKER);
     state = ST_READY;
     last_ms = sys_millis();
     load_op = state_load("best", &best_buf, sizeof best_buf);
+    if (load_op < 0) loaded = 1;
     draw(last_ms);
 }
 
@@ -337,9 +334,12 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
         }
     } else if (type == EV_GESTURE && a == GESTURE_DOWN) {
         if (state == ST_PLAY && py > 0.0f) vy = -(float)S * 2.2f;
-    } else if (type == EV_DONE && a == load_op &&
-               b >= (int32_t)sizeof best_buf) {
-        if (best_buf > best) best = best_buf;
+    } else if (type == EV_DONE && a == load_op) {
+        loaded = 1;
+        if (b >= (int32_t)sizeof best_buf && best_buf > best)
+            best = best_buf;
+        if (best > 0 && (b < (int32_t)sizeof best_buf || best > best_buf))
+            state_save("best", &best, sizeof best);
     }
     (void)b;
 }
@@ -350,7 +350,14 @@ GADGET_EXPORT(on_frame) void on_frame(int32_t now_ms)
     last_ms = now_ms;
     if (dt < 0) dt = 0;
     if (dt > 100) dt = 100;
-    update(dt);
+    /* Substeps: a velocidade máxima um frame de 100 ms salta por cima
+     * de um obstáculo estreito sem colidir (tunneling). */
+    while (dt > 0) {
+        int32_t step = dt > 16 ? 16 : dt;
+        update(step);
+        dt -= step;
+        if (state == ST_OVER) break;
+    }
     draw(now_ms);
 }
 

@@ -1,5 +1,6 @@
 #include "charm_ota.h"
 
+#include <ctype.h>
 #include <string.h>
 
 #include "esp_crt_bundle.h"
@@ -29,6 +30,8 @@ static esp_pm_lock_handle_t s_wake_lock;
 static char s_full_url[384];
 static int s_download_retries;
 static volatile bool s_retry_pending;
+static volatile bool s_install_timed_out; /* watchdog fired: late ota_done must not resurrect/retry */
+static bool s_wake_held; /* wake_lock() is idempotent: acquire/release always balance */
 static char s_diag[256] = "OTA: sem tentativa";
 const char *charm_ota_diag(void) { return s_diag; }
 static void diag_set(const char *stage, const char *detail) {
@@ -53,8 +56,8 @@ static void wake_lock(bool on) {
     if (!s_wake_lock)
         esp_pm_lock_create(ESP_PM_NO_LIGHT_SLEEP, 0, "charm_ota", &s_wake_lock);
     if (!s_wake_lock) return;
-    if (on) esp_pm_lock_acquire(s_wake_lock);
-    else esp_pm_lock_release(s_wake_lock);
+    if (on && !s_wake_held) { esp_pm_lock_acquire(s_wake_lock); s_wake_held = true; }
+    else if (!on && s_wake_held) { esp_pm_lock_release(s_wake_lock); s_wake_held = false; }
 }
 
 int charm_ota_install_secs(void)
@@ -70,22 +73,91 @@ int charm_ota_progress_pct(void)
 }
 const char *charm_ota_error(void) { return s_error; }
 
-/* Extract "key":"value" from a flat JSON object. Returns false if absent. */
+/* fw-verify:ota-pure:start */
+/* Extract "key" : "value" from a flat JSON object, tolerating
+ * whitespace around ':' and simple escapes in the value (the old
+ * parser required exactly "\"key\":\"" and rejected a reformatted
+ * manifest). Rejects control chars and \u escapes (version/URL never
+ * need them). Returns false if absent/malformed/too long. */
 static bool json_str(const char *json, const char *key, char *out, size_t cap) {
     char pat[32];
-    snprintf(pat, sizeof(pat), "\"%s\":\"", key);
-    const char *p = strstr(json, pat);
-    if (!p) return false;
-    p += strlen(pat);
-    const char *end = strchr(p, '"');
-    if (!end || (size_t)(end - p) >= cap) return false;
-    memcpy(out, p, end - p);
-    out[end - p] = '\0';
+    snprintf(pat, sizeof(pat), "\"%s\"", key);
+    const char *p = json;
+    while ((p = strstr(p, pat)) != NULL) {
+        const char *q = p + strlen(pat);
+        while (*q == ' ' || *q == '\t' || *q == '\n' || *q == '\r') q++;
+        if (*q != ':') { p += strlen(pat); continue; }
+        q++;
+        while (*q == ' ' || *q == '\t' || *q == '\n' || *q == '\r') q++;
+        if (*q != '"') { p += strlen(pat); continue; }
+        q++;
+        size_t o = 0;
+        while (*q && *q != '"') {
+            char c = *q++;
+            if (c == '\\') {
+                c = *q++;
+                if (c == 'n') c = '\n';
+                else if (c == 't') c = '\t';
+                else if (c == 'r') c = '\r';
+                else if (c != '"' && c != '\\' && c != '/') return false;
+            }
+            if ((unsigned char)c < 0x20 || o + 1 >= cap) return false;
+            out[o++] = c;
+        }
+        if (*q != '"' || o == 0) return false;
+        out[o] = '\0';
+        return true;
+    }
+    return false;
+}
+/* A complete manifest ends with '}' (trailing whitespace aside); a
+ * truncated/partial body must not be acted on even if version/url
+ * happened to arrive before the cut. */
+static bool manifest_complete(const char *json) {
+    size_t n = strlen(json);
+    while (n && isspace((unsigned char)json[n - 1])) n--;
+    return n > 1 && json[n - 1] == '}';
+}
+static bool version_ok(const char *v) {
+    if (!v[0]) return false;
+    for (const char *p = v; *p; p++)
+        if (!isalnum((unsigned char)*p) && *p != '.' && *p != '-' && *p != '_')
+            return false;
     return true;
 }
+/* Pin the firmware URL to the manifest's own https host (GitHub Pages
+ * for this project): a compromised/typosquatted manifest cannot point
+ * the installer at another host, and relative URLs cannot escape with
+ * "//host", a scheme, backslashes or ".." segments. Same-host absolute
+ * and plain relative URLs (what Pages publishing emits) still work. */
+static bool ota_url_ok(const char *manifest_url, const char *url) {
+    if (!url[0]) return false;
+    for (const char *p = url; *p; p++)
+        if ((unsigned char)*p <= 0x20 || *p == '"' || *p == '\\' || *p == '@')
+            return false;
+    if (strstr(url, "..")) return false;
+    if (strncmp(url, "https://", 8) == 0) {
+        const char *mh = strstr(manifest_url, "://");
+        if (!mh) return false;
+        mh += 3;
+        const char *me = strchr(mh, '/');
+        size_t hlen = me ? (size_t)(me - mh) : strlen(mh);
+        return strncmp(url + 8, mh, hlen) == 0 && url[8 + hlen] == '/';
+    }
+    if (strstr(url, "://") || url[0] == '/' || url[0] == ':') return false;
+    return true;
+}
+/* fw-verify:ota-pure:end */
 
 static void ota_done(const ota_event_t *ev, void *user) {
     (void)user;
+    if (s_install_timed_out) { /* watchdog already failed this install */
+        s_install_timed_out = false;
+        s_retry_pending = false;
+        wake_lock(false);
+        if (s_state == 3) s_state = 4;
+        return;
+    }
     ESP_LOGI(TAG, "OTA result %d: %s", ev->result,
              ev->detail ? ev->detail : "");
     { char d[160]; snprintf(d, sizeof(d), "alvo %s resultado %d\n%s",
@@ -144,12 +216,20 @@ static bool fetch_url(const char *url, char *buf, size_t cap) {
         esp_http_client_fetch_headers(http);
         int status = esp_http_client_get_status_code(http);
         if (status == 200) {
+            int64_t clen = esp_http_client_get_content_length(http);
             int total = 0, n;
             while (total < (int)cap - 1 &&
                    (n = esp_http_client_read(http, buf + total,
                                              cap - 1 - total)) > 0)
                 total += n;
-            if (total > 0) { buf[total] = '\0'; ok = true; }
+            /* Partial manifest (cut connection or longer than the
+             * buffer) is a failed fetch, never parsed half-way. */
+            bool truncated = (clen > 0 && total < clen) ||
+                             (total == (int)cap - 1 &&
+                              !esp_http_client_is_complete_data_received(http));
+            if (total > 0 && !truncated) { buf[total] = '\0'; ok = true; }
+            else ESP_LOGW(TAG, "manifest truncated %d/%lld", total,
+                          (long long)clen);
         } else {
             ESP_LOGW(TAG, "manifest %s -> HTTP %d", url, status);
             char d[160]; snprintf(d, sizeof(d), "HTTP %d\n%s", status, url);
@@ -203,8 +283,11 @@ static void check_once(void) {
         return;
     }
     char version[64], url[256];
-    if (!json_str(manifest, "version", version, sizeof(version)) ||
-        !json_str(manifest, "url", url, sizeof(url))) {
+    if (!manifest_complete(manifest) ||
+        !json_str(manifest, "version", version, sizeof(version)) ||
+        !json_str(manifest, "url", url, sizeof(url)) ||
+        !version_ok(version) ||
+        !ota_url_ok(CONFIG_MUSE_CHARM_OTA_MANIFEST_URL, url)) {
         ESP_LOGW(TAG, "manifest parse failed");
         s_error = "network"; s_manual = false; wake_lock(false); s_state = 4;
         return;
@@ -271,6 +354,7 @@ static void check_once(void) {
     strlcpy(s_target, version, sizeof(s_target));
     strlcpy(s_full_url, full, sizeof(s_full_url));
     s_download_retries = 0;
+    s_install_timed_out = false;
     s_install_start_us = esp_timer_get_time();
     s_state = 3;
     { extern void charm_ota_exclusive(void); charm_ota_exclusive(); }
@@ -291,12 +375,32 @@ static void charm_ota_task(void *arg) {
             /* Install watchdog: the SDK caps a stalled download at
              * 30 s without bytes / 10 min total and reports via
              * ota_done; if nothing arrives in 11 min, surface failure
-             * instead of "Installing..." forever. */
+             * instead of "Installing..." forever. Wait on the task
+             * notification (5 s slices), not a blind delay: ota_done
+             * queues a download retry by notifying us, and the old
+             * delay+continue loop only looked at s_retry_pending after
+             * the 11 min timeout + daily wait, so retries were
+             * effectively unreachable. */
+            if (s_retry_pending) {
+                s_retry_pending = false;
+                vTaskDelay(pdMS_TO_TICKS(3000));
+                s_install_timed_out = false;
+                s_install_start_us = esp_timer_get_time();
+                s_state = 3;
+                wake_lock(true);
+                { extern void charm_ota_exclusive(void); charm_ota_exclusive(); }
+                ota_start(s_full_url, true, ota_done, NULL);
+                continue;
+            }
             if (charm_ota_install_secs() > 11 * 60) {
                 ESP_LOGW(TAG, "install timeout after %d s", charm_ota_install_secs());
+                diag_set("timeout", s_target);
+                s_install_timed_out = true;
+                s_retry_pending = false;
                 s_error = "download"; s_state = 4;
+                wake_lock(false); /* was leaked on this path */
             } else {
-                vTaskDelay(pdMS_TO_TICKS(5000));
+                ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(5000));
                 continue;
             }
         }
@@ -321,15 +425,12 @@ static void charm_ota_task(void *arg) {
         } else if (have_ip() && ota_is_enabled() && !ota_wifi_refused())
             check_once();
         else if (s_state == 1) { s_error = "Wi-Fi"; s_state = 4; }
+        /* Daily wait, but a retry notification (ota_done) or a manual
+         * check wakes us at once; the retry itself is handled at the
+         * top of the loop in state 3. */
         ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(24 * 60 * 60 * 1000));
-        if (s_retry_pending) {
-            s_retry_pending = false;
-            vTaskDelay(pdMS_TO_TICKS(3000));
-            s_install_start_us = esp_timer_get_time();
-            s_state = 3;
-            { extern void charm_ota_exclusive(void); charm_ota_exclusive(); }
-            ota_start(s_full_url, true, ota_done, NULL);
-        }
+        ESP_LOGI(TAG, "ota stack high-water %u",
+                 (unsigned)uxTaskGetStackHighWaterMark(NULL));
     }
 }
 

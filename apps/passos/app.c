@@ -1,8 +1,10 @@
 /* Passos — contador do device "steps" (passos desde dev_open) somado ao
  * total guardado do dia. Meta diária ajustável: toque nos lados (-/+ 500)
  * ou arrastar na horizontal. Celebra (vibração + anel verde) ao atingir.
- * O total e a meta ficam guardados com o dia (sys_time UTC; sem relógio,
- * guarda sem data e retoma tal e qual). Implementação própria. */
+ * O total e a meta ficam guardados com o dia. A API só dá sys_time em
+ * UTC (sem fuso/offset em sys_info), por isso o dia é o dia UTC: perto
+ * da meia-noite local a viragem pode cair 1-2 h ao lado. Sem relógio,
+ * guarda sem data e retoma tal e qual. Implementação própria. */
 #include "../common.h"
 
 GADGET_MANIFEST("{\"api\":\"1.5\",\"name\":\"passos\",\"title\":\"Steps\","
@@ -44,7 +46,7 @@ static void save(void)
     saved.total = total_today();
     saved.goal = goal;
     saved.celebrated = celebrated;
-    state_save(T("day"), &saved, sizeof saved);
+    state_save("day", &saved, sizeof saved);  /* chave fixa, nunca traduzida */
     dirty = 0;
 }
 
@@ -159,17 +161,13 @@ GADGET_EXPORT(on_start) void on_start(void)
     ui_set(UI_ROOT, P_BG_COLOR, COL_BG);
     S = screen_min();
     ox = (sys_info(INFO_SCREEN_WIDTH) - S) / 2;
-    canvas = ui_create(W_CANVAS, UI_ROOT);
-    ui_set(canvas, P_WIDTH, S);
-    ui_set(canvas, P_HEIGHT, S);
-    ui_set(canvas, P_CLICKABLE, 0);
-    ui_set(canvas, P_SCROLLABLE, 0);
-    ui_align(canvas, ALIGN_CENTER, 0, 0);
+    canvas = make_canvas(S, S);
     buzzer = dev_find(DEV_VIBRATION);
     speaker = dev_find(DEV_SPEAKER);
     steps_dev = dev_find(DEV_STEPS);
     if (steps_dev > 0) dev_open(steps_dev, 1);
-    load_op = state_load(T("day"), &saved, sizeof saved);
+    load_op = state_load("day", &saved, sizeof saved);
+    if (load_op < 0) loaded = 1;
     sys_timer(2, 5000, 1);      /* save periódico se houver novidades */
     draw();
 }
@@ -225,7 +223,7 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
             int32_t d = today();
             if (d == 0 || saved.day == 0 || saved.day == d) {
                 base = saved.total;
-                celebrated = saved.celebrated;
+                celebrated = celebrated || saved.celebrated;
             } else {
                 base = 0;       /* dia novo: total recomeça */
                 celebrated = 0;

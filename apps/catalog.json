@@ -5,6 +5,7 @@
   {
    "id": "pomodoro",
    "name": "Pomodoro",
+   "name_en": "Pomodoro",
    "wasm": "apps/pomodoro.wasm",
    "icon": "timer",
    "color": "red",
@@ -20,7 +21,8 @@
   },
   {
    "id": "nivel-bolha",
-   "name": "NÃ­vel",
+   "name": "Nível",
+   "name_en": "Level",
    "wasm": "apps/nivel-bolha.wasm",
    "icon": "target",
    "color": "teal",
@@ -38,6 +40,7 @@
   {
    "id": "dados-moeda",
    "name": "Dados",
+   "name_en": "Dice",
    "wasm": "apps/dados-moeda.wasm",
    "icon": "dice",
    "color": "purple",
@@ -46,13 +49,15 @@
    "devices": {
     "requires": [],
     "uses": [
-     "accel"
+     "accel",
+     "speaker"
     ]
    }
   },
   {
    "id": "cronometro",
-   "name": "CronÃ³metro",
+   "name": "Cronómetro",
+   "name_en": "Stopwatch",
    "wasm": "apps/cronometro.wasm",
    "icon": "clock",
    "color": "blue",
@@ -68,7 +73,8 @@
   },
   {
    "id": "metronomo",
-   "name": "MetrÃ³nomo",
+   "name": "Metrónomo",
+   "name_en": "Metronome",
    "wasm": "apps/metronomo.wasm",
    "icon": "music",
    "color": "orange",
@@ -84,6 +90,7 @@
   {
    "id": "simon",
    "name": "Simon",
+   "name_en": "Simon",
    "wasm": "apps/simon.wasm",
    "icon": "game",
    "color": "green",
@@ -99,6 +106,7 @@
   {
    "id": "reflexos",
    "name": "Reflexos",
+   "name_en": "Reflexes",
    "wasm": "apps/reflexos.wasm",
    "icon": "bolt",
    "color": "yellow",
@@ -112,6 +120,7 @@
   {
    "id": "snow-globe",
    "name": "Globo de neve",
+   "name_en": "Snow Globe",
    "wasm": "apps/snow-globe.wasm",
    "icon": "game",
    "color": "blue",
@@ -127,6 +136,7 @@
   {
    "id": "tamagotchi",
    "name": "Bichinho",
+   "name_en": "Pet",
    "wasm": "apps/tamagotchi.wasm",
    "icon": "game",
    "color": "green",
@@ -144,6 +154,7 @@
   {
    "id": "radar-dragonball",
    "name": "Radar",
+   "name_en": "Radar",
    "wasm": "apps/radar-dragonball.wasm",
    "icon": "target",
    "color": "green",
@@ -159,6 +170,7 @@
   {
    "id": "slot-machine",
    "name": "Slot",
+   "name_en": "Slot",
    "wasm": "apps/slot-machine.wasm",
    "icon": "game",
    "color": "yellow",
@@ -175,6 +187,7 @@
   {
    "id": "gyre",
    "name": "Gyre",
+   "name_en": "Gyre",
    "wasm": "apps/gyre.wasm",
    "icon": "game",
    "color": "purple",
@@ -191,6 +204,7 @@
   {
    "id": "runner",
    "name": "Corredor",
+   "name_en": "Runner",
    "wasm": "apps/runner.wasm",
    "icon": "bolt",
    "color": "orange",
@@ -205,7 +219,8 @@
   },
   {
    "id": "flappy",
-   "name": "PÃ¡ssaro",
+   "name": "Pássaro",
+   "name_en": "Flappy",
    "wasm": "apps/flappy.wasm",
    "icon": "game",
    "color": "blue",
@@ -220,7 +235,8 @@
   },
   {
    "id": "equilibrio",
-   "name": "EquilÃ­brio",
+   "name": "Equilíbrio",
+   "name_en": "Balance",
    "wasm": "apps/equilibrio.wasm",
    "icon": "target",
    "color": "teal",
@@ -239,6 +255,7 @@
   {
    "id": "snake",
    "name": "Snake",
+   "name_en": "Snake",
    "wasm": "apps/snake.wasm",
    "icon": "game",
    "color": "green",
@@ -254,6 +271,7 @@
   {
    "id": "pong",
    "name": "Pong",
+   "name_en": "Pong",
    "wasm": "apps/pong.wasm",
    "icon": "game",
    "color": "blue",
@@ -269,6 +287,7 @@
   {
    "id": "invaders",
    "name": "Invasores",
+   "name_en": "Invaders",
    "wasm": "apps/invaders.wasm",
    "icon": "game",
    "color": "purple",
@@ -285,6 +304,7 @@
   {
    "id": "jogo-2048",
    "name": "2048",
+   "name_en": "2048",
    "wasm": "apps/jogo-2048.wasm",
    "icon": "game",
    "color": "orange",
@@ -300,6 +320,7 @@
   {
    "id": "tetris",
    "name": "Tetris",
+   "name_en": "Tetris",
    "wasm": "apps/tetris.wasm",
    "icon": "game",
    "color": "purple",
@@ -314,7 +335,8 @@
   },
   {
    "id": "ruido",
-   "name": "RuÃ­do",
+   "name": "Ruído",
+   "name_en": "Noise",
    "wasm": "apps/ruido.wasm",
    "icon": "music",
    "color": "blue",
@@ -330,6 +352,7 @@
   {
    "id": "respirar",
    "name": "Respirar",
+   "name_en": "Breathing",
    "wasm": "apps/respirar.wasm",
    "icon": "target",
    "color": "teal",
@@ -346,6 +369,7 @@
   {
    "id": "passos",
    "name": "Passos",
+   "name_en": "Steps",
    "wasm": "apps/passos.wasm",
    "icon": "bolt",
    "color": "green",
@@ -363,7 +387,8 @@
   },
   {
    "id": "bola-magica",
-   "name": "Bola MÃ¡gica",
+   "name": "Bola Mágica",
+   "name_en": "Magic 8-Ball",
    "wasm": "apps/bola-magica.wasm",
    "icon": "dice",
    "color": "purple",
@@ -380,6 +405,7 @@
   {
    "id": "tabata",
    "name": "Tabata",
+   "name_en": "Tabata",
    "wasm": "apps/tabata.wasm",
    "icon": "timer",
    "color": "orange",
@@ -396,6 +422,7 @@
   {
    "id": "morse",
    "name": "Morse",
+   "name_en": "Morse",
    "wasm": "apps/morse.wasm",
    "icon": "music",
    "color": "blue",
@@ -411,7 +438,8 @@
   },
   {
    "id": "sismografo",
-   "name": "SismÃ³grafo",
+   "name": "Sismógrafo",
+   "name_en": "Seismograph",
    "wasm": "apps/sismografo.wasm",
    "icon": "bolt",
    "color": "teal",
@@ -430,6 +458,7 @@
   {
    "id": "lanterna",
    "name": "Lanterna",
+   "name_en": "Flashlight",
    "wasm": "apps/lanterna.wasm",
    "icon": "bolt",
    "color": "yellow",
@@ -442,7 +471,8 @@
   },
   {
    "id": "roda-decisoes",
-   "name": "Roda das DecisÃµes",
+   "name": "Roda das Decisões",
+   "name_en": "Decision Wheel",
    "wasm": "apps/roda-decisoes.wasm",
    "icon": "dice",
    "color": "purple",

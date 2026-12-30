@@ -35,17 +35,29 @@ static __attribute__((unused)) int32_t safe_width(int32_t dy)
     chord = chord * 94 / 100;
     return chord < 80 ? 80 : chord;
 }
+/* ui_set/ui_create podem falhar (ERR_NO_MEMORY etc.): nunca ignorar em
+ * silêncio nas criações — regista no log da app. Devolve 1 se correu bem. */
+static __attribute__((unused)) int32_t ui_ok(int32_t ret, const char *what)
+{
+    if (ret < 0) {
+        sys_log(what);
+        return 0;
+    }
+    return 1;
+}
+
 static __attribute__((unused)) int32_t make_label(int32_t parent, const char *text, int32_t font,
                           int32_t color, int32_t dy)
 {
     int32_t l = ui_create(W_LABEL, parent);
-    ui_set_text(l, P_TEXT, text);
-    ui_set(l, P_TEXT_FONT, font);
-    ui_set(l, P_TEXT_COLOR, color);
-    ui_set(l, P_WIDTH, safe_width(dy));
-    ui_set(l, P_TEXT_ALIGN, TEXT_ALIGN_CENTER);
-    ui_set(l, P_LONG_MODE, LONG_WRAP);
-    ui_align(l, ALIGN_CENTER, 0, dy);
+    if (!ui_ok(l, "ui_create label failed")) return l;
+    ui_ok(ui_set_text(l, P_TEXT, text), "label text failed");
+    ui_ok(ui_set(l, P_TEXT_FONT, font), "label font failed");
+    ui_ok(ui_set(l, P_TEXT_COLOR, color), "label color failed");
+    ui_ok(ui_set(l, P_WIDTH, safe_width(dy)), "label width failed");
+    ui_ok(ui_set(l, P_TEXT_ALIGN, TEXT_ALIGN_CENTER), "label align failed");
+    ui_ok(ui_set(l, P_LONG_MODE, LONG_WRAP), "label wrap failed");
+    ui_ok(ui_align(l, ALIGN_CENTER, 0, dy), "label place failed");
     return l;
 }
 
@@ -87,6 +99,9 @@ static __attribute__((unused)) int32_t rand_below(int32_t n)
 static __attribute__((unused)) void copy_str(char *dst, const char *src)
 { while ((*dst++ = *src++)) {} }
 
+static __attribute__((unused)) int32_t str_len(const char *s)
+{ int32_t n = 0; while (s[n]) n++; return n; }
+
 /* Language: host INFO_LANGUAGE (packed 2-letter code); English fallback. */
 static __attribute__((unused)) const char *T(const char *en)
 {
@@ -99,6 +114,27 @@ static __attribute__((unused)) const char *T(const char *en)
         if (*a == *b) return APP_I18N[i].tr;
     }
     return en;
+}
+
+/* Canvas centrado w x h com retorno verificado: pedir 466x466 pode
+ * falhar por budget; antes a app desenhava num canvas inválido e o
+ * ecrã ficava preto sem sinal. Agora: log + aviso visível, e o handle
+ * devolvido (inválido) faz os cv_* falharem sem crash. */
+static __attribute__((unused)) int32_t make_canvas(int32_t w, int32_t h)
+{
+    int32_t c = ui_create(W_CANVAS, UI_ROOT);
+    if (!ui_ok(c, "ui_create canvas failed")) {
+        make_label(UI_ROOT, T("Canvas unavailable"), FONT_16, COL_RED, 0);
+        return c;
+    }
+    int32_t ok = ui_ok(ui_set(c, P_WIDTH, w), "canvas width failed");
+    ok = ui_ok(ui_set(c, P_HEIGHT, h), "canvas height failed") && ok;
+    ui_ok(ui_set(c, P_CLICKABLE, 0), "canvas clickable failed");
+    ui_ok(ui_set(c, P_SCROLLABLE, 0), "canvas scrollable failed");
+    ui_ok(ui_align(c, ALIGN_CENTER, 0, 0), "canvas place failed");
+    if (!ok)
+        make_label(UI_ROOT, T("Canvas unavailable"), FONT_16, COL_RED, 0);
+    return c;
 }
 
 #endif

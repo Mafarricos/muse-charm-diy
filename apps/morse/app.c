@@ -24,7 +24,7 @@ static int32_t canvas, S, ox, oy;
 static int32_t speaker, buzzer;
 static int32_t mode;                   /* 0 ouvir, 1 chave */
 static int32_t score, streak, best_score, best_streak;
-static int32_t save_buf[2], load_buf[2], load_op;
+static int32_t save_buf[2], load_buf[2], load_op, loaded;
 
 /* Modo ouvir */
 static int32_t target, options[4], picked;   /* picked: -1 por responder */
@@ -79,6 +79,7 @@ static void save_best(void)
 {
     if (score > best_score) best_score = score;
     if (streak > best_streak) best_streak = streak;
+    if (!loaded) return;  /* não pisar o recorde antes do load/merge */
     save_buf[0] = best_score;
     save_buf[1] = best_streak;
     state_save("best", save_buf, sizeof save_buf);
@@ -306,15 +307,11 @@ GADGET_EXPORT(on_start) void on_start(void)
     S = screen_min();
     ox = (sys_info(INFO_SCREEN_WIDTH) - S) / 2;
     oy = (sys_info(INFO_SCREEN_HEIGHT) - S) / 2;
-    canvas = ui_create(W_CANVAS, UI_ROOT);
-    ui_set(canvas, P_WIDTH, S);
-    ui_set(canvas, P_HEIGHT, S);
-    ui_set(canvas, P_CLICKABLE, 0);
-    ui_set(canvas, P_SCROLLABLE, 0);
-    ui_align(canvas, ALIGN_CENTER, 0, 0);
+    canvas = make_canvas(S, S);
     speaker = dev_find(DEV_SPEAKER);
     buzzer = dev_find(DEV_VIBRATION);
     load_op = state_load("best", load_buf, sizeof load_buf);
+    if (load_op < 0) loaded = 1;
     mode = 0;
     key_clear();
     new_round();
@@ -373,7 +370,7 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
             touching = 1;
             down_at = sys_millis();
             sys_timer_stop(3);
-            if (key_len == 0) decoded = -1;
+            if (decoded != -1) key_clear();  /* letra nova, não colar à anterior */
         }
     } else if (type == EV_TOUCH_UP) {
         if (mode == 1 && touching) {
@@ -393,10 +390,13 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
         }
     } else if (type == EV_BUTTON && b == BTN_DOWN) {
         set_mode(mode ^ 1);
-    } else if (type == EV_DONE && a == load_op &&
-               b >= (int32_t)sizeof load_buf) {
-        if (load_buf[0] > best_score) best_score = load_buf[0];
-        if (load_buf[1] > best_streak) best_streak = load_buf[1];
+    } else if (type == EV_DONE && a == load_op) {
+        loaded = 1;
+        if (b >= (int32_t)sizeof load_buf) {
+            if (load_buf[0] > best_score) best_score = load_buf[0];
+            if (load_buf[1] > best_streak) best_streak = load_buf[1];
+        }
+        save_best();  /* grava o merge se a sessão já tinha batido o recorde */
     }
 }
 

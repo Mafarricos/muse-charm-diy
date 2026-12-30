@@ -35,9 +35,11 @@ Breathe out	Expira
 Brown	Castanho
 Calibrated. Tap to recalibrate	Calibrado. Toque para recalibrar
 Call	Telefonar
+Canvas unavailable	Canvas indisponível
 Cannot predict now	Não consigo prever
 Chicken	Frango
 Clean	Limpar
+Centre: turn	Centro: rodar
 Coin - tap or shake	Moeda - toque ou abane
 Concentrate and ask again	Concentra-te e pergunta outra vez
 Crash!	Bateu!
@@ -53,6 +55,7 @@ Distance 	Distância
 Don't count on it	Não contes com isso
 Done!	Feito!
 Drag the ship	Arrasta a nave
+Drag: drop	Arrastar: cai
 Drag to move the paddle	Arrasta para mover a raquete
 Drag: preset	Arrasta: preset
 Dragon Radar	Radar das Esferas
@@ -129,6 +132,7 @@ Seismograph	Sismógrafo
 Shake or tap	Abana ou toca
 Shake or tap again	Abana ou toca outra vez
 Short tap = dot - long = dash	Toque curto = ponto - longo = traço
+Sides: move	Lados: mover
 Sides move, centre rotates. Drag moves/drops; swipe down 	Lados move, centro roda. Arrastar move/desce; deslizar baixo 
 Signs point to no	Os sinais dizem que não
 Signs point to yes	Os sinais dizem que sim
@@ -203,3 +207,4 @@ steps today	passos hoje
 the ball to the green target	a bola até ao alvo verde
 time in air double-jumps	vez no ar salta duplo
 Sides move, centre rotates. Drag moves/drops; swipe down drops now.	Lados move, centro roda. Arrastar move/desce; deslizar baixo cai já.
+Maybe	Talvez
