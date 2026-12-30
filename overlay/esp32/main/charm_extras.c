@@ -727,9 +727,9 @@ static const char *cat_tr(const char *en, const char *pt)
 { return cat_pt() ? pt : en; }
 static lv_obj_t *s_cat_rows[CATALOG_MAX];
 static lv_obj_t *s_cat_btns[CATALOG_MAX];
-static char s_cat_status[80] = "";
+static char s_cat_status[160] = "";
 static lv_obj_t *s_cat_status_lbl;
-static char s_cat_shown_status[80] = "\x01";
+static char s_cat_shown_status[160] = "\x01";
 static atomic_int s_cat_busy_idx = -1;
 static atomic_bool s_cat_busy;
 static atomic_bool s_cat_loading;
@@ -772,30 +772,92 @@ void charm_catalog_refresh(void)
         } else lv_obj_add_flag(s_cat_btns[i], LV_OBJ_FLAG_HIDDEN);
     }
 }
-/* HTTPS GET into PSRAM, cache-busted. progress_cb(pct) optional. */
-static uint8_t *cat_fetch(const char *url, size_t cap, size_t *out_len,
-                          void (*progress)(int))
+/* HTTPS GET into PSRAM, cache-busted. progress_cb(pct) optional.
+ * Mirrors the OTA manifest fetch (charm_ota.c fetch_url), which works
+ * on this board, instead of the first catalog version that failed on
+ * b9c034d with the board online ("Erro a carregar catalogo (Wi-Fi?)"
+ * even with a compact manifest): that one asked esp_http_client for
+ * 4 KB tx+rx buffers, required an exact Content-Length, ran on an
+ * 8 KB internal stack and never freed TTS/avatar, beside a live
+ * session with ~28 KB internal heap / ~19 KB largest block. Now:
+ * default http buffers, read to EOF (Content-Length only a hint),
+ * TTS/avatar freed first, 3 attempts, and the exact stage/error/
+ * TLS/status/heap is kept for the status line and the log. */
+static char s_cat_fetch_err[128] = "";
+static uint8_t *cat_fetch_once(const char *url, size_t cap, size_t *out_len,
+                               void (*progress)(int))
 {
-    esp_http_client_config_t cfg = { .url = url, .timeout_ms = 20000,
-        .crt_bundle_attach = esp_crt_bundle_attach, .buffer_size = 4096 };
+    esp_http_client_config_t cfg = { .url = url, .timeout_ms = 12000,
+        .crt_bundle_attach = esp_crt_bundle_attach };
     esp_http_client_handle_t http = esp_http_client_init(&cfg);
-    if (!http) return NULL;
+    if (!http) {
+        snprintf(s_cat_fetch_err, sizeof(s_cat_fetch_err),
+                 "init sem memoria heap %uK blk %uK",
+                 (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024),
+                 (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024));
+        return NULL;
+    }
     uint8_t *buf = NULL; size_t total = 0;
-    if (esp_http_client_open(http, 0) == ESP_OK) {
+    esp_err_t open_err = esp_http_client_open(http, 0);
+    if (open_err != ESP_OK) {
+        int tls_code = 0, tls_flags = 0;
+        esp_http_client_get_and_clear_last_tls_error(http, &tls_code, &tls_flags);
+        snprintf(s_cat_fetch_err, sizeof(s_cat_fetch_err),
+                 "open %s tls=%d/%d heap %uK blk %uK psram %uK",
+                 esp_err_to_name(open_err), tls_code, tls_flags,
+                 (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024),
+                 (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024),
+                 (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024));
+    } else {
         int64_t clen = esp_http_client_fetch_headers(http);
         int status = esp_http_client_get_status_code(http);
-        if (status == 200 && clen > 0 && (size_t)clen <= cap) {
-            buf = heap_caps_malloc(clen + 1, MALLOC_CAP_SPIRAM);
-            if (buf) {
-                int n;
-                while (total < (size_t)clen &&
-                       (n = esp_http_client_read(http, (char *)buf + total,
-                                                 clen - total)) > 0) {
-                    total += n;
-                    if (progress) progress((int)(total * 100 / clen));
+        if (status != 200) {
+            snprintf(s_cat_fetch_err, sizeof(s_cat_fetch_err),
+                     "HTTP %d clen %lld", status, (long long)clen);
+        } else if (clen > (int64_t)cap) {
+            snprintf(s_cat_fetch_err, sizeof(s_cat_fetch_err),
+                     "clen %lld > cap %u", (long long)clen, (unsigned)cap);
+        } else {
+            size_t room = clen > 0 ? (size_t)clen + 1 : 8192;
+            if (room > cap + 1) room = cap + 1;
+            buf = heap_caps_malloc(room, MALLOC_CAP_SPIRAM);
+            if (!buf)
+                snprintf(s_cat_fetch_err, sizeof(s_cat_fetch_err),
+                         "psram sem %uB livres %uK", (unsigned)room,
+                         (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024));
+            int n;
+            while (buf && total < cap &&
+                   (n = esp_http_client_read(http, (char *)buf + total,
+                                             (int)(room - 1 - total))) > 0) {
+                total += (size_t)n;
+                if (progress && clen > 0)
+                    progress((int)(total * 100 / (size_t)clen));
+                if (total + 1 >= room && total < cap) {
+                    size_t want = room * 2;
+                    if (want > cap + 1) want = cap + 1;
+                    uint8_t *nb = heap_caps_realloc(buf, want, MALLOC_CAP_SPIRAM);
+                    if (!nb) {
+                        snprintf(s_cat_fetch_err, sizeof(s_cat_fetch_err),
+                                 "psram realloc %uB em %uB", (unsigned)want,
+                                 (unsigned)total);
+                        heap_caps_free(buf); buf = NULL; total = 0;
+                        break;
+                    }
+                    buf = nb; room = want;
                 }
-                if (total != (size_t)clen) { heap_caps_free(buf); buf = NULL; }
-                else buf[total] = 0;
+            }
+            if (buf && clen > 0 && total < (size_t)clen) {
+                snprintf(s_cat_fetch_err, sizeof(s_cat_fetch_err),
+                         "leitura curta %u/%lld", (unsigned)total,
+                         (long long)clen);
+                heap_caps_free(buf); buf = NULL; total = 0;
+            } else if (buf && total == 0) {
+                snprintf(s_cat_fetch_err, sizeof(s_cat_fetch_err),
+                         "resposta vazia clen %lld", (long long)clen);
+                heap_caps_free(buf); buf = NULL;
+            } else if (buf) {
+                buf[total] = 0;
+                s_cat_fetch_err[0] = '\0';
             }
         }
     }
@@ -803,6 +865,20 @@ static uint8_t *cat_fetch(const char *url, size_t cap, size_t *out_len,
     esp_http_client_cleanup(http);
     if (buf && out_len) *out_len = total;
     return buf;
+}
+static uint8_t *cat_fetch(const char *url, size_t cap, size_t *out_len,
+                          void (*progress)(int))
+{
+    charm_apps_exclusive(); /* free TTS ring + avatar buffers for TLS */
+    for (int attempt = 1; attempt <= 3; attempt++) {
+        uint8_t *buf = cat_fetch_once(url, cap, out_len, progress);
+        if (buf) return buf;
+        ESP_LOGW(TAG, "catalog fetch %d/3 falhou: %s (%s)",
+                 attempt, s_cat_fetch_err, url);
+        charm_log("catalogo fetch %d/3 %s", attempt, s_cat_fetch_err);
+        if (attempt < 3) vTaskDelay(pdMS_TO_TICKS(attempt * 1000));
+    }
+    return NULL;
 }
 /* Value of "key" : "value" with optional whitespace around ':'.
  * The b9c034d parser required exactly "\"key\":\"" and the indented
@@ -874,9 +950,9 @@ static void catalog_load_task(void *arg)
         snprintf(s_cat_status, sizeof(s_cat_status),
                  cat_tr("Catalog: %d apps", "Catalogo: %d apps"), n);
     } else {
-        snprintf(s_cat_status, sizeof(s_cat_status), "%s",
-                 cat_tr("Error loading catalog (Wi-Fi?)",
-                        "Erro a carregar catalogo (Wi-Fi?)"));
+        snprintf(s_cat_status, sizeof(s_cat_status), "%s: %s",
+                 cat_tr("Catalog error", "Erro catalogo"),
+                 s_cat_fetch_err[0] ? s_cat_fetch_err : "parse 0 apps");
     }
     atomic_store(&s_cat_loading, false);
     vTaskDelete(NULL);
@@ -886,7 +962,11 @@ static void catalog_kick_load(void)
     if (atomic_exchange(&s_cat_loading, true)) return;
     snprintf(s_cat_status, sizeof(s_cat_status), "%s",
              cat_tr("Loading catalog...", "A carregar catalogo..."));
-    if (xTaskCreate(catalog_load_task, "cat_load", 8192, NULL, 3, NULL) != pdPASS) {
+    /* PSRAM stack: loading writes no flash; an 8 KB internal stack
+     * beside the session starved the TLS fetch on b9c034d. */
+    if (xTaskCreateWithCaps(catalog_load_task, "cat_load", 8192, NULL, 3,
+                            NULL, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS &&
+        xTaskCreate(catalog_load_task, "cat_load", 8192, NULL, 3, NULL) != pdPASS) {
         atomic_store(&s_cat_loading, false);
         snprintf(s_cat_status, sizeof(s_cat_status), "%s",
                  cat_tr("Error: out of memory", "Erro: sem memoria"));

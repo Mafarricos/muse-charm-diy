@@ -142,6 +142,25 @@ assert len({e["id"] for e in entries}) == 29
 assert all(len(e["sha256"]) == 64 and e["bytes"] > 0 for e in entries)
 PYEOF
 grep -q 'json_str_value' "$REPO_DIR/overlay/esp32/main/charm_extras.c" && ok "parser firmware aceita espacos opcionais" || err "parser firmware rigido a espacos"
+# b9c034d: catalogo falhou na placa online mesmo com manifesto
+# compacto. Fetch tem de espelhar o OTA (sem buffer 4K, EOF, retry,
+# exclusivo, erro exato) e as URLs servidas tem de existir no repo.
+grep -q 's_cat_fetch_err' "$REPO_DIR/overlay/esp32/main/charm_extras.c" && ok "catalogo erro exato visivel" || err "catalogo sem erro exato"
+grep -q 'buffer_size = 4096' "$REPO_DIR/overlay/esp32/main/charm_extras.c" && err "catalogo buffer http 4K (heap interno)" || ok "catalogo sem buffer http 4K"
+grep -q 'attempt <= 3' "$REPO_DIR/overlay/esp32/main/charm_extras.c" && grep -q 'charm_apps_exclusive(); /\* free TTS' "$REPO_DIR/overlay/esp32/main/charm_extras.c" && ok "catalogo retry+exclusivo" || err "catalogo sem retry/exclusivo"
+grep -q 'xTaskCreateWithCaps(catalog_load_task' "$REPO_DIR/overlay/esp32/main/charm_extras.c" && ok "cat_load stack PSRAM" || err "cat_load stack interna 8K"
+python3 - "$REPO_DIR" <<'PYEOF' && ok "URLs catalogo servidas existem (29 b64+manifesto)" || err "URLs catalogo partidas"
+import json, pathlib, re, sys
+root = pathlib.Path(sys.argv[1])
+src = (root/"overlay/esp32/main/charm_extras.c").read_text()
+base = re.search(r'#define CATALOG_BASE "([^"]+)"', src).group(1)
+assert base == "https://raw.githubusercontent.com/Mafarricos/muse-charm-diy/main/", base
+assert (root/"apps/catalog-manifest.json").exists()
+m = json.loads((root/"apps/catalog-manifest.json").read_text())
+for a in m["apps"]:
+    assert a["b64"] == f"apps/wasm-b64/{a['id']}.b64", a
+    assert (root/a["b64"]).stat().st_size > 0, a["b64"]
+PYEOF
 [ "$fail" = 0 ] && echo "VALIDATE PASS heap/OTA/sessao" || echo "VALIDATE FAIL -- nao publicar" >&2
 exit "$fail"
 
