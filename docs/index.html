@@ -39,6 +39,29 @@ style="color:#7dd3fc">gadgets.muse.ai/settings/sdk-tokens</a><span data-i18n="to
 style="width:100%;padding:.6rem;border-radius:.4rem;border:1px solid #26305c;background:#111936;color:#e8ecf8;box-sizing:border-box"></p>
 <p><button id="send" data-i18n="sendToken" style="padding:.6rem 1.2rem;border:0;border-radius:.4rem;background:#2563eb;color:#fff;cursor:pointer"></button></p>
 <p id="tok-status"></p>
+<hr style="border-color:#26305c">
+<h2 id="debug" style="font-size:1.15rem" data-i18n="debugTitle"></h2>
+<p data-i18n="debugIntro"></p>
+<p>
+<button id="dbg-connect" data-i18n="debugConnect" style="padding:.6rem 1.2rem;border:0;border-radius:.4rem;background:#2563eb;color:#fff;cursor:pointer"></button>
+<button id="dbg-copy" data-i18n="debugCopy" style="padding:.6rem 1rem;border:1px solid #26305c;border-radius:.4rem;background:#111936;color:#e8ecf8;cursor:pointer"></button>
+<button id="dbg-download" data-i18n="debugDownload" style="padding:.6rem 1rem;border:1px solid #26305c;border-radius:.4rem;background:#111936;color:#e8ecf8;cursor:pointer"></button>
+<button id="dbg-clear" data-i18n="debugClear" style="padding:.6rem 1rem;border:1px solid #26305c;border-radius:.4rem;background:#111936;color:#e8ecf8;cursor:pointer"></button>
+</p>
+<p>
+<button class="dbg-cmd" data-cmd="heap">&gt;heap</button>
+<button class="dbg-cmd" data-cmd="diag">&gt;diag</button>
+<button class="dbg-cmd" data-cmd="version">&gt;version</button>
+<button class="dbg-cmd" data-cmd="apps">&gt;apps</button>
+<button class="dbg-cmd" data-cmd="app.open=pomodoro">&gt;app.open=pomodoro</button>
+<button class="dbg-cmd" data-cmd="app.open=tetris">&gt;app.open=tetris</button>
+<button class="dbg-cmd" data-cmd="ota.check">&gt;ota.check</button>
+</p>
+<p><input id="dbg-free" type="text" placeholder="heap" style="padding:.55rem;border-radius:.4rem;border:1px solid #26305c;background:#111936;color:#e8ecf8">
+<button id="dbg-send" data-i18n="debugSend"></button>
+<label><input type="checkbox" id="dbg-filter"> <span data-i18n="debugFilter"></span></label></p>
+<p id="dbg-status"></p>
+<pre id="dbg-log" style="text-align:left;white-space:pre-wrap;word-break:break-all;background:#05070f;border:1px solid #26305c;border-radius:.4rem;padding:.7rem;height:20rem;overflow:auto;font-size:.78rem;line-height:1.45"></pre>
 <script>
 const I18N = {
   en: {
@@ -60,7 +83,15 @@ const I18N = {
     sentReading: 'Token sent. The board should reply @sdk_token ok and reboot. Reading the reply…',
     ok: '✅ @sdk_token ok — token stored on the board. Now pair in the Muse app.',
     noConfirm: 'Sent, but no visible confirmation (the board may have rebooted right away). If pairing fails, try again.',
-    failed: 'Failed: '
+    failed: 'Failed: ',
+    debugTitle: '3. Serial debug (log + commands)',
+    debugIntro: 'Connect uses the already-authorized board port when there is one (no new approval). Commands: heap, diag, version, apps, app.open=<id>, ota.check. heap/diag/apps/app.open/ota.check need firmware with the debug console. Nothing leaves your browser; token lines are redacted.',
+    debugConnect: 'Connect debug', debugDisconnect: 'Disconnect debug',
+    debugCopy: 'Copy log', debugDownload: 'Download .log', debugClear: 'Clear',
+    debugSend: 'Send', debugFilter: 'Only heap/OTA/session/apps/errors',
+    debugOn: 'Connected at 115200. Collecting log.',
+    debugOff: 'Disconnected.', debugCopied: 'Log copied.', debugEmpty: 'No log yet.',
+    debugNotConnected: 'Not connected yet.', debugBlocked: 'Blocked: tokens are never sent here.'
   },
   pt: {
     title: 'Muse Charm DIY — Flashador web',
@@ -81,7 +112,15 @@ const I18N = {
     sentReading: 'Token enviado. A placa deve responder @sdk_token ok e reiniciar. A ler a resposta…',
     ok: '✅ @sdk_token ok — token guardado na placa. Agora emparelha na app Muse.',
     noConfirm: 'Enviado, mas sem confirmação visível (a placa pode ter reiniciado logo). Se o emparelhamento falhar, tenta outra vez.',
-    failed: 'Não deu: '
+    failed: 'Não deu: ',
+    debugTitle: '3. Debug série (log + comandos)',
+    debugIntro: 'Ligar usa a porta da placa já autorizada quando existe (sem nova aprovação). Comandos: heap, diag, version, apps, app.open=<id>, ota.check. heap/diag/apps/app.open/ota.check precisam de firmware com consola de debug. Nada sai do browser; linhas com token são apagadas.',
+    debugConnect: 'Ligar debug', debugDisconnect: 'Desligar debug',
+    debugCopy: 'Copiar log', debugDownload: 'Descarregar .log', debugClear: 'Limpar',
+    debugSend: 'Enviar', debugFilter: 'Só heap/OTA/sessão/apps/erros',
+    debugOn: 'Ligado a 115200. A recolher log.',
+    debugOff: 'Desligado.', debugCopied: 'Log copiado.', debugEmpty: 'Ainda sem log.',
+    debugNotConnected: 'Ainda não ligado.', debugBlocked: 'Bloqueado: tokens nunca são enviados aqui.'
   }
 };
 let lang = 'en';
@@ -139,6 +178,38 @@ document.getElementById('send').onclick = async () => {
     st.textContent = t().failed + e.message;
   }
 };
+
+/* Serial debug: log + commands. Connect reuses the authorized port
+ * (getPorts) so no picker/approval is needed after the first grant;
+ * it never auto-connects, so flashing keeps the port free. */
+let dbgPort=null, dbgReader=null, dbgLines=[];
+const dbgLog=document.getElementById('dbg-log'), dbgStatus=document.getElementById('dbg-status'), dbgBtn=document.getElementById('dbg-connect');
+const DBG_KEEP=/heap|psram|ota|link\.|sessao|session|wifi|avatar|error|erro|fail|tls|http|won't open|app|rst=|^@|^>/i;
+function dbgRender(){const only=document.getElementById('dbg-filter').checked;dbgLog.textContent=dbgLines.filter(l=>!only||DBG_KEEP.test(l)).join('\n');dbgLog.scrollTop=dbgLog.scrollHeight;}
+function dbgPush(text){for(const raw of text.split(/\r?\n/)){if(!raw)continue;dbgLines.push(new Date().toISOString().slice(11,19)+' '+raw.replace(/sdk_token=\S+/g,'sdk_token=<redacted>'));}if(dbgLines.length>8000)dbgLines=dbgLines.slice(-8000);dbgRender();}
+document.getElementById('dbg-filter').onchange=dbgRender;
+document.getElementById('dbg-clear').onclick=()=>{dbgLines=[];dbgRender();};
+document.getElementById('dbg-copy').onclick=async()=>{if(!dbgLines.length){dbgStatus.textContent=t().debugEmpty;return;}await navigator.clipboard.writeText(dbgLines.join('\n'));dbgStatus.textContent=t().debugCopied;};
+document.getElementById('dbg-download').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([dbgLines.join('\n')],{type:'text/plain'}));a.download='muse-charm-debug.log';a.click();URL.revokeObjectURL(a.href);};
+async function dbgSend(cmd){cmd=cmd.trim().replace(/^>+/,'');if(!cmd)return;if(/sdk_token/i.test(cmd)){dbgStatus.textContent=t().debugBlocked;return;}if(!dbgPort||!dbgPort.writable){dbgStatus.textContent=t().debugNotConnected;return;}const w=dbgPort.writable.getWriter();await w.write(new TextEncoder().encode('>'+cmd+'\n'));w.releaseLock();dbgPush('> '+cmd);}
+document.querySelectorAll('.dbg-cmd').forEach(b=>b.onclick=()=>dbgSend(b.dataset.cmd));
+document.getElementById('dbg-send').onclick=()=>{dbgSend(document.getElementById('dbg-free').value);document.getElementById('dbg-free').value='';};
+async function dbgStop(){try{await dbgReader?.cancel();}catch(e){}try{dbgReader?.releaseLock();}catch(e){}try{await dbgPort?.close();}catch(e){}dbgPort=null;dbgReader=null;dbgBtn.textContent=t().debugConnect;dbgStatus.textContent=t().debugOff;}
+dbgBtn.onclick=async()=>{
+  if(dbgPort){await dbgStop();return;}
+  if(!('serial' in navigator)){dbgStatus.textContent=t().noSerial;return;}
+  try{
+    const known=await navigator.serial.getPorts();
+    dbgPort=known[0]||await navigator.serial.requestPort();
+    await dbgPort.open({baudRate:115200});
+    dbgBtn.textContent=t().debugDisconnect;dbgStatus.textContent=t().debugOn;
+    dbgReader=dbgPort.readable.getReader();
+    const dec=new TextDecoder();let pending='';
+    while(dbgPort){const{value,done}=await dbgReader.read();if(done)break;pending+=dec.decode(value,{stream:true});const cut=pending.lastIndexOf('\n');if(cut>=0){dbgPush(pending.slice(0,cut));pending=pending.slice(cut+1);}}
+  }catch(e){dbgStatus.textContent=t().failed+e.message;dbgPort=null;dbgReader=null;dbgBtn.textContent=t().debugConnect;return;}
+  if(dbgPort)await dbgStop();
+};
+
 fetch('ota.json').then(r=>r.json()).then(d=>document.getElementById('ver').textContent=d.version).catch(()=>{});
 </script>
 </main>
