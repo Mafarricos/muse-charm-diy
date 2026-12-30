@@ -1,11 +1,12 @@
 diff --git a/esp32/components/muse_apps/muse_apps_canvas.c b/esp32/components/muse_apps/muse_apps_canvas.c
-index 6521a838..3193a102 100644
+index 6521a838..6993b851 100644
 --- a/esp32/components/muse_apps/muse_apps_canvas.c
 +++ b/esp32/components/muse_apps/muse_apps_canvas.c
-@@ -23,11 +23,22 @@
+@@ -23,11 +23,29 @@
  
  #include <string.h>
  
++#include "esp_heap_caps.h"
 +#include "esp_log.h"
  #include "lvgl.h"
  #include "muse_apps_priv.h"
@@ -20,12 +21,18 @@ index 6521a838..3193a102 100644
 + * the screen stayed black (proven on board 2026-12-30; object/label
 + * apps worked, every canvas app was black). The app still sees its
 + * virtual size: coordinates are scaled into the small buffer here and
-+ * LVGL stretches it back to the requested object size. */
++ * LVGL stretches it back to the requested object size.
++ * The buffer is host-owned and NOT charged to the app budget: the budget
++ * is rounded down to whole 64K wasm pages (128K when <208K PSRAM free at
++ * launch) and the module/linear/stack already use ~110-133K, so even the
++ * 51K scaled buffer failed muse_apps_alloc on board (d385cd1, canvas
++ * still black) while ~67-76K PSRAM sat physically free during the app.
++ * Bounded by the 160px cap, freed with the canvas, launch is exclusive. */
 +#define CANVAS_MAX_SIDE 160
  
  typedef struct {
      uint8_t *buf;          /* RGB565, or NULL until both sides are set */
-@@ -53,6 +64,34 @@ static canvas_t *canvas_ext(void **ext)
+@@ -53,6 +71,34 @@ static canvas_t *canvas_ext(void **ext)
  
  static int32_t resize(lv_obj_t *obj, canvas_t *c, int32_t w, int32_t h);
  
@@ -60,7 +67,7 @@ index 6521a838..3193a102 100644
  int32_t muse_apps_canvas_size(lv_obj_t *obj, void **ext, bool width, int32_t px)
  {
      if (px < 1 || px > MAX_SIDE) {
-@@ -74,33 +113,58 @@ int32_t muse_apps_canvas_resize(lv_obj_t *obj, void **ext, int32_t w, int32_t h)
+@@ -74,33 +120,60 @@ int32_t muse_apps_canvas_resize(lv_obj_t *obj, void **ext, int32_t w, int32_t h)
      return c ? resize(obj, c, w, h) : GADGET_ERR_NO_MEMORY;
  }
  
@@ -88,8 +95,9 @@ index 6521a838..3193a102 100644
 +    if (c->buf && bw == c->w && bh == c->h) {
 +        c->want_w = w;
 +        c->want_h = h;
-+        lv_obj_set_size(obj, w, h);
 +        lv_image_set_inner_align(obj, LV_IMAGE_ALIGN_STRETCH);
++        lv_obj_set_size(obj, w, h);
++        lv_obj_invalidate(obj);
 +        return 0;
 +    }
 +    uint32_t was = c->buf ? (uint32_t)(c->w * c->h) : 0, now = (uint32_t)(bw * bh);
@@ -101,23 +109,25 @@ index 6521a838..3193a102 100644
 -    uint32_t stride = lv_draw_buf_width_to_stride((uint32_t)w, LV_COLOR_FORMAT_RGB565);
 -    uint8_t *buf = muse_apps_alloc((size_t)stride * (size_t)h);
 +    uint32_t stride = lv_draw_buf_width_to_stride((uint32_t)bw, LV_COLOR_FORMAT_RGB565);
-+    uint8_t *buf = muse_apps_alloc((size_t)stride * (size_t)bh);
++    uint8_t *buf = heap_caps_aligned_alloc(8, (size_t)stride * (size_t)bh, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
      if (!buf) {
          muse_apps_ui_pixels_give(now);
          muse_apps_ui_pixels_take(was);
-+        ESP_LOGW("muse_apps", "canvas %dx%d (buffer %dx%d) sem memoria no budget", (int)w, (int)h, (int)bw, (int)bh);
++        ESP_LOGW("muse_apps", "canvas %dx%d (buffer %dx%d) sem PSRAM: livre %uK usado %uK budget %uK", (int)w, (int)h, (int)bw, (int)bh, (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024), (unsigned)(muse_apps_mem_used() / 1024), (unsigned)(muse_apps_mem_budget() / 1024));
          return GADGET_ERR_NO_MEMORY;
      }
 -    memset(buf, 0, (size_t)stride * (size_t)h);   /* black; a resize starts again */
 -    lv_canvas_set_buffer(obj, buf, w, h, LV_COLOR_FORMAT_RGB565);
+-    muse_apps_free(c->buf);
 +    memset(buf, 0, (size_t)stride * (size_t)bh);   /* black; a resize starts again */
 +    lv_canvas_set_buffer(obj, buf, bw, bh, LV_COLOR_FORMAT_RGB565);
-+    lv_obj_set_size(obj, w, h);
 +    lv_image_set_inner_align(obj, LV_IMAGE_ALIGN_STRETCH);
++    lv_obj_set_size(obj, w, h);   /* SIZE_CHANGED recomputes the stretch scale */
++    lv_obj_invalidate(obj);
 +    if (bw != w || bh != h) {
 +        ESP_LOGI("muse_apps", "canvas %dx%d em buffer %dx%d (escalado)", (int)w, (int)h, (int)bw, (int)bh);
 +    }
-     muse_apps_free(c->buf);
++    heap_caps_free(c->buf);
      c->buf = buf;
 -    c->w = c->want_w = w;
 -    c->h = c->want_h = h;
@@ -128,7 +138,16 @@ index 6521a838..3193a102 100644
      return 0;
  }
  
-@@ -210,7 +274,7 @@ static int32_t rect(int32_t canvas, int32_t x, int32_t y, int32_t w, int32_t h,
+@@ -117,7 +190,7 @@ void muse_apps_canvas_free(void *ext)
+         if (c->buf) {
+             muse_apps_ui_pixels_give((uint32_t)(c->w * c->h));
+         }
+-        muse_apps_free(c->buf);
++        heap_caps_free(c->buf);
+         muse_apps_free(c);
+     }
+ }
+@@ -210,7 +283,7 @@ static int32_t rect(int32_t canvas, int32_t x, int32_t y, int32_t w, int32_t h,
      lv_canvas_init_layer(obj, &layer);
      lv_draw_rect_dsc_t dsc;
      lv_draw_rect_dsc_init(&dsc);
@@ -137,7 +156,7 @@ index 6521a838..3193a102 100644
      if (fill) {
          dsc.bg_color = rgb(color);
          dsc.bg_opa = c->opa;
-@@ -218,11 +282,11 @@ static int32_t rect(int32_t canvas, int32_t x, int32_t y, int32_t w, int32_t h,
+@@ -218,11 +291,11 @@ static int32_t rect(int32_t canvas, int32_t x, int32_t y, int32_t w, int32_t h,
          dsc.bg_opa = LV_OPA_TRANSP;
          dsc.border_color = rgb(color);
          dsc.border_opa = c->opa;
@@ -152,7 +171,7 @@ index 6521a838..3193a102 100644
      lv_draw_rect(&layer, &dsc, &a);
      lv_canvas_finish_layer(obj, &layer);
      return 0;
-@@ -298,7 +362,7 @@ int32_t gadget_cv_rect_style(wasm_exec_env_t env, int32_t canvas, int32_t x, int
+@@ -298,7 +371,7 @@ int32_t gadget_cv_rect_style(wasm_exec_env_t env, int32_t canvas, int32_t x, int
          return 0;
      }
      /* Do not let a small canvas request a huge off-screen shadow. */
@@ -161,7 +180,7 @@ index 6521a838..3193a102 100644
          return GADGET_ERR_ARG;
      }
      lv_draw_rect_dsc_t dsc;
-@@ -308,8 +372,8 @@ int32_t gadget_cv_rect_style(wasm_exec_env_t env, int32_t canvas, int32_t x, int
+@@ -308,8 +381,8 @@ int32_t gadget_cv_rect_style(wasm_exec_env_t env, int32_t canvas, int32_t x, int
          dsc.bg_grad.dir != LV_GRAD_DIR_VER) {
          dsc.bg_grad.dir = LV_GRAD_DIR_NONE;
      }
@@ -172,7 +191,7 @@ index 6521a838..3193a102 100644
      dsc.shadow_width = clamp(dsc.shadow_width, 0, 64);
      dsc.shadow_spread = clamp(dsc.shadow_spread, 0, 64);   /* negative: LVGL inverts the shadow's core box and overruns its buffer */
      dsc.shadow_offset_x = clamp(dsc.shadow_offset_x, -MAX_SIDE, MAX_SIDE);
-@@ -326,8 +390,8 @@ int32_t gadget_cv_rect_style(wasm_exec_env_t env, int32_t canvas, int32_t x, int
+@@ -326,8 +399,8 @@ int32_t gadget_cv_rect_style(wasm_exec_env_t env, int32_t canvas, int32_t x, int
      if (!opa) {
          return 0;
      }
@@ -183,7 +202,7 @@ index 6521a838..3193a102 100644
      lv_layer_t layer;
      lv_canvas_init_layer(obj, &layer);
      lv_draw_rect(&layer, &dsc, &a);
-@@ -351,11 +415,11 @@ int32_t gadget_cv_line(wasm_exec_env_t env, int32_t canvas, int32_t x1, int32_t
+@@ -351,11 +424,11 @@ int32_t gadget_cv_line(wasm_exec_env_t env, int32_t canvas, int32_t x1, int32_t
      lv_canvas_init_layer(obj, &layer);
      lv_draw_line_dsc_t dsc;
      lv_draw_line_dsc_init(&dsc);
@@ -200,7 +219,7 @@ index 6521a838..3193a102 100644
      dsc.color = rgb(color);
      dsc.opa = c->opa;
      dsc.round_start = 1;
-@@ -381,10 +445,10 @@ int32_t gadget_cv_arc(wasm_exec_env_t env, int32_t canvas, int32_t cx, int32_t c
+@@ -381,10 +454,10 @@ int32_t gadget_cv_arc(wasm_exec_env_t env, int32_t canvas, int32_t cx, int32_t c
      lv_canvas_init_layer(obj, &layer);
      lv_draw_arc_dsc_t dsc;
      lv_draw_arc_dsc_init(&dsc);
@@ -215,7 +234,7 @@ index 6521a838..3193a102 100644
      /* Degrees clockwise from 3 o'clock, as LVGL's. */
      int32_t from = ((start % 360) + 360) % 360, to = ((end % 360) + 360) % 360;
      if (from == to && start != end) {
-@@ -415,12 +479,12 @@ int32_t gadget_cv_triangle(wasm_exec_env_t env, int32_t canvas, int32_t x1, int3
+@@ -415,12 +488,12 @@ int32_t gadget_cv_triangle(wasm_exec_env_t env, int32_t canvas, int32_t x1, int3
      lv_canvas_init_layer(obj, &layer);
      lv_draw_triangle_dsc_t dsc;
      lv_draw_triangle_dsc_init(&dsc);
@@ -234,7 +253,7 @@ index 6521a838..3193a102 100644
      dsc.color = rgb(color);
      dsc.opa = c->opa;
      lv_draw_triangle(&layer, &dsc);
-@@ -428,6 +492,30 @@ int32_t gadget_cv_triangle(wasm_exec_env_t env, int32_t canvas, int32_t x1, int3
+@@ -428,6 +501,30 @@ int32_t gadget_cv_triangle(wasm_exec_env_t env, int32_t canvas, int32_t x1, int3
      return 0;
  }
  
@@ -265,7 +284,7 @@ index 6521a838..3193a102 100644
  int32_t gadget_cv_text(wasm_exec_env_t env, int32_t canvas, int32_t x, int32_t y, int32_t w, int32_t font,
                         int32_t color, int32_t align, const char *text)
  {
-@@ -447,6 +535,12 @@ int32_t gadget_cv_text(wasm_exec_env_t env, int32_t canvas, int32_t x, int32_t y
+@@ -447,6 +544,12 @@ int32_t gadget_cv_text(wasm_exec_env_t env, int32_t canvas, int32_t x, int32_t y
      if (!c || !c->opa || !*text) {
          return size.y;
      }
@@ -278,7 +297,7 @@ index 6521a838..3193a102 100644
      lv_layer_t layer;
      lv_canvas_init_layer(obj, &layer);
      lv_draw_label_dsc_t dsc;
-@@ -456,8 +550,8 @@ int32_t gadget_cv_text(wasm_exec_env_t env, int32_t canvas, int32_t x, int32_t y
+@@ -456,8 +559,8 @@ int32_t gadget_cv_text(wasm_exec_env_t env, int32_t canvas, int32_t x, int32_t y
      dsc.color = rgb(color);
      dsc.opa = c->opa;
      dsc.align = (lv_text_align_t)align;
@@ -289,7 +308,7 @@ index 6521a838..3193a102 100644
      lv_draw_label(&layer, &dsc, &a);
      lv_canvas_finish_layer(obj, &layer);   /* done with text before this returns */
      return size.y;
-@@ -479,17 +573,22 @@ int32_t gadget_cv_pixels(wasm_exec_env_t env, int32_t canvas, int32_t x, int32_t
+@@ -479,17 +582,22 @@ int32_t gadget_cv_pixels(wasm_exec_env_t env, int32_t canvas, int32_t x, int32_t
          return 0;
      }
      /* Clipped to the canvas; rows of little-endian RGB565, which is LVGL's

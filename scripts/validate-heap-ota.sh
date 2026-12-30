@@ -98,5 +98,11 @@ grep -q 'CONFIG_LV_FONT_MONTSERRAT_10=y' "$REPO_DIR/overlay/esp32/devices/sdkcon
 # nenhuma app canvas pode pedir buffer fisico >160: o cap e do host, mas
 # tetris/snow nao podem voltar a depender de canvas ecrã inteiro sem cap
 grep -rq '0017-canvas-scaled-buffer' "$REPO_DIR/scripts/apply-overlay.sh" && ok "patch 0017 no apply-overlay" || err "patch 0017 fora do apply-overlay"
+# d385cd1 continuou preto: budget arredonda a paginas 64K (128K) e
+# modulo/linear/stack usam ~110-133K, logo nem 51K cabiam no budget.
+# Buffer canvas e do host (PSRAM, cap 160), fora da contabilidade WASM.
+grep -q 'heap_caps_aligned_alloc(8, (size_t)stride' "$REPO_DIR/patches/0017-canvas-scaled-buffer.patch" && ok "canvas buffer host fora do budget WASM" || err "canvas buffer cobrado ao budget (ecra preto d385cd1)"
+grep -q '^+.*buf = muse_apps_alloc' "$REPO_DIR/patches/0017-canvas-scaled-buffer.patch" && err "canvas volta a muse_apps_alloc" || ok "canvas sem muse_apps_alloc"
+[ "$(grep -c 'heap_caps_free(c->buf)' "$REPO_DIR/patches/0017-canvas-scaled-buffer.patch")" = 2 ] && ok "canvas buffer libertado resize+free" || err "canvas buffer sem free correspondente"
 [ "$fail" = 0 ] && echo "VALIDATE PASS heap/OTA/sessao" || echo "VALIDATE FAIL -- nao publicar" >&2
 exit "$fail"
