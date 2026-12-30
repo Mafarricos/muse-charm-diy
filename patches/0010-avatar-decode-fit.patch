@@ -27,7 +27,7 @@ diff --git a/esp32/main/avatar_webp.c b/esp32/main/avatar_webp.c
 index c9aa43b1..d2ad6fb3 100644
 --- a/esp32/main/avatar_webp.c
 +++ b/esp32/main/avatar_webp.c
-@@ -82,6 +82,18 @@ bool avatar_webp_decode(const uint8_t *bytes, size_t len, int max_edge,
+@@ -82,6 +82,19 @@ bool avatar_webp_decode(const uint8_t *bytes, size_t len, int max_edge,
      if (cfg.input.has_alpha && max_edge > 320) max_edge = 320;
      int longest = cfg.input.width > cfg.input.height ? cfg.input.width : cfg.input.height;
      int edge = longest < max_edge ? longest : max_edge;
@@ -40,6 +40,7 @@ index c9aa43b1..d2ad6fb3 100644
 +        size_t bpp0 = cfg.input.has_alpha ? 4 : 2;
 +        size_t live = atomic_load(&s_live);
 +        size_t avail = budget > live ? budget - live : 0;
++        if (edge > 192) edge = 192; /* muse-charm-diy: resident still must leave room for WASM apps */
 +        while (edge > 128 && (size_t)edge * edge * bpp0 > avail * 3 / 4)
 +            edge = edge * 7 / 8;
 +    }

@@ -1,5 +1,5 @@
 diff --git a/esp32/components/muse_apps/muse_apps.c b/esp32/components/muse_apps/muse_apps.c
-index a43d9edf..3988db3c 100644
+index a43d9edf..0b72a0cc 100644
 --- a/esp32/components/muse_apps/muse_apps.c
 +++ b/esp32/components/muse_apps/muse_apps.c
 @@ -60,8 +60,8 @@ static const char *TAG = "muse_apps";
@@ -8,8 +8,8 @@ index a43d9edf..3988db3c 100644
  #define BUDGET_MAX_BYTES (2 * 1024 * 1024)  /* limits.budget_bytes: the most an app gets */
 -#define BUDGET_MIN_BYTES (1024 * 1024)      /* less than this beside the reserve: no app runs */
 -#define RESERVE_BYTES (1024 * 1024)         /* PSRAM left for the rest of the gadget */
-+#define BUDGET_MIN_BYTES (256 * 1024)       /* muse-charm-diy: 1.75C has ~485K PSRAM free; 1MB min meant no app ever opened */
-+#define RESERVE_BYTES (128 * 1024)          /* muse-charm-diy: PSRAM left for the rest of the gadget */
++#define BUDGET_MIN_BYTES (128 * 1024)       /* muse-charm-diy: 2 linear pages + 16K stack + module; board has ~44K PSRAM free in use */
++#define RESERVE_BYTES (32 * 1024)           /* muse-charm-diy: app is exclusive; avatar sync already yields while it runs */
  #define FETCH_TIMEOUT_MS 30000
  #define STOP_GRACE_MS 2000                  /* on_stop's saves may finish this long */
  #define WASM_STACK_BYTES (16 * 1024)        /* the app's operand and call stack */
@@ -20,7 +20,19 @@ index a43d9edf..3988db3c 100644
 -        char note[80];
 -        snprintf(note, sizeof(note), "%s won't open", r->name[0] ? r->name : "That app");
 +        char note[128];
-+        snprintf(note, sizeof(note), "%s won't open: %.40s", r->name[0] ? r->name : "That app", message); /* muse-charm-diy: show why */
++        snprintf(note, sizeof(note), "%s: %.40s", r->name[0] ? r->name : "That app", message); /* muse-charm-diy: one-line note, keep it short */
          show_launcher(note);
      } else if (covered) {
          muse_app_view_close();
+@@ -1375,8 +1375,9 @@ static void run(req_t *r)
+     size_t budget = budget_now(freed_soon);
+     if (budget < BUDGET_MIN_BYTES) {
+         free(bytes);
+-        snprintf(err, sizeof(err), "not enough memory: %u KB free, an app needs at least %u KB plus %u KB to spare",
+-                 (unsigned)((free_psram + freed_soon) / 1024), BUDGET_MIN_BYTES / 1024, RESERVE_BYTES / 1024);
++        snprintf(err, sizeof(err), "%uK free, needs %uK", /* muse-charm-diy: fits the one-line launcher note */
++                 (unsigned)((free_psram + freed_soon) / 1024),
++                 (unsigned)((BUDGET_MIN_BYTES + RESERVE_BYTES) / 1024));
+         run_failed(r, covered, "out_of_memory", err);
+         return;
+     }
