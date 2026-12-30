@@ -104,5 +104,18 @@ grep -rq '0017-canvas-scaled-buffer' "$REPO_DIR/scripts/apply-overlay.sh" && ok 
 grep -q 'heap_caps_aligned_alloc(8, (size_t)stride' "$REPO_DIR/patches/0017-canvas-scaled-buffer.patch" && ok "canvas buffer host fora do budget WASM" || err "canvas buffer cobrado ao budget (ecra preto d385cd1)"
 grep -q '^+.*buf = muse_apps_alloc' "$REPO_DIR/patches/0017-canvas-scaled-buffer.patch" && err "canvas volta a muse_apps_alloc" || ok "canvas sem muse_apps_alloc"
 [ "$(grep -c 'heap_caps_free(c->buf)' "$REPO_DIR/patches/0017-canvas-scaled-buffer.patch")" = 2 ] && ok "canvas buffer libertado resize+free" || err "canvas buffer sem free correspondente"
+# --- catalogo dinamico: apps fora do firmware (2026-12-30) ---
+grep -q 'charm_apps_wasm' "$REPO_DIR/overlay/esp32/main/charm_extras.c" "$REPO_DIR/scripts/apply-overlay.sh" && err "apps embutidas no firmware" || ok "firmware sem apps embutidas"
+grep -q 'catalog-manifest.json?t=' "$REPO_DIR/overlay/esp32/main/charm_extras.c" && ok "catalogo online anti-cache" || err "catalogo sem manifesto anti-cache"
+grep -q 'mbedtls_sha256' "$REPO_DIR/overlay/esp32/main/charm_extras.c" && ok "wasm verificado por sha256" || err "wasm sem verificacao sha256"
+python3 - "$REPO_DIR" <<'PYEOF' && ok "manifesto catalogo hashes conferem" || err "manifesto catalogo desatualizado (gen-catalog-manifest.py)"
+import hashlib, json, pathlib, sys
+root = pathlib.Path(sys.argv[1])
+m = json.loads((root/"apps/catalog-manifest.json").read_text())
+assert len(m["apps"]) >= 29, len(m["apps"])
+for a in m["apps"]:
+    d = (root/a["wasm"]).read_bytes()
+    assert hashlib.sha256(d).hexdigest() == a["sha256"] and len(d) == a["bytes"], a["id"]
+PYEOF
 [ "$fail" = 0 ] && echo "VALIDATE PASS heap/OTA/sessao" || echo "VALIDATE FAIL -- nao publicar" >&2
 exit "$fail"

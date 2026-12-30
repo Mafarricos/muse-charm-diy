@@ -693,15 +693,19 @@ void charm_drawer_icon(lv_obj_t *btn, int mode, uint32_t color)
     }
 }
 
-/* ---------- WASM app catalog on-device ---------- */
-/* Known community apps (Jarvis feat/mini-apps, PR #1 catalog.json).
- * Binaries are fetched from the project Pages site apps/<id>.wasm and
- * installed locally into the SDK apps partition via its store queue
- * with a launcher origin: no Muse session involved. Until CI publishes
- * apps wasm files the download 404s and the row shows the error. */
+/* ---------- WASM app catalog on-device (dynamic, online) ---------- */
+/* Apps are NOT embedded in the firmware (2026-12-30: app fixes must not
+ * need a firmware OTA). The board fetches apps/catalog-manifest.json and
+ * apps/<id>.wasm from the repo (raw.githubusercontent, cache-busted) and
+ * installs into the SDK apps partition via its store queue. Installed
+ * apps survive firmware OTA; a manifest sha256 different from the
+ * installed one shows "update available". */
 #include "esp_crt_bundle.h"
 #include "esp_http_client.h"
 #include "esp_heap_caps.h"
+#include "mbedtls/sha256.h"
+#define CATALOG_MAX 40
+#define CATALOG_BASE "https://raw.githubusercontent.com/Mafarricos/muse-charm-diy/main/"
 typedef struct { char id[32]; char name[48]; char sha256[65]; uint32_t bytes;
                  char icon[12]; char color[12]; } charm_app_entry_t;
 typedef struct { int from; uint64_t session_generation; char request_id[64]; } charm_origin_t;
@@ -710,88 +714,201 @@ extern bool muse_apps_store_install_bytes(const charm_origin_t *o, const char *i
     const char *name, const char *icon, const char *color, uint8_t *bytes, size_t len);
 extern bool muse_apps_store_open(const charm_origin_t *o, const char *id);
 extern bool muse_apps_store_remove(const charm_origin_t *o, const char *id);
-#include "charm_apps_wasm.h" /* 29 apps embedded: install offline */
-#define CATALOG_N (sizeof(s_catalog) / sizeof(s_catalog[0]))
-/* Catalog i18n: English is the default/fallback, pt-PT when selected
- * in Settings (same muse_lang_code as the rest of the UI). App names
- * in s_catalog are pt-PT; EN names parallel by index. WASM app
- * internals have no language host API yet (sys_info has no locale),
- * so their own strings stay as authored for now. */
-static const char *const s_catalog_name_en[CATALOG_N] = {
-    "Pomodoro", "Level", "Dice", "Stopwatch", "Metronome", "Simon",
-    "Reflexes", "Snow Globe", "Pet", "Radar", "Slot", "Gyre",
-    "Runner", "Flappy", "Balance", "Snake", "Pong", "Invaders",
-    "2048", "Tetris", "Noise", "Breathing", "Steps", "Magic 8-Ball",
-    "Tabata", "Morse", "Seismograph", "Flashlight", "Decision Wheel",
-};
+typedef struct { char id[32]; char name[48]; char name_en[48];
+                 char version[16]; char sha256[65]; uint32_t bytes; } cat_entry_t;
+static cat_entry_t s_catalog[CATALOG_MAX];
+static int s_catalog_n;
 static bool cat_pt(void) { return strcmp(muse_lang_code(), "EN") != 0; }
 static const char *cat_name(int i)
-{ return cat_pt() ? s_catalog[i].name : s_catalog_name_en[i]; }
+{ return cat_pt() ? s_catalog[i].name : s_catalog[i].name_en; }
 static const char *cat_tr(const char *en, const char *pt)
 { return cat_pt() ? pt : en; }
-static lv_obj_t *s_cat_rows[CATALOG_N];
-static char s_cat_status[64] = "";
+static lv_obj_t *s_cat_rows[CATALOG_MAX];
+static lv_obj_t *s_cat_btns[CATALOG_MAX];
+static char s_cat_status[80] = "";
 static lv_obj_t *s_cat_status_lbl;
-static char s_cat_shown_status[64] = "\x01"; /* force first tick */
+static char s_cat_shown_status[80] = "\x01";
 static atomic_int s_cat_busy_idx = -1;
 static atomic_bool s_cat_busy;
-/* Installed set cached: reading the store (LittleFS) for every row on
- * every frame froze the UI in the Apps menu. Read once per entry. */
-static bool s_cat_installed[CATALOG_N];
+static atomic_bool s_cat_loading;
+static bool s_cat_installed[CATALOG_MAX];
+static bool s_cat_update[CATALOG_MAX];
 static bool s_cat_cache_valid;
 static void catalog_cache_load(void)
 {
-    static charm_app_entry_t list[40];
-    int n = muse_apps_store_list(list, 40);
-    for (size_t i = 0; i < CATALOG_N; i++) {
-        s_cat_installed[i] = false;
+    static charm_app_entry_t list[CATALOG_MAX];
+    int n = muse_apps_store_list(list, CATALOG_MAX);
+    for (int i = 0; i < s_catalog_n; i++) {
+        s_cat_installed[i] = false; s_cat_update[i] = false;
         for (int j = 0; j < n; j++)
-            if (!strcmp(list[j].id, s_catalog[i].id)) s_cat_installed[i] = true;
+            if (!strcmp(list[j].id, s_catalog[i].id)) {
+                s_cat_installed[i] = true;
+                s_cat_update[i] = strcmp(list[j].sha256, s_catalog[i].sha256) != 0;
+            }
     }
     s_cat_cache_valid = true;
 }
-static bool catalog_installed(const char *id)
-{
-    if (!s_cat_cache_valid) catalog_cache_load();
-    for (size_t i = 0; i < CATALOG_N; i++)
-        if (!strcmp(s_catalog[i].id, id)) return s_cat_installed[i];
-    return false;
-}
 static void catalog_row_text(int i)
 {
-    if (!s_cat_rows[i]) return;
-    const char *st = catalog_installed(s_catalog[i].id)
-        ? cat_tr("Installed - tap opens, hold removes",
-                 "Instalada - tocar abre, segurar remove")
-        : (atomic_load(&s_cat_busy) && atomic_load(&s_cat_busy_idx) == i
-               ? cat_tr("Installing...", "A instalar...")
-               : cat_tr("Not installed - tap installs",
-                        "Por instalar - tocar instala"));
-    lv_label_set_text_fmt(s_cat_rows[i], "%s\n%s", cat_name(i), st);
+    if (!s_cat_rows[i] || i >= s_catalog_n) return;
+    bool busy = atomic_load(&s_cat_busy) && atomic_load(&s_cat_busy_idx) == i;
+    const char *st = busy ? cat_tr("Working...", "A trabalhar...")
+        : s_cat_update[i] ? cat_tr("Update available - tap updates, hold removes",
+                                   "Atualizacao disponivel - tocar atualiza, segurar remove")
+        : s_cat_installed[i] ? cat_tr("Installed - tap opens, hold removes",
+                                      "Instalada - tocar abre, segurar remove")
+        : cat_tr("Not installed - tap installs", "Por instalar - tocar instala");
+    lv_label_set_text_fmt(s_cat_rows[i], "%s %s\n%s", cat_name(i),
+                          s_catalog[i].version, st);
 }
 void charm_catalog_refresh(void)
 {
-    /* Called on entry only (frame tick must not touch the store). */
     catalog_cache_load();
-    for (size_t i = 0; i < CATALOG_N; i++) catalog_row_text(i);
+    for (int i = 0; i < CATALOG_MAX; i++) {
+        if (!s_cat_btns[i]) continue;
+        if (i < s_catalog_n) {
+            lv_obj_clear_flag(s_cat_btns[i], LV_OBJ_FLAG_HIDDEN);
+            catalog_row_text(i);
+        } else lv_obj_add_flag(s_cat_btns[i], LV_OBJ_FLAG_HIDDEN);
+    }
+}
+/* HTTPS GET into PSRAM, cache-busted. progress_cb(pct) optional. */
+static uint8_t *cat_fetch(const char *url, size_t cap, size_t *out_len,
+                          void (*progress)(int))
+{
+    esp_http_client_config_t cfg = { .url = url, .timeout_ms = 20000,
+        .crt_bundle_attach = esp_crt_bundle_attach, .buffer_size = 4096 };
+    esp_http_client_handle_t http = esp_http_client_init(&cfg);
+    if (!http) return NULL;
+    uint8_t *buf = NULL; size_t total = 0;
+    if (esp_http_client_open(http, 0) == ESP_OK) {
+        int64_t clen = esp_http_client_fetch_headers(http);
+        int status = esp_http_client_get_status_code(http);
+        if (status == 200 && clen > 0 && (size_t)clen <= cap) {
+            buf = heap_caps_malloc(clen + 1, MALLOC_CAP_SPIRAM);
+            if (buf) {
+                int n;
+                while (total < (size_t)clen &&
+                       (n = esp_http_client_read(http, (char *)buf + total,
+                                                 clen - total)) > 0) {
+                    total += n;
+                    if (progress) progress((int)(total * 100 / clen));
+                }
+                if (total != (size_t)clen) { heap_caps_free(buf); buf = NULL; }
+                else buf[total] = 0;
+            }
+        }
+    }
+    esp_http_client_close(http);
+    esp_http_client_cleanup(http);
+    if (buf && out_len) *out_len = total;
+    return buf;
+}
+static bool json_field(const char *obj, const char *key, char *out, size_t cap)
+{
+    char pat[24]; snprintf(pat, sizeof(pat), "\"%s\":\"", key);
+    const char *p = strstr(obj, pat);
+    if (!p) return false;
+    p += strlen(pat);
+    const char *e = strchr(p, '"');
+    if (!e || (size_t)(e - p) >= cap) return false;
+    memcpy(out, p, e - p); out[e - p] = 0;
+    return true;
+}
+static void catalog_load_task(void *arg)
+{
+    (void)arg;
+    char url[192];
+    snprintf(url, sizeof(url), "%sapps/catalog-manifest.json?t=%lld",
+             CATALOG_BASE, (long long)(esp_timer_get_time() / 1000000));
+    size_t len = 0;
+    uint8_t *buf = cat_fetch(url, 65536, &len, NULL);
+    int n = 0;
+    if (buf) {
+        const char *p = (const char *)buf;
+        while (n < CATALOG_MAX && (p = strstr(p, "\"id\":\"")) != NULL) {
+            cat_entry_t *e = &s_catalog[n];
+            char bytes_s[16] = "";
+            const char *next = strstr(p + 6, "\"id\":\"");
+            /* fields of this object only: bound searches by next id */
+            char obj[640];
+            size_t olen = next ? (size_t)(next - p) : strlen(p);
+            if (olen >= sizeof(obj)) olen = sizeof(obj) - 1;
+            memcpy(obj, p, olen); obj[olen] = 0;
+            if (json_field(obj, "id", e->id, sizeof(e->id)) &&
+                json_field(obj, "name", e->name, sizeof(e->name)) &&
+                json_field(obj, "sha256", e->sha256, sizeof(e->sha256))) {
+                if (!json_field(obj, "name_en", e->name_en, sizeof(e->name_en)))
+                    strlcpy(e->name_en, e->name, sizeof(e->name_en));
+                if (!json_field(obj, "version", e->version, sizeof(e->version)))
+                    snprintf(e->version, sizeof(e->version), "%.8s", e->sha256);
+                const char *b = strstr(obj, "\"bytes\":");
+                e->bytes = b ? (uint32_t)strtoul(b + 8, NULL, 10) : 0;
+                (void)bytes_s;
+                n++;
+            }
+            p += 6;
+        }
+        heap_caps_free(buf);
+    }
+    if (n > 0) {
+        s_catalog_n = n;
+        snprintf(s_cat_status, sizeof(s_cat_status),
+                 cat_tr("Catalog: %d apps", "Catalogo: %d apps"), n);
+    } else {
+        snprintf(s_cat_status, sizeof(s_cat_status), "%s",
+                 cat_tr("Error loading catalog (Wi-Fi?)",
+                        "Erro a carregar catalogo (Wi-Fi?)"));
+    }
+    s_cat_cache_valid = false;
+    atomic_store(&s_cat_loading, false);
+    vTaskDelete(NULL);
+}
+static void catalog_kick_load(void)
+{
+    if (atomic_exchange(&s_cat_loading, true)) return;
+    snprintf(s_cat_status, sizeof(s_cat_status), "%s",
+             cat_tr("Loading catalog...", "A carregar catalogo..."));
+    if (xTaskCreate(catalog_load_task, "cat_load", 8192, NULL, 3, NULL) != pdPASS) {
+        atomic_store(&s_cat_loading, false);
+        snprintf(s_cat_status, sizeof(s_cat_status), "%s",
+                 cat_tr("Error: out of memory", "Erro: sem memoria"));
+    }
+}
+static int s_cat_progress_idx;
+static void catalog_progress(int pct)
+{
+    snprintf(s_cat_status, sizeof(s_cat_status), "%s %d%%",
+             cat_name(s_cat_progress_idx), pct);
 }
 static void catalog_install_task(void *arg)
 {
     int i = (int)(intptr_t)arg;
-    snprintf(s_cat_status, sizeof(s_cat_status), cat_tr("Installing %s...", "A instalar %s..."), cat_name(i));
-    uint8_t *buf = heap_caps_malloc(s_catalog[i].len, MALLOC_CAP_SPIRAM);
+    s_cat_progress_idx = i;
+    char url[224];
+    snprintf(url, sizeof(url), "%sapps/%s.wasm?t=%.8s",
+             CATALOG_BASE, s_catalog[i].id, s_catalog[i].sha256);
+    size_t len = 0;
+    uint8_t *buf = cat_fetch(url, 262144, &len, catalog_progress);
     bool ok = false;
-    if (buf) {
-        memcpy(buf, s_catalog[i].wasm, s_catalog[i].len);
-        charm_origin_t o = { .from = 2 }; /* FROM_LAUNCHER: no reply */
-        ok = muse_apps_store_install_bytes(&o, s_catalog[i].id,
-                                           s_catalog[i].name, "", "", buf,
-                                           s_catalog[i].len);
-        if (ok) buf = NULL; /* store owns it */
+    if (buf && len == s_catalog[i].bytes) {
+        uint8_t digest[32]; char hex[65];
+        mbedtls_sha256(buf, len, digest, 0);
+        for (int k = 0; k < 32; k++) snprintf(hex + k * 2, 3, "%02x", digest[k]);
+        if (!strcmp(hex, s_catalog[i].sha256)) {
+            charm_origin_t o = { .from = 2 };
+            ok = muse_apps_store_install_bytes(&o, s_catalog[i].id,
+                                               s_catalog[i].name, "", "", buf, len);
+            if (ok) buf = NULL;
+        } else {
+            snprintf(s_cat_status, sizeof(s_cat_status), "%s",
+                     cat_tr("Error: hash mismatch", "Erro: hash nao confere"));
+        }
     }
-    snprintf(s_cat_status, sizeof(s_cat_status), ok
-        ? cat_tr("%s installed", "%s instalada")
-        : cat_tr("Error installing %s", "Erro a instalar %s"), cat_name(i));
+    if (ok || !s_cat_status[0] || strstr(s_cat_status, "%"))
+        snprintf(s_cat_status, sizeof(s_cat_status), ok
+            ? cat_tr("%s installed", "%s instalada")
+            : cat_tr("Error installing %s", "Erro a instalar %s"), cat_name(i));
     if (buf) heap_caps_free(buf);
     s_cat_cache_valid = false;
     atomic_store(&s_cat_busy_idx, -1);
@@ -801,9 +918,7 @@ static void catalog_install_task(void *arg)
 static void catalog_remove_cb(lv_event_t *e)
 {
     int i = (int)(intptr_t)lv_event_get_user_data(e);
-    if (!catalog_installed(s_catalog[i].id)) return;
-    snprintf(s_cat_status, sizeof(s_cat_status),
-             cat_tr("Removing %s...", "A remover %s..."), cat_name(i));
+    if (i >= s_catalog_n || !s_cat_installed[i]) return;
     charm_origin_t o = { .from = 2 };
     bool ok = muse_apps_store_remove(&o, s_catalog[i].id);
     snprintf(s_cat_status, sizeof(s_cat_status), ok
@@ -815,56 +930,50 @@ static void catalog_remove_cb(lv_event_t *e)
 static void catalog_row_cb(lv_event_t *e)
 {
     int i = (int)(intptr_t)lv_event_get_user_data(e);
-    if (catalog_installed(s_catalog[i].id)) {
+    if (i >= s_catalog_n) return;
+    if (s_cat_installed[i] && !s_cat_update[i]) {
         charm_origin_t o = { .from = 2 };
         snprintf(s_cat_status, sizeof(s_cat_status),
                  cat_tr("Opening %s...", "A abrir %s..."), cat_name(i));
-        /* Close the tools overlay first (same as Camera): it lives on
-         * lv_layer_top and would cover the running WASM app, which
-         * looked exactly like "installed but does not open". */
         charm_tool_close_cb(NULL);
         if (!muse_apps_store_open(&o, s_catalog[i].id)) {
             snprintf(s_cat_status, sizeof(s_cat_status),
                      cat_tr("Error opening %s", "Erro a abrir %s"), cat_name(i));
-            charm_tool_open(11); /* back to catalog, error visible */
+            charm_tool_open(11);
         } else {
             muse_state_set_caption("%s", s_cat_status);
-            s_cat_status[0] = '\0'; /* cleared: not stuck on reopen */
+            s_cat_status[0] = '\0';
         }
         return;
     }
     if (atomic_exchange(&s_cat_busy, true)) return;
     atomic_store(&s_cat_busy_idx, i);
     snprintf(s_cat_status, sizeof(s_cat_status),
-             cat_tr("Installing %s...", "A instalar %s..."), cat_name(i));
-    catalog_row_text(i); /* immediate feedback, before the task runs */
-    /* Internal stack, NOT PSRAM: installing writes LittleFS/flash,
-     * which disables the cache; a PSRAM stack would panic mid-write
-     * (same root cause as the OTA reboot, 2026-12-29). On failure
-     * clear busy instead of wedging. */
+             cat_tr("Downloading %s...", "A descarregar %s..."), cat_name(i));
+    catalog_row_text(i);
+    /* Internal stack, NOT PSRAM: install writes LittleFS/flash. */
     if (xTaskCreate(catalog_install_task, "cat_install", 8192,
                     (void *)(intptr_t)i, 3, NULL) != pdPASS) {
         atomic_store(&s_cat_busy_idx, -1);
         atomic_store(&s_cat_busy, false);
-        snprintf(s_cat_status, sizeof(s_cat_status), "%s", cat_tr("Error: out of memory", "Erro: sem memoria"));
+        snprintf(s_cat_status, sizeof(s_cat_status), "%s",
+                 cat_tr("Error: out of memory", "Erro: sem memoria"));
         catalog_row_text(i);
     }
 }
-/* Called every frame while the catalog is open: when the install
- * status changes, show it and refresh row states once (installing /
- * installed / error must be visible without leaving the page). */
 void charm_catalog_tick(void)
 {
     if (!s_cat_status_lbl) return;
     if (!strcmp(s_cat_shown_status, s_cat_status)) return;
     strlcpy(s_cat_shown_status, s_cat_status, sizeof(s_cat_shown_status));
     lv_label_set_text(s_cat_status_lbl, s_cat_status);
-    if (!atomic_load(&s_cat_busy)) charm_catalog_refresh();
-    else for (size_t i = 0; i < CATALOG_N; i++) catalog_row_text(i);
+    if (!atomic_load(&s_cat_busy) && !atomic_load(&s_cat_loading))
+        charm_catalog_refresh();
+    else for (int i = 0; i < s_catalog_n; i++) catalog_row_text(i);
 }
 lv_obj_t *charm_catalog_build(lv_obj_t *root)
 {
-    s_cat_status[0] = '\0'; /* never show stale Opening/Installing */
+    s_cat_status[0] = '\0';
     s_cat_shown_status[0] = '\x01'; s_cat_shown_status[1] = '\0';
     lv_obj_t *grid = lv_obj_create(root);
     lv_obj_set_size(grid, 466, 466);
@@ -878,7 +987,7 @@ lv_obj_t *charm_catalog_build(lv_obj_t *root)
     lv_obj_set_style_text_font(title, muse_lang_montserrat(&lv_font_montserrat_20), 0);
     lv_obj_set_style_text_color(title, lv_color_hex(0x9fd8e8), 0);
     lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 24);
-    { /* Visible way out: never trap the user in Apps. */
+    {
       extern void charm_tool_close_cb(void *);
       lv_obj_t *back = lv_btn_create(grid);
       lv_obj_set_size(back, 200, 56); lv_obj_set_pos(back, 133, 398);
@@ -903,7 +1012,7 @@ lv_obj_t *charm_catalog_build(lv_obj_t *root)
     lv_obj_set_style_pad_all(scroll, 0, 0);
     lv_obj_set_flex_flow(scroll, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_row(scroll, 5, 0);
-    for (size_t i = 0; i < CATALOG_N; i++) {
+    for (int i = 0; i < CATALOG_MAX; i++) {
         lv_obj_t *btn = lv_btn_create(scroll);
         lv_obj_set_size(btn, 330, 38);
         lv_obj_set_style_radius(btn, 14, 0);
@@ -916,15 +1025,14 @@ lv_obj_t *charm_catalog_build(lv_obj_t *root)
                             (void *)(intptr_t)i);
         lv_obj_add_event_cb(btn, catalog_remove_cb, LV_EVENT_LONG_PRESSED,
                             (void *)(intptr_t)i);
+        s_cat_btns[i] = btn;
         s_cat_rows[i] = lv_label_create(btn);
-        /* PT fallback font: app names carry accents (Nivel, Cronometro,
-         * Metronomo) and the default theme font draws them as boxes. */
         lv_obj_set_style_text_font(s_cat_rows[i],
             muse_lang_montserrat(&lv_font_montserrat_16), 0);
         lv_obj_set_style_text_align(s_cat_rows[i], LV_TEXT_ALIGN_CENTER, 0);
         lv_obj_set_style_text_color(s_cat_rows[i], lv_color_hex(0xcfe8f2), 0);
-        catalog_row_text(i);
         lv_obj_center(s_cat_rows[i]);
+        lv_obj_add_flag(btn, LV_OBJ_FLAG_HIDDEN);
     }
     s_cat_status_lbl = lv_label_create(grid);
     lv_obj_set_style_text_font(s_cat_status_lbl,
@@ -935,6 +1043,8 @@ lv_obj_t *charm_catalog_build(lv_obj_t *root)
     lv_obj_align(s_cat_status_lbl, LV_ALIGN_TOP_MID, 0, 360);
     lv_label_set_text(s_cat_status_lbl, s_cat_status);
     strlcpy(s_cat_shown_status, s_cat_status, sizeof(s_cat_shown_status));
+    charm_catalog_refresh();   /* installed state even before fetch lands */
+    catalog_kick_load();       /* dynamic manifest, anti-cache */
     return grid;
 }
 const char *charm_catalog_status(void) { return s_cat_status; }
