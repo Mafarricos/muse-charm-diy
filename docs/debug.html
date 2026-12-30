@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Muse Charm DIY — Serial debug</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#0b1020;color:#e8ecf8;margin:0}
+main{max-width:56rem;margin:0 auto;padding:1.5rem}
+h1{font-size:1.4rem} p{line-height:1.55;color:#b9c2dd}
+button{padding:.55rem 1rem;border:1px solid #26305c;border-radius:.4rem;background:#111936;color:#e8ecf8;cursor:pointer;margin:.15rem}
+button.primary{background:#2563eb;color:#fff;border-color:#2563eb}
+button:disabled{opacity:.45;cursor:default}
+.lang button[aria-pressed="true"]{background:#2563eb;color:#fff}
+#log{text-align:left;white-space:pre-wrap;word-break:break-all;background:#05070f;border:1px solid #26305c;border-radius:.4rem;padding:.7rem;height:26rem;overflow:auto;font-size:.8rem;line-height:1.45}
+input[type=text]{padding:.55rem;border-radius:.4rem;border:1px solid #26305c;background:#111936;color:#e8ecf8;width:16rem}
+code{background:#1a2242;padding:.1em .4em;border-radius:.3em}
+a{color:#7dd3fc}
+</style>
+</head>
+<body>
+<main>
+<div class="lang" role="group" aria-label="Language / Língua">
+  <button id="lang-en" type="button">EN</button>
+  <button id="lang-pt" type="button">PT</button>
+</div>
+<h1>Muse Charm DIY — <span data-i18n="title"></span></h1>
+<p data-i18n="intro"></p>
+<p>
+  <button id="connect" class="primary" data-i18n="connect"></button>
+  <button id="copy" data-i18n="copy"></button>
+  <button id="download" data-i18n="download"></button>
+  <button id="clear" data-i18n="clear"></button>
+  <label><input type="checkbox" id="filter"> <span data-i18n="filter"></span></label>
+</p>
+<p id="status"></p>
+<p>
+  <button class="cmd" data-cmd="heap">&gt;heap</button>
+  <button class="cmd" data-cmd="diag">&gt;diag</button>
+  <button class="cmd" data-cmd="version">&gt;version</button>
+  <button class="cmd" data-cmd="apps">&gt;apps</button>
+  <button class="cmd" data-cmd="app.open=pomodoro">&gt;app.open=pomodoro</button>
+  <button class="cmd" data-cmd="app.open=tetris">&gt;app.open=tetris</button>
+  <button class="cmd" data-cmd="ota.check">&gt;ota.check</button>
+</p>
+<p>
+  <input type="text" id="free" placeholder="heap">
+  <button id="send" data-i18n="send"></button>
+</p>
+<pre id="log"></pre>
+<p><a href="./" data-i18n="flasher"></a></p>
+<script>
+const I18N = {
+  en: {
+    title: 'Serial debug', connect: 'Connect', disconnect: 'Disconnect',
+    intro: 'Board on USB-C, Chrome/Edge on the computer. If this site already has permission for the board port, it connects by itself — no new approval. Commands go straight over USB; nothing leaves your browser and any SDK token line is redacted. heap/diag/apps/app.open/ota.check need firmware with the debug console; on older firmware only the log and version reply.',
+    copy: 'Copy log', download: 'Download .log', clear: 'Clear', send: 'Send command',
+    filter: 'Only heap / OTA / session / Wi-Fi / avatar / apps / errors',
+    flasher: 'Web flasher',
+    noSerial: 'Web Serial not supported — use Chrome or Edge on your computer.',
+    pick: 'Pick the board port (first time only)…',
+    on: 'Connected at 115200. Log collecting; send a command or reproduce the problem.',
+    off: 'Disconnected.', copied: 'Log copied.', empty: 'No log yet.',
+    notConnected: 'Not connected yet.', blocked: 'Blocked: tokens are never sent from this page.',
+    failed: 'Failed: '
+  },
+  pt: {
+    title: 'Debug série', connect: 'Ligar', disconnect: 'Desligar',
+    intro: 'Placa por USB-C, Chrome/Edge no computador. Se este site já tiver permissão para a porta da placa, liga sozinho — sem nova aprovação. Os comandos vão diretos por USB; nada sai do browser e qualquer linha com token do SDK é apagada. heap/diag/apps/app.open/ota.check precisam de firmware com consola de debug; em firmware antigo só respondem o log e version.',
+    copy: 'Copiar log', download: 'Descarregar .log', clear: 'Limpar', send: 'Enviar comando',
+    filter: 'Só heap / OTA / sessão / Wi-Fi / avatar / apps / erros',
+    flasher: 'Flashador web',
+    noSerial: 'Web Serial não suportado — usa Chrome ou Edge no computador.',
+    pick: 'Escolhe a porta da placa (só a primeira vez)…',
+    on: 'Ligado a 115200. A recolher log; envia um comando ou reproduz o problema.',
+    off: 'Desligado.', copied: 'Log copiado.', empty: 'Ainda sem log.',
+    notConnected: 'Ainda não ligado.', blocked: 'Bloqueado: tokens nunca são enviados desta página.',
+    failed: 'Não deu: '
+  }
+};
+let lang = 'en';
+try { const s = localStorage.getItem('charm-flasher-lang'); if (s === 'en' || s === 'pt') lang = s; } catch (e) {}
+const t = () => I18N[lang];
+const $ = id => document.getElementById(id);
+function applyLang(next) {
+  lang = next;
+  try { localStorage.setItem('charm-flasher-lang', lang); } catch (e) {}
+  document.documentElement.lang = lang === 'pt' ? 'pt-PT' : 'en';
+  document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t()[el.dataset.i18n] || ''; });
+  $('lang-en').setAttribute('aria-pressed', String(lang === 'en'));
+  $('lang-pt').setAttribute('aria-pressed', String(lang === 'pt'));
+  $('connect').textContent = port ? t().disconnect : t().connect;
+}
+$('lang-en').onclick = () => applyLang('en');
+$('lang-pt').onclick = () => applyLang('pt');
+
+let port = null, reader = null, lines = [];
+const KEEP = /heap|psram|ota|charm_ota|link\.|sessao|session|wifi|avatar|error|erro|fail|tls|http|won't open|app|rst=|^@|^>/i;
+function render() {
+  const only = $('filter').checked;
+  $('log').textContent = lines.filter(l => !only || KEEP.test(l)).join('\n');
+  $('log').scrollTop = $('log').scrollHeight;
+}
+function push(text) {
+  for (const raw of text.split(/\r?\n/)) {
+    if (!raw) continue;
+    lines.push(new Date().toISOString().slice(11, 19) + ' ' + raw.replace(/sdk_token=\S+/g, 'sdk_token=<redacted>'));
+  }
+  if (lines.length > 8000) lines = lines.slice(-8000);
+  render();
+}
+$('filter').onchange = render;
+$('clear').onclick = () => { lines = []; render(); };
+$('copy').onclick = async () => {
+  if (!lines.length) { $('status').textContent = t().empty; return; }
+  await navigator.clipboard.writeText(lines.join('\n'));
+  $('status').textContent = t().copied;
+};
+$('download').onclick = () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/plain' }));
+  a.download = 'muse-charm-debug.log'; a.click(); URL.revokeObjectURL(a.href);
+};
+async function sendCmd(cmd) {
+  cmd = cmd.trim().replace(/^>+/, '');
+  if (!cmd) return;
+  if (/sdk_token/i.test(cmd)) { $('status').textContent = t().blocked; return; }
+  if (!port || !port.writable) { $('status').textContent = t().notConnected; return; }
+  const w = port.writable.getWriter();
+  await w.write(new TextEncoder().encode('>' + cmd + '\n'));
+  w.releaseLock();
+  push('> ' + cmd);
+}
+document.querySelectorAll('.cmd').forEach(b => b.onclick = () => sendCmd(b.dataset.cmd));
+$('send').onclick = () => { sendCmd($('free').value); $('free').value = ''; };
+$('free').addEventListener('keydown', e => { if (e.key === 'Enter') $('send').click(); });
+
+async function disconnect() {
+  try { await reader?.cancel(); } catch (e) {}
+  try { reader?.releaseLock(); } catch (e) {}
+  try { await port?.close(); } catch (e) {}
+  port = null; reader = null;
+  $('connect').textContent = t().connect;
+  $('status').textContent = t().off;
+}
+async function connect(known) {
+  if (!('serial' in navigator)) { $('status').textContent = t().noSerial; return; }
+  try {
+    if (!known) $('status').textContent = t().pick;
+    port = known || await navigator.serial.requestPort();
+    await port.open({ baudRate: 115200 });
+    $('connect').textContent = t().disconnect;
+    $('status').textContent = t().on;
+    reader = port.readable.getReader();
+    const dec = new TextDecoder(); let pending = '';
+    while (port) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      pending += dec.decode(value, { stream: true });
+      const cut = pending.lastIndexOf('\n');
+      if (cut >= 0) { push(pending.slice(0, cut)); pending = pending.slice(cut + 1); }
+    }
+  } catch (e) {
+    if (!known) $('status').textContent = t().failed + e.message;
+    port = null; reader = null;
+    $('connect').textContent = t().connect;
+    return;
+  }
+  if (port) await disconnect();
+}
+$('connect').onclick = () => port ? disconnect() : connect(null);
+applyLang(lang);
+/* Already-authorized port (same origin as the flasher): connect with
+ * no click and no new approval. First visit still needs the button. */
+if ('serial' in navigator) {
+  navigator.serial.getPorts().then(ports => { if (ports.length && !port) connect(ports[0]); }).catch(() => {});
+}
+</script>
+</main>
+</body>
+</html>
