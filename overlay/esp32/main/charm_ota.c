@@ -148,6 +148,30 @@ static bool ota_url_ok(const char *manifest_url, const char *url) {
     if (strstr(url, "://") || url[0] == '/' || url[0] == ':') return false;
     return true;
 }
+
+/* Channel/revert rule (pure, host-tested): automatic checks never
+ * downgrade and beta never reverts by itself. The only downgrade is
+ * explicit: running a -betaN build, beta toggle OFF, manual check,
+ * stable manifest. Beta builds are YYYY.MM.DD-betaN (N monotonic). */
+static int ota_beta_num(const char *v) {
+    const char *b = strstr(v, "-beta");
+    if (!b) return -1;
+    b += 5; if (!isdigit((unsigned char)*b)) return -1;
+    int n = 0; while (isdigit((unsigned char)*b)) n = n * 10 + (*b++ - '0');
+    return n;
+}
+static bool ota_install_allowed(const char *running, const char *published,
+                                bool manual, bool beta_on, bool from_beta) {
+    if (!strcmp(running, published)) return false;
+    int rb = ota_beta_num(running), pb = ota_beta_num(published);
+    int date = strncmp(published, running, 10);
+    if (pb >= 0 && !(beta_on && from_beta)) return false; /* stable never installs beta */
+    if (rb >= 0 && pb < 0) /* beta -> stable: explicit revert only */
+        return manual && !beta_on && !from_beta;
+    if (date < 0) return false; /* no other downgrade, ever */
+    if (date == 0 && rb >= 0 && pb >= 0) return pb > rb;
+    return true;
+}
 /* fw-verify:ota-pure:end */
 
 static void ota_done(const ota_event_t *ev, void *user) {
@@ -242,7 +266,8 @@ static bool fetch_url(const char *url, char *buf, size_t cap) {
     return ok;
 }
 
-static bool fetch_manifest(char *buf, size_t cap) {
+static bool fetch_manifest(char *buf, size_t cap, bool *from_beta) {
+    *from_beta = false;
     /* Beta is opt-in and isolated: with the toggle off this is exactly
      * the stable manifest, as before beta existed. With it on, try
      * ota-beta.json beside the stable one; if no beta is published
@@ -255,7 +280,10 @@ static bool fetch_manifest(char *buf, size_t cap) {
         if (p && (size_t)(p - url) + strlen("ota-beta.json") < sizeof(url)) {
             strcpy(p, "ota-beta.json");
             ESP_LOGI(TAG, "channel beta: %s", url);
-            if (fetch_url(url, buf, cap)) return true;
+            if (fetch_url(url, buf, cap)) { *from_beta = true; return true; }
+            /* Running beta + beta on: never fall back to stable, that
+             * would revert by itself. Revert is manual, beta off. */
+            if (ota_beta_num(CONFIG_MUSE_CHARM_VERSION) >= 0) return false;
             ESP_LOGW(TAG, "no beta manifest, falling back to stable");
         }
     }
@@ -278,7 +306,8 @@ static void check_once(void) {
     s_state = 1;
     s_check_start_us = esp_timer_get_time();
     char manifest[512];
-    if (!fetch_manifest(manifest, sizeof(manifest))) {
+    bool manual = s_manual, beta_on = charm_pref_get("beta"), from_beta = false;
+    if (!fetch_manifest(manifest, sizeof(manifest), &from_beta)) {
         ESP_LOGW(TAG, "manifest fetch failed");
         s_error = "network"; s_manual = false; wake_lock(false); s_state = 4;
         return;
@@ -295,16 +324,10 @@ static void check_once(void) {
     }
     ESP_LOGI(TAG, "running %s, published %s", CONFIG_MUSE_CHARM_VERSION,
              version);
-    if (strcmp(version, CONFIG_MUSE_CHARM_VERSION) == 0) {
-        s_manual = false; wake_lock(false);
-        s_state = 2;
-        return;
-    }
-    /* Versions are YYYY.MM.DD-<hash>: never auto-downgrade to an older
-     * date. Without this, switching channels (or a stale beta manifest)
-     * ping-pongs installs because any different string counted. */
-    if (strncmp(version, CONFIG_MUSE_CHARM_VERSION, 10) < 0) {
-        ESP_LOGW(TAG, "published %s is older than running, ignoring", version);
+    if (!ota_install_allowed(CONFIG_MUSE_CHARM_VERSION, version,
+                             manual, beta_on, from_beta)) {
+        ESP_LOGW(TAG, "published %s not allowed from %s (manual=%d beta=%d from_beta=%d)",
+                 version, CONFIG_MUSE_CHARM_VERSION, manual, beta_on, from_beta);
         s_manual = false; wake_lock(false);
         s_state = 2;
         return;

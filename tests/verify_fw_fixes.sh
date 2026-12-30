@@ -122,6 +122,16 @@ int main(void) {
     assert(!ota_url_ok(man, "//evil.example/x.bin"));
     assert(!ota_url_ok(man, "../x.bin"));
     assert(!ota_url_ok(man, "http://mafarricos.github.io/x.bin"));
+    /* beta revert rule */
+    assert(ota_install_allowed("2026.12.30-beta1","2026.12.29-5e5510h",true,false,false));
+    assert(!ota_install_allowed("2026.12.30-beta1","2026.12.29-5e5510h",false,false,false));
+    assert(!ota_install_allowed("2026.12.30-beta1","2026.12.29-5e5510h",true,true,false));
+    assert(!ota_install_allowed("2026.12.30-beta1","2026.12.30-5e5510h",false,false,false));
+    assert(ota_install_allowed("2026.12.30-beta1","2026.12.30-beta2",false,true,true));
+    assert(!ota_install_allowed("2026.12.30-beta2","2026.12.30-beta1",true,true,true));
+    assert(!ota_install_allowed("2026.12.30-5e5510h","2026.12.30-beta1",true,false,false));
+    assert(ota_install_allowed("2026.12.30-5e5510h","2026.12.30-beta1",true,true,true));
+    assert(!ota_install_allowed("2026.12.30-5e5510h","2026.12.29-abc",true,false,false));
     assert(cat_text_ok("Pomodoro", 47) && !cat_text_ok("", 47));
     assert(cat_id_ok("pomodoro-2_x") && !cat_id_ok("../etc") && !cat_id_ok("Pomodoro") && !cat_id_ok(""));
     char sha[65]; memset(sha, 'A', 64); sha[64] = 0;
@@ -282,6 +292,12 @@ static inline esp_err_t nvs_set_str(nvs_handle_t h, const char *k, const char *v
 static inline esp_err_t nvs_get_str(nvs_handle_t h, const char *k, char *v, size_t *l) { (void)h;(void)k;(void)v;(void)l; return 0; }
 static inline esp_err_t nvs_commit(nvs_handle_t h) { (void)h; return 0; }
 static inline void nvs_close(nvs_handle_t h) { (void)h; }
+EOF
+cat > "$TMP/stubs/muse_chat.h" <<'EOF'
+#pragma once
+typedef enum { MUSE_CHAT_REACHABLE } muse_chat_state_t;
+typedef struct { muse_chat_state_t state; } muse_chat_status_t;
+static inline void muse_chat_status(muse_chat_status_t *s) { s->state = MUSE_CHAT_REACHABLE; }
 EOF
 cat > "$TMP/stubs/ota.h" <<'EOF'
 #pragma once
