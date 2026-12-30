@@ -46,7 +46,8 @@
    "devices": {
     "requires": [],
     "uses": [
-     "accel"
+     "accel",
+     "speaker"
     ]
    }
   },

@@ -175,9 +175,7 @@ GADGET_EXPORT(on_start) void on_start(void)
     S = screen_min();
     OX = (sys_info(INFO_SCREEN_WIDTH) - S) / 2;
     OY = (sys_info(INFO_SCREEN_HEIGHT) - S) / 2;
-    canvas = ui_create(W_CANVAS, UI_ROOT);
-    ui_set(canvas, P_WIDTH, S);
-    ui_set(canvas, P_HEIGHT, S);
+    canvas = make_canvas(S, S);
     ui_set(canvas, P_CLICKABLE, 0);
     ui_align(canvas, ALIGN_CENTER, 0, 0);
     int32_t play = S - 2 * (S * 15 / 100);   /* quadrado inscrito no círculo */

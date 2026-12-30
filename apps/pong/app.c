@@ -173,9 +173,7 @@ GADGET_EXPORT(on_start) void on_start(void)
     ui_set(UI_ROOT, P_BG_COLOR, COL_BG);
     S = screen_min();
     OY = (sys_info(INFO_SCREEN_HEIGHT) - S) / 2;
-    canvas = ui_create(W_CANVAS, UI_ROOT);
-    ui_set(canvas, P_WIDTH, S);
-    ui_set(canvas, P_HEIGHT, S);
+    canvas = make_canvas(S, S);
     ui_set(canvas, P_CLICKABLE, 0);
     ui_align(canvas, ALIGN_CENTER, 0, 0);
     P = S - 2 * (S * 15 / 100);

@@ -402,9 +402,7 @@ GADGET_EXPORT(on_start) void on_start(void)
     well_x = 2;
     well_y = 2;
     panel_x = well_x + COLS * cell + cell;
-    canvas = ui_create(W_CANVAS, UI_ROOT);
-    ui_set(canvas, P_WIDTH, total_w + 4);
-    ui_set(canvas, P_HEIGHT, ROWS * cell + 4);
+    canvas = make_canvas(total_w + 4, ROWS * cell + 4);
     ui_set(canvas, P_CLICKABLE, 0);
     ui_align(canvas, ALIGN_CENTER, 0, 0);
     speaker = dev_find(DEV_SPEAKER);
