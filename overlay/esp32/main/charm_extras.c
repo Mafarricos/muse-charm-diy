@@ -103,7 +103,7 @@ static struct { char key[16]; bool value; bool valid; } s_pref_cache[PREF_CACHE_
 static atomic_flag s_pref_lock = ATOMIC_FLAG_INIT;
 static void pref_lock(void)
 {
-    while (atomic_flag_test_and_set_explicit(&s_pref_lock, memory_order_acquire)) { }
+    while (atomic_flag_test_and_set_explicit(&s_pref_lock, memory_order_acquire)) vTaskDelay(pdMS_TO_TICKS(1)); /* yield: a spinning higher-prio UI task can starve the holder on its core (first-boot session stall) */
 }
 static void pref_unlock(void)
 {
@@ -520,7 +520,7 @@ static atomic_bool s_wifi_task_on;
 static atomic_uint s_wifi_gen; /* bumped on every (re)open of the tool */
 static void wifi_lock(void)
 {
-    while (atomic_flag_test_and_set_explicit(&s_wifi_lock, memory_order_acquire)) { }
+    while (atomic_flag_test_and_set_explicit(&s_wifi_lock, memory_order_acquire)) vTaskDelay(pdMS_TO_TICKS(1)); /* yield: a spinning higher-prio UI task can starve the holder on its core (first-boot session stall) */
 }
 static void wifi_unlock(void)
 {
@@ -848,7 +848,7 @@ static char s_cat_status[160] = "";
 static atomic_flag s_cat_lock = ATOMIC_FLAG_INIT;
 static void cat_lock(void)
 {
-    while (atomic_flag_test_and_set_explicit(&s_cat_lock, memory_order_acquire)) { }
+    while (atomic_flag_test_and_set_explicit(&s_cat_lock, memory_order_acquire)) vTaskDelay(pdMS_TO_TICKS(1)); /* yield: a spinning higher-prio UI task can starve the holder on its core (first-boot session stall) */
 }
 static void cat_unlock(void)
 {

@@ -276,6 +276,12 @@ rm -f "$I18N_TMP"
 # fica por publicar pela UI do GitHub, integracao da 403 em workflows).
 grep -Eq '^[0-9]{4}\.[0-9]{2}\.[0-9]{2}-[0-9a-f]{7}$' "$REPO_DIR/FIRMWARE_VERSION" && grep -q 'FIRMWARE_VERSION' "$REPO_DIR/scripts/build-175c.sh" && ok "OTA so muda com firmware (FIRMWARE_VERSION+paths-ignore)" || err "apps/catalogo podem disparar OTA"
 
+# Sessao primeiro arranque pos-OTA (5956073 Offline ate reiniciar):
+# spinlocks com yield (UI a girar pode esfomear o detentor no core) e
+# auto-check OTA espera a sessao REACHABLE antes do fetch TLS.
+grep -q 'atomic_flag_test_and_set.*{ }' "$REPO_DIR/overlay/esp32/main/charm_extras.c" && err "spinlock sem yield em charm_extras" || ok "spinlocks charm_extras com yield"
+grep -q 'MUSE_CHAT_REACHABLE' "$REPO_DIR/overlay/esp32/main/charm_ota.c" && ok "auto-check OTA espera sessao online" || err "auto-check OTA compete com sessao no arranque"
+
 warn "runtime nao provado: heap/PSRAM/fragmentacao, TLS/OTA/catalogo reais, stacks, fps -- so a placa"
 if [ "$fail" = 0 ]; then
   echo "VALIDATE PASS (estatico apenas: sem regressao conhecida; NAO prova heap/OTA na placa)"

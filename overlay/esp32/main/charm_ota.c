@@ -15,6 +15,7 @@
 #include "freertos/task.h"
 #include "esp_timer.h"
 #include "nvs.h"
+#include "muse_chat.h"
 #include "ota.h"
 #include "sdkconfig.h"
 
@@ -418,6 +419,21 @@ static void charm_ota_task(void *arg) {
             ulTaskNotifyTake(pdTRUE, 0);
         } else if (!ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(60000)) && !have_ip()) {
             continue;
+        }
+        /* First boot after an OTA: the session is still connecting
+         * (TLS + account API) on a tight heap. An auto-check manifest
+         * fetch here competes for the same TLS/heap and can keep the
+         * session Offline (seen on 5956073 first boot, Online after
+         * restart). Give the session up to 2 min to come up first;
+         * a manual check notification breaks the wait, and after the
+         * cap the check still runs so a broken session can update. */
+        if (!s_manual && s_state != 3) {
+            for (int i = 0; i < 24; i++) {
+                muse_chat_status_t st;
+                muse_chat_status(&st);
+                if (st.state == MUSE_CHAT_REACHABLE || !have_ip()) break;
+                if (ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(5000))) break;
+            }
         }
         if (s_state == 3) {
             /* An install is already running (ota_start owns it and
