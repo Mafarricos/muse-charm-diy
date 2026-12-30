@@ -78,9 +78,9 @@ static void draw(int32_t now)
 
     if (answer < 0) {
         text_center(cy - S * 12 / 100, FONT_48, COL_TEXT, "8");
-        text_center(S * 84 / 100, FONT_16, COL_DIM,
+        text_center(S * 82 / 100, FONT_16, COL_DIM,
                     T("Think of a question…"));
-        text_center(S * 91 / 100, FONT_14, COL_DIM, T("Shake or tap"));
+        text_center(S * 88 / 100, FONT_14, COL_DIM, T("Shake or tap"));
         return;
     }
 
@@ -101,7 +101,7 @@ static void draw(int32_t now)
     cv_text(canvas, cx - w / 2, cy - S * 2 / 100, w, FONT_16, COL_TEXT,
             TEXT_ALIGN_CENTER, T(answers[answer]));
     cv_opa(canvas, OPA_COVER);
-    text_center(S * 91 / 100, FONT_14, COL_DIM, T("Shake or tap again"));
+    text_center(S * 88 / 100, FONT_14, COL_DIM, T("Shake or tap again"));
 }
 
 static void reveal(void)

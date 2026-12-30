@@ -255,7 +255,7 @@ static void draw_key(int32_t now)
     }
     pretty[n] = '\0';
     text_center(S * 34 / 100, FONT_28, COL_AMBER,
-                n ? pretty : "·  −  ·  −");
+                n ? pretty : ".  -  .  -");
 
     if (decoded >= 0) {
         char letter[2] = {(char)('A' + decoded), '\0'};
