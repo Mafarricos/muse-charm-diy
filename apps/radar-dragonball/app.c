@@ -169,7 +169,7 @@ static void draw(void)
     fmt_int(num, (int32_t)zoom_factor());
     const char *p = num;
     while (*p) buf[n++] = *p++;
-    pre = " · ";
+    pre = " - ";
     while (*pre) buf[n++] = *pre++;
     fmt_int(num, visible);
     p = num;

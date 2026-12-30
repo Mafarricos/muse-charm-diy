@@ -164,19 +164,26 @@ PYEOF
 # Install assincrono: linha segue a loja (dirty+cache), sem 2o toque.
 grep -q 's_cat_dirty' "$REPO_DIR/overlay/esp32/main/charm_extras.c" && grep -q 'loja não confirmou' "$REPO_DIR/overlay/esp32/main/charm_extras.c" && ok "install refresh pos-loja sem 2o toque" || err "install sem refresh pos-loja"
 # Tofu PT: apps via muse_lang_montserrat (fallback muse_font_pt) e
-# strings PT so com glifos cobertos (ASCII + PT + grau + reticencias).
+# strings PT/EN so com glifos cobertos (ASCII + PT + grau). Reticencias
+# Unicode U+2026 NAO tem glifo (Simon Observa+quadrado, placa 2026-12-30):
+# usar '...' ASCII. Idem travessao/ponto medio/aspas curvas.
 grep -rq '0018-apps-pt-font' "$REPO_DIR/scripts/apply-overlay.sh" && grep -q 'muse_lang_montserrat(&lv_font_montserrat_14)' "$REPO_DIR/patches/0018-apps-pt-font.patch" && ok "apps fonte PT fallback" || err "apps sem fonte PT"
 python3 - "$REPO_DIR" <<'PYEOF' && ok "strings PT sem tofu (glifos cobertos)" || err "strings PT com glifos sem fonte"
 import json, pathlib, sys
 root=pathlib.Path(sys.argv[1])
-covered=set(range(0x20,0x7f))|{0xb0,0x2026}
+covered=set(range(0x20,0x7f))|{0xb0}
 for lo,hi in [(0xc0,0xc3),(0xc7,0xc7),(0xc9,0xca),(0xcd,0xcd),(0xd3,0xd5),(0xda,0xda),(0xdc,0xdc),(0xe0,0xe3),(0xe7,0xe7),(0xe9,0xea),(0xed,0xed),(0xf3,0xf5),(0xfa,0xfa),(0xfc,0xfc)]:
     covered.update(range(lo,hi+1))
 bad={}
 for line in (root/"apps/i18n/pt-PT.txt").read_text().splitlines():
     if "\t" in line:
-        for c in line.split("\t",1)[1]:
-            if ord(c) not in covered: bad[c]=line
+        for c in line:  # chave EN tambem aparece no ecra em EN
+            if c!="\t" and ord(c) not in covered: bad[c]=line
+import re
+for app in (root/"apps").glob("*/app.c"):
+    for lit in re.findall(r'"(?:\\.|[^"\\])*"', app.read_text()):
+        for c in lit:
+            if ord(c)>127 and ord(c) not in covered: bad[c]=f"{app}: {lit}"
 m=json.loads((root/"apps/catalog-manifest.json").read_text())
 for a in m["apps"]:
     for c in a["name"]:
@@ -195,7 +202,7 @@ python3 - "$REPO_DIR" <<'PYEOF' && ok "strings longas cabem na corda (estimativa
 import math, pathlib, sys
 root=pathlib.Path(sys.argv[1]); S=466; r=S/2
 # pior caso conhecido: Bola 8 hints a 84%/91% FONT_16/14 (~0.52em/char)
-for text,px,y in [("Pensa numa pergunta…",16,0.84),("Abana ou toca outra vez",14,0.91)]:
+for text,px,y in [("Pensa numa pergunta...",16,0.84),("Abana ou toca outra vez",14,0.91)]:
     chord=2*math.sqrt(r*r-(y*S-r)**2)*0.94
     est=len(text)*px*0.52
     assert est<=chord,(text,est,chord)

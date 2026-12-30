@@ -222,7 +222,7 @@ static void draw(void)
         cv_rect(canvas, bx, by, board_px, board_px, gap, 0x000000);
         cv_opa(canvas, OPA_COVER);
         text_c(S / 2 - 34, FONT_28, COL_TEXT, T("No motion"));
-        text_c(S / 2 + 6, FONT_14, COL_TEXT, T("Tap “New”"));
+        text_c(S / 2 + 6, FONT_14, COL_TEXT, T("Tap \"New\""));
     }
 }
 

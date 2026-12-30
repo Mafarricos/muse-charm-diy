@@ -179,7 +179,7 @@ static void draw(int32_t now)
         fmt_g(buf, T("Peak "), peak_x100, " g");
         text_center(S * 74 / 100, FONT_16, COL_TEXT, buf);
     }
-    fmt_g(buf, T("Threshold "), threshold_x100, T(" g · slide to adjust"));
+    fmt_g(buf, T("Threshold "), threshold_x100, T(" g - slide to adjust"));
     text_center(S * 81 / 100, FONT_14, COL_DIM, buf);
     {
         char num[12];
@@ -189,7 +189,7 @@ static void draw(int32_t now)
         fmt_int(num, tremors);
         const char *p = num;
         while (*p) buf[n++] = *p++;
-        pre = T(" · tap clears");
+        pre = T(" - tap clears");
         while (*pre) buf[n++] = *pre++;
         buf[n] = '\0';
     }

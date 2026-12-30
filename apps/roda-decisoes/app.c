@@ -205,7 +205,7 @@ static void draw(int32_t now)
     else
         cv_text(canvas, 0, S * 86 / 100, S, FONT_16, COL_DIM,
                 TEXT_ALIGN_CENTER,
-                spinning ? T("Spinning…") : T("Tap to spin"));
+                spinning ? T("Spinning...") : T("Tap to spin"));
     cv_text(canvas, 0, S * 93 / 100, S, FONT_14, COL_DIM,
             TEXT_ALIGN_CENTER, T("Long tap: change set"));
 }

@@ -170,7 +170,7 @@ static void start_playback(void)
         set_message("");
     } else {
         speaker_busy = 1;
-        set_message(T("Speaker busy…"));
+        set_message(T("Speaker busy..."));
         sys_timer(2, 700, 0);       /* tenta outra vez */
     }
 }
@@ -198,7 +198,7 @@ static void pause_playback(void)
     speaker_busy = 0;
     sys_timer_stop(2);
     stop_now();
-    set_message(T("Paused — tap to resume"));
+    set_message(T("Paused - tap to resume"));
 }
 
 static void arm_deadline(void)
@@ -249,7 +249,7 @@ static void draw(void)
         text_center(S * 72 / 100, FONT_16, COL_AMBER, message);
     else
         text_center(S * 72 / 100, FONT_14, COL_DIM,
-                    T("Tap: type · drag: volume · long: pause"));
+                    T("Tap: type - drag: volume - long: pause"));
 
     /* Faixa do temporizador (toque aqui muda). */
     int32_t pill_y = S * 82 / 100, pill_h = S * 11 / 100;
@@ -329,7 +329,7 @@ GADGET_EXPORT(on_start) void on_start(void)
     noise_type = NOISE_PINK;
     volume = 50;
     timer_idx = 0;
-    set_message(T("Loading…"));
+    set_message(T("Loading..."));
     load_op = state_load("settings", saved, sizeof saved);
     if (load_op < 0) {
         loaded = 1;
@@ -356,14 +356,14 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
         if (b == 0) {               /* cortado de fora (chamada, etc.) */
             want_play = 0;
             inflight = 0;
-            set_message(T("Interrupted — tap to resume"));
+            set_message(T("Interrupted - tap to resume"));
             draw();
             return;
         }
         /* Um buffer acabou: enfileira o seguinte, fila sempre cheia. */
         if (queue_buffer() < 0 && inflight == 0) {
             speaker_busy = 1;
-            set_message(T("Speaker busy…"));
+            set_message(T("Speaker busy..."));
             sys_timer(2, 700, 0);
             draw();
         } else {

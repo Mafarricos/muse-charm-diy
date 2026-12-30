@@ -92,7 +92,7 @@ GADGET_EXPORT(on_start) void on_start(void)
     }
 
     result_label = make_label(UI_ROOT, "", FONT_28, COL_AMBER, size / 2 + 16);
-    mode_label = make_label(UI_ROOT, T("Dice — tap or shake"), FONT_14, COL_DIM,
+    mode_label = make_label(UI_ROOT, T("Dice - tap or shake"), FONT_14, COL_DIM,
                             size / 2 + 50);
     speaker = dev_find(DEV_SPEAKER);
     sys_frame_rate(15);
@@ -120,7 +120,7 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
     } else if (type == EV_GESTURE && (a == GESTURE_LEFT || a == GESTURE_RIGHT)) {
         mode = mode ? 0 : 1;
         ui_set_text(mode_label, P_TEXT,
-                    mode ? T("Coin — tap or shake") : T("Dice — tap or shake"));
+                    mode ? T("Coin - tap or shake") : T("Dice - tap or shake"));
         roll_step();
     }
 }

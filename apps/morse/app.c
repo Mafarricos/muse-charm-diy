@@ -233,7 +233,7 @@ static void draw_key(int32_t now)
 {
     char buf[64];
     text_center(S * 24 / 100, FONT_14, COL_DIM,
-                T("Short tap = dot · long = dash"));
+                T("Short tap = dot - long = dash"));
     /* Símbolos registados, grandes. */
     char pretty[24];
     int32_t n = 0;
@@ -255,7 +255,7 @@ static void draw_key(int32_t now)
     }
     pretty[n] = '\0';
     text_center(S * 34 / 100, FONT_28, COL_AMBER,
-                n ? pretty : "·  −  ·  −");
+                n ? pretty : "-  -  -  -");
 
     if (decoded >= 0) {
         char letter[2] = {(char)('A' + decoded), '\0'};
@@ -271,7 +271,7 @@ static void draw_key(int32_t now)
     }
     text_center(S * 78 / 100, FONT_14, COL_DIM,
                 T("Hold 1 s to clear"));
-    cat2(buf, T("Best "), best_score, T(" pts · streak "), best_streak, "");
+    cat2(buf, T("Best "), best_score, T(" pts - streak "), best_streak, "");
     text_center(S * 90 / 100, FONT_14, COL_DIM, buf);
 }
 
@@ -279,7 +279,7 @@ static void draw(int32_t now)
 {
     cv_fill(canvas, COL_BG);
     text_center(S * 6 / 100, FONT_20, COL_TEXT,
-                mode == 0 ? T("Morse · Listen") : T("Morse · Key"));
+                mode == 0 ? T("Morse - Listen") : T("Morse - Key"));
     text_center(S * 13 / 100, FONT_14, COL_DIM,
                 T("slide to change mode"));
     if (mode == 0) draw_listen();

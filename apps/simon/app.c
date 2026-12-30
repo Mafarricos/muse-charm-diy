@@ -70,7 +70,7 @@ static void new_game(void)
     seq[0] = rand_below(4);
     state = 0;
     shown = 0;
-    ui_set_text(status_label, P_TEXT, T("Watch…"));
+    ui_set_text(status_label, P_TEXT, T("Watch..."));
     draw_score();
     sys_timer(1, 600, 0);
 }
@@ -85,7 +85,7 @@ static void next_level(void)
         seq[level++] = rand_below(4);
     state = 0;
     shown = 0;
-    ui_set_text(status_label, P_TEXT, T("Watch…"));
+    ui_set_text(status_label, P_TEXT, T("Watch..."));
     draw_score();
     sys_timer(1, 700, 0);
 }
@@ -107,7 +107,7 @@ GADGET_EXPORT(on_start) void on_start(void)
         ui_on(pads[i], UI_CLICKED);
         flash(i, 0);
     }
-    status_label = make_label(UI_ROOT, T("Watch…"), FONT_20, COL_TEXT,
+    status_label = make_label(UI_ROOT, T("Watch..."), FONT_20, COL_TEXT,
                               size / 2 + 6);
     score_label = make_label(UI_ROOT, "", FONT_14, COL_DIM, size / 2 + 38);
     speaker = dev_find(DEV_SPEAKER);

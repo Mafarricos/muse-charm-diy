@@ -78,7 +78,7 @@ Level cleared! +100	Nível limpo! +100
 Level? Tap to start	Nivelada? Toca para começar
 Lines 	Linhas 
 Listen...	Ouve...
-Loading…	A carregar…
+Loading...	A carregar...
 Long tap: change set	Toque longo: mudar conjunto
 Lunch	Almoço
 Lv 	Nv 
@@ -93,7 +93,7 @@ Next	Seguinte
 Night red	Vermelho noturno
 No	Não
 No accelerometer on this board	Sem acelerómetro nesta placa
-No accelerometer…	Sem acelerómetro…
+No accelerometer...	Sem acelerómetro...
 No credits: long tap resets	Sem créditos: toque longo repõe
 No motion	Sem movimentos
 No prize. Tap to spin	Sem prémio. Toque para girar
@@ -133,13 +133,13 @@ Sides move, centre rotates. Drag moves/drops; swipe down 	Lados move, centro rod
 Signs point to no	Os sinais dizem que não
 Signs point to yes	Os sinais dizem que sim
 Sleep	Sono
-Sleeping…	A dormir…
+Sleeping...	A dormir...
 Sleepy	Com sono
 Slide to start	Desliza para começar
 Snow	Neve
 Soup	Sopa
-Speaker busy…	Altifalante ocupado…
-Spinning…	A girar…
+Speaker busy...	Altifalante ocupado...
+Spinning...	A girar...
 Stopwatch	Cronómetro
 Study	Estudar
 TAP!	TOCA!
@@ -155,14 +155,14 @@ Tap to retry	Toca para repetir
 Tap to run	Toca para correr
 Tap to spin	Toque para girar
 Tap to start	Toque para começar
-Tap “New”	Toca em "Novo"
+Tap "New"	Toca em "Novo"
 Tap: colour - Long tap: level	Toque: cor - Toque longo: nível
 Tap: pattern	Toque: padrão
 Tap: pause	Toque: pausa
 Tap: type - drag: volume - long: pause	Toque: tipo - arrastar: volume - longo: pausa
 Targets 	Alvos 
 Tasks	Tarefas
-Think of a question…	Pensa numa pergunta…
+Think of a question...	Pensa numa pergunta...
 Threshold 	Limiar 
 Tilt the board and guide	Inclina a placa e leva
 Time up	Tempo esgotado
@@ -175,8 +175,8 @@ Tremors: 	Tremores:
 Turn face up to wake	Vira para cima p/ acordar
 Very doubtful	Muito duvidoso
 Volume 	Volume 
-Wait for green…	Espera pelo verde…
-Watch…	Observa…
+Wait for green...	Espera pelo verde...
+Watch...	Observa...
 Wave 	Onda 
 Which letter? (circle repeats)	Que letra foi? (círculo repete)
 White	Branco

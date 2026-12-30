@@ -29,7 +29,7 @@ static void arm(void)
 {
     state = 0;
     ui_set(disc, P_BG_COLOR, COL_RED);
-    ui_set_text(status_label, P_TEXT, T("Wait for green…"));
+    ui_set_text(status_label, P_TEXT, T("Wait for green..."));
     sys_timer(1, 1200 + rand_below(2800), 0);
 }
 
@@ -76,7 +76,7 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
             int32_t n = 0;
             const char *p = num;
             while (*p) buf[n++] = *p++;
-            const char *suf = T(" ms — tap to retry");
+            const char *suf = T(" ms - tap to retry");
             while (*suf) buf[n++] = *suf++;
             buf[n] = '\0';
             ui_set_text(status_label, P_TEXT, buf);

@@ -21,7 +21,7 @@ static void draw(void)
     fmt_int(num, beats_options[beats_idx]);
     const char *p = num;
     while (*p) bbuf[n++] = *p++;
-    const char *suf = running ? T(" beats") : T(" beats — tap");
+    const char *suf = running ? T(" beats") : T(" beats - tap");
     while (*suf) bbuf[n++] = *suf++;
     bbuf[n] = '\0';
     ui_set_text(beats_label, P_TEXT, bbuf);

@@ -289,7 +289,7 @@ static void draw(int32_t now)
         text_center(S * 78 / 100, FONT_16, COL_AMBER, buf);
         text_center(S * 87 / 100, FONT_16, COL_GREEN,
                     have_reading ? T("Level? Tap to start")
-                                 : T("No accelerometer…"));
+                                 : T("No accelerometer..."));
     } else {                           /* ST_OVER */
         text_center(S * 24 / 100, FONT_28, COL_RED, T("Time up"));
         cat_num(buf, T("Targets "), score, "");

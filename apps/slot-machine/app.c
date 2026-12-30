@@ -282,7 +282,7 @@ static void start_spin(void)
     spinning = 1;
     spin_start = sys_millis();
     tick_at = spin_start;
-    set_message(T("Spinning…"));
+    set_message(T("Spinning..."));
     tone(880, 70, 40);
     buzz(40);
     save_credits();
@@ -318,7 +318,7 @@ GADGET_EXPORT(on_start) void on_start(void)
     final_pos[1] = 3;
     final_pos[2] = 2;
     stopped[0] = stopped[1] = stopped[2] = 1;
-    set_message(T("Loading…"));
+    set_message(T("Loading..."));
     load_op = state_load("credits", &saved_credits, sizeof saved_credits);
     if (load_op < 0) {
         loaded = 1;

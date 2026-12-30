@@ -102,7 +102,7 @@ static float worst_need(void)
 
 static const char *mood_text(void)
 {
-    if (sleeping) return T("Sleeping…");
+    if (sleeping) return T("Sleeping...");
     float w = worst_need();
     if (w >= 85.0f) return T("Needs you!");
     if (need[NEED_FOME] >= 65.0f) return T("Hungry");

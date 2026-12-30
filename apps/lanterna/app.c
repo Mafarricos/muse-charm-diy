@@ -71,7 +71,7 @@ GADGET_EXPORT(on_start) void on_start(void)
     down_at = 0;
     int32_t size = screen_min();
     title_label = make_label(UI_ROOT, "", FONT_20, mode_text[0], size / 4);
-    hint_label = make_label(UI_ROOT, T("Tap: colour · Long tap: level"),
+    hint_label = make_label(UI_ROOT, T("Tap: colour - Long tap: level"),
                             FONT_14, mode_text[0], size / 4 + 32);
     sys_keep_awake(1);
     apply();                           /* branco, brilho 100% */
