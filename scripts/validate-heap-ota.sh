@@ -186,6 +186,20 @@ assert not bad, bad
 pt=(root/"apps/i18n/pt-PT.txt").read_text()
 assert "recomeçar" in pt and "Nível" in pt
 PYEOF
+# Ecra redondo: texto canvas a escala virtual + corda segura; labels
+# das apps com largura segura por dy. Sem isto FONT_14 esticava ~35px
+# e cortava nas bordas (Bola 8, placa 2026-12-30).
+grep -rq '0019-canvas-text-scale' "$REPO_DIR/scripts/apply-overlay.sh" && grep -q 'scaled_text' "$REPO_DIR/patches/0019-canvas-text-scale.patch" && grep -q 'chord' "$REPO_DIR/patches/0019-canvas-text-scale.patch" && ok "canvas texto escala virtual+corda" || err "canvas texto sem escala/corda"
+grep -q 'safe_width' "$REPO_DIR/apps/common.h" && grep -q 'LONG_WRAP' "$REPO_DIR/apps/common.h" && ok "labels largura segura circular" || err "labels sem largura segura"
+python3 - "$REPO_DIR" <<'PYEOF' && ok "strings longas cabem na corda (estimativa)" || err "string longa fora da area segura"
+import math, pathlib, sys
+root=pathlib.Path(sys.argv[1]); S=466; r=S/2
+# pior caso conhecido: Bola 8 hints a 84%/91% FONT_16/14 (~0.52em/char)
+for text,px,y in [("Pensa numa pergunta…",16,0.84),("Abana ou toca outra vez",14,0.91)]:
+    chord=2*math.sqrt(r*r-(y*S-r)**2)*0.94
+    est=len(text)*px*0.52
+    assert est<=chord,(text,est,chord)
+PYEOF
 [ "$fail" = 0 ] && echo "VALIDATE PASS heap/OTA/sessao" || echo "VALIDATE FAIL -- nao publicar" >&2
 exit "$fail"
 

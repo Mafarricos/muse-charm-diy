@@ -22,6 +22,19 @@ static __attribute__((unused)) int32_t screen_min(void)
     return w < h ? w : h;
 }
 
+/* Round screen: a centred label wraps inside the chord at its dy
+ * (94%), never the full diameter, so text near the top/bottom edges
+ * stays on the glass instead of being cut by the bezel. */
+static __attribute__((unused)) int32_t safe_width(int32_t dy)
+{
+    int32_t S = screen_min(), r = S / 2;
+    int32_t d = dy < 0 ? -dy : dy;
+    if (d >= r) return S / 3;
+    int32_t chord = 0;
+    while ((chord + 1) * (chord + 1) <= 4 * (r * r - d * d)) chord++;
+    chord = chord * 94 / 100;
+    return chord < 80 ? 80 : chord;
+}
 static __attribute__((unused)) int32_t make_label(int32_t parent, const char *text, int32_t font,
                           int32_t color, int32_t dy)
 {
@@ -29,6 +42,9 @@ static __attribute__((unused)) int32_t make_label(int32_t parent, const char *te
     ui_set_text(l, P_TEXT, text);
     ui_set(l, P_TEXT_FONT, font);
     ui_set(l, P_TEXT_COLOR, color);
+    ui_set(l, P_WIDTH, safe_width(dy));
+    ui_set(l, P_TEXT_ALIGN, TEXT_ALIGN_CENTER);
+    ui_set(l, P_LONG_MODE, LONG_WRAP);
     ui_align(l, ALIGN_CENTER, 0, dy);
     return l;
 }

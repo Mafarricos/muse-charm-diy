@@ -46,7 +46,15 @@ static void beep(int32_t hz, int32_t ms)
 
 static void text_center(int32_t y, int32_t font, int32_t color, const char *t)
 {
+    /* Largura segura do circulo a esta altura (corda a 94%). */
+    int32_t dy = y - S / 2; if (dy < 0) dy = -dy;
     int32_t w = S * 72 / 100;
+    int32_t chord = 0, r = S / 2;
+    if (dy < r) {
+        while ((chord + 1) * (chord + 1) <= 4 * (r * r - dy * dy)) chord++;
+        chord = chord * 94 / 100;
+        if (chord > 40 && w > chord) w = chord;
+    }
     cv_text(canvas, (S - w) / 2, y, w, font, color, TEXT_ALIGN_CENTER, t);
 }
 
