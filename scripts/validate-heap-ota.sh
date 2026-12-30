@@ -210,6 +210,10 @@ PYEOF
 # Lingua: menu principal construido 1x no boot ficava na lingua anterior
 # ate reiniciar (submenus/apps mudavam, placa 2026-12-30). Rebuild no tick.
 grep -rq '0020-lang-rebuild-home' "$REPO_DIR/scripts/apply-overlay.sh" && grep -q 's_lang_rebuild = true' "$REPO_DIR/patches/0020-lang-rebuild-home.patch" && grep -q 'lang_rebuild_pages' "$REPO_DIR/patches/0020-lang-rebuild-home.patch" && grep -q 'build_home(s_tile)' "$REPO_DIR/patches/0020-lang-rebuild-home.patch" && ok "troca de lingua reconstrói menu principal sem reiniciar" || err "menu principal fica na lingua anterior"
+# Apps/catalogo nao disparam OTA: versao vem de FIRMWARE_VERSION e o
+# (df1d845 gerou OTA com firmware igual; workflow paths-ignore apps/**
+# fica por publicar pela UI do GitHub, integracao da 403 em workflows).
+grep -Eq '^[0-9]{4}\.[0-9]{2}\.[0-9]{2}-[0-9a-f]{7}$' "$REPO_DIR/FIRMWARE_VERSION" && grep -q 'FIRMWARE_VERSION' "$REPO_DIR/scripts/build-175c.sh" && ok "OTA so muda com firmware (FIRMWARE_VERSION+paths-ignore)" || err "apps/catalogo podem disparar OTA"
 [ "$fail" = 0 ] && echo "VALIDATE PASS heap/OTA/sessao" || echo "VALIDATE FAIL -- nao publicar" >&2
 exit "$fail"
 

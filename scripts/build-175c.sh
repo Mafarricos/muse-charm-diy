@@ -61,6 +61,17 @@ if [ "${WIFI_PORTAL:-1}" = "1" ]; then
     DEFAULTS="$DEFAULTS;devices/sdkconfig.muse-waveshare-s3-175c-wifi-portal"
     BUILD_DIR="$BUILD_DIR-portal"
 fi
+# Versao OTA vem de FIRMWARE_VERSION, nao do SHA do commit: commits so
+# de apps/catalogo/docs nao geram OTA nova (placa instalou df1d845 com
+# firmware igual, 2026-12-30). Bump manual neste ficheiro em cada commit
+# que mude firmware (overlay/patches/i18n/build).
+if [ -f "$REPO_DIR/FIRMWARE_VERSION" ]; then
+    CHARM_VERSION="$(tr -d ' \n' < "$REPO_DIR/FIRMWARE_VERSION")"
+    export CHARM_VERSION
+    if [ -n "${GITHUB_ENV:-}" ]; then
+        echo "CHARM_VERSION=$CHARM_VERSION" >> "$GITHUB_ENV"
+    fi
+fi
 if [ -n "${CHARM_VERSION:-}" ]; then
     # Só reescrever se mudou: tocar no sdkconfig força rebuild total.
     if ! grep -qx "CONFIG_MUSE_CHARM_VERSION=\"$CHARM_VERSION\"" \
