@@ -21,5 +21,8 @@ for a in cat["apps"]:
                  "version": sha[:8], "sha256": sha, "bytes": len(data),
                  "wasm": a["wasm"], "b64": "apps/wasm-b64/" + a["id"] + ".b64"})
 out = {"catalog": 1, "apps": apps}
-(root / "apps/catalog-manifest.json").write_text(json.dumps(out, ensure_ascii=False, indent=1) + "\n")
+# Compact separators are REQUIRED: firmware <= b9c034d parses exactly
+# '"id":"..."' (no space after ':'); an indented manifest parsed 0 apps.
+(root / "apps/catalog-manifest.json").write_text(
+    json.dumps(out, ensure_ascii=False, separators=(",", ":")) + "\n")
 print(f"{len(apps)} apps -> apps/catalog-manifest.json")

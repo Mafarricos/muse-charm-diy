@@ -118,6 +118,30 @@ for a in m["apps"]:
     d = base64.b64decode((root/a["b64"]).read_text())
     assert hashlib.sha256(d).hexdigest() == a["sha256"] and len(d) == a["bytes"], a["id"]
 PYEOF
+# Regressao b9c034d: manifesto indentado ("id": "x") + parser exacto
+# '"id":"x"' = 0 apps e "Erro a carregar catalogo (Wi-Fi?)" com a placa
+# online. Simula o parser ANTIGO (o que esta nas placas) contra o
+# manifesto servido: tem de extrair as 29 entradas completas.
+python3 - "$REPO_DIR" <<'PYEOF' && ok "parser placa (b9c034d) extrai 29 apps do manifesto" || err "manifesto incompativel com parser da placa (espacos apos ':')"
+import pathlib, re, sys
+raw = (pathlib.Path(sys.argv[1])/"apps/catalog-manifest.json").read_text()
+def field(obj, key):
+    m = re.search(r'"%s":"([^"]*)"' % key, obj)
+    return m.group(1) if m else None
+parts = raw.split('"id":"')[1:]
+entries = []
+for part in parts:
+    obj = '"id":"' + part
+    e = {k: field(obj, k) for k in ("id", "name", "sha256")}
+    b = re.search(r'"bytes":(\d+)', obj)
+    e["bytes"] = int(b.group(1)) if b else 0
+    if all(e.values()):
+        entries.append(e)
+assert len(entries) == 29, f"parser antigo extraiu {len(entries)} de 29"
+assert len({e["id"] for e in entries}) == 29
+assert all(len(e["sha256"]) == 64 and e["bytes"] > 0 for e in entries)
+PYEOF
+grep -q 'json_str_value' "$REPO_DIR/overlay/esp32/main/charm_extras.c" && ok "parser firmware aceita espacos opcionais" || err "parser firmware rigido a espacos"
 [ "$fail" = 0 ] && echo "VALIDATE PASS heap/OTA/sessao" || echo "VALIDATE FAIL -- nao publicar" >&2
 exit "$fail"
 

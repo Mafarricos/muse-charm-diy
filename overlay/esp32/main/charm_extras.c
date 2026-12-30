@@ -804,12 +804,30 @@ static uint8_t *cat_fetch(const char *url, size_t cap, size_t *out_len,
     if (buf && out_len) *out_len = total;
     return buf;
 }
+/* Value of "key" : "value" with optional whitespace around ':'.
+ * The b9c034d parser required exactly "\"key\":\"" and the indented
+ * manifest ("\"id\": \"pomodoro\"") parsed 0 apps -> "Erro a carregar
+ * catalogo (Wi-Fi?)" on a board that was online. Accept both forms. */
+static const char *json_str_value(const char *obj, const char *key)
+{
+    char pat[24]; snprintf(pat, sizeof(pat), "\"%s\"", key);
+    const char *p = obj;
+    while ((p = strstr(p, pat)) != NULL) {
+        const char *q = p + strlen(pat);
+        while (*q == ' ' || *q == '\t' || *q == '\n' || *q == '\r') q++;
+        if (*q == ':') {
+            q++;
+            while (*q == ' ' || *q == '\t' || *q == '\n' || *q == '\r') q++;
+            if (*q == '"') return q + 1;
+        }
+        p += strlen(pat);
+    }
+    return NULL;
+}
 static bool json_field(const char *obj, const char *key, char *out, size_t cap)
 {
-    char pat[24]; snprintf(pat, sizeof(pat), "\"%s\":\"", key);
-    const char *p = strstr(obj, pat);
+    const char *p = json_str_value(obj, key);
     if (!p) return false;
-    p += strlen(pat);
     const char *e = strchr(p, '"');
     if (!e || (size_t)(e - p) >= cap) return false;
     memcpy(out, p, e - p); out[e - p] = 0;
@@ -826,9 +844,9 @@ static void catalog_load_task(void *arg)
     int n = 0;
     if (buf) {
         const char *p = (const char *)buf;
-        while (n < CATALOG_MAX && (p = strstr(p, "\"id\":\"")) != NULL) {
+        while (n < CATALOG_MAX && (p = strstr(p, "\"id\"")) != NULL) {
             cat_entry_t *e = &s_catalog[n];
-            const char *next = strstr(p + 6, "\"id\":\"");
+            const char *next = strstr(p + 4, "\"id\"");
             /* fields of this object only: bound searches by next id */
             char obj[640];
             size_t olen = next ? (size_t)(next - p) : strlen(p);
@@ -842,11 +860,12 @@ static void catalog_load_task(void *arg)
                 if (!json_field(obj, "version", e->version, sizeof(e->version))) {
                     memcpy(e->version, e->sha256, 8); e->version[8] = 0;
                 }
-                const char *b = strstr(obj, "\"bytes\":");
-                e->bytes = b ? (uint32_t)strtoul(b + 8, NULL, 10) : 0;
+                const char *b = strstr(obj, "\"bytes\"");
+                const char *colon = b ? strchr(b, ':') : NULL;
+                e->bytes = colon ? (uint32_t)strtoul(colon + 1, NULL, 10) : 0;
                 n++;
             }
-            p += 6;
+            p += 4;
         }
         heap_caps_free(buf);
     }
