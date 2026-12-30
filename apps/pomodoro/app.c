@@ -21,6 +21,7 @@ static int32_t deadline_ms;            /* sys_millis() do fim da fase */
 static int32_t remaining_ms;           /* quando pausado */
 static int32_t cycles;                 /* focos completados (persistente) */
 static int32_t load_op;
+static int32_t last_left_s = -1, last_phase = -1, last_running = -1, last_cycles = -1;
 static int32_t buzzer, speaker;
 
 static int32_t phase_seconds(void)
@@ -49,8 +50,13 @@ static void draw(void)
 {
     int32_t left_ms = running ? deadline_ms - sys_millis() : remaining_ms;
     if (left_ms < 0) left_ms = 0;
+    int32_t left_s = (left_ms + 999) / 1000;
+    if (left_s == last_left_s && phase == last_phase &&
+        running == last_running && cycles == last_cycles) return;
+    last_left_s = left_s; last_phase = phase;
+    last_running = running; last_cycles = cycles;
     char buf[16];
-    fmt_mmss(buf, (left_ms + 999) / 1000);
+    fmt_mmss(buf, left_s);
     ui_set_text(time_label, P_TEXT, buf);
     int32_t total_ms = phase_total_s * 1000;
     int32_t pct = total_ms > 0 ? (int32_t)((int64_t)left_ms * 100 / total_ms) : 0;
@@ -91,7 +97,7 @@ static void phase_done(void)
 GADGET_EXPORT(on_start) void on_start(void)
 {
     ui_set(UI_ROOT, P_BG_COLOR, COL_BG);
-    int32_t size = screen_min() * 4 / 5;
+    int32_t size = screen_min() * 7 / 10; /* arco menor: menos draw tasks LVGL */
     arc = ui_create(W_ARC, UI_ROOT);
     ui_set(arc, P_WIDTH, size);
     ui_set(arc, P_HEIGHT, size);
@@ -99,7 +105,7 @@ GADGET_EXPORT(on_start) void on_start(void)
     ui_set(arc, P_MIN_VALUE, 0);
     ui_set(arc, P_MAX_VALUE, 100);
     ui_set(arc, P_ARC_COLOR, COL_TRACK);
-    ui_style(arc, PART_INDICATOR, P_ARC_WIDTH, 14);
+    ui_style(arc, PART_INDICATOR, P_ARC_WIDTH, 10);
     ui_style(arc, PART_KNOB, P_BG_OPA, OPA_TRANSP);
     ui_align(arc, ALIGN_CENTER, 0, 0);
 
@@ -111,7 +117,7 @@ GADGET_EXPORT(on_start) void on_start(void)
     speaker = dev_find(DEV_SPEAKER);
     load_op = state_load("cycles", &cycles, sizeof cycles);
     sys_keep_awake(1);
-    sys_timer(1, 250, 1);
+    sys_timer(1, 1000, 1); /* 1 Hz: redesenhar 4x/s esgotava LVGL (OOM 2026-12-30) */
     start_phase(0);
 }
 

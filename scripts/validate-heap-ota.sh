@@ -35,6 +35,7 @@ eq MBEDTLS_EXTERNAL_MEM_ALLOC y
 eq HOMEHUB_DMA_RESERVE_KB 64
 eq LWIP_TCP_WND_DEFAULT 16384
 eq LWIP_TCP_SND_BUF_DEFAULT 16384
+le LV_DRAW_SW_DRAW_UNIT_CNT 1
 
 # --- binario: cabe no slot OTA 6 MB com >=1,5 MB de margem ---
 size=$(stat -c%s "$BIN")
@@ -83,5 +84,8 @@ grep -q 'RESERVE_BYTES (16 \* 1024)' "$REPO_DIR/patches/0015-wasm-launch-budget.
 for s in '@diag' '@ota.check started'; do
   grep -aq "$s" "$BIN" && ok "binario tem '$s'" || err "binario sem '$s' (debug serial)"
 done
+# --- apps WASM: sem redesenho agressivo nem canvas ecrã inteiro ---
+grep -q 'sys_timer(1, 1000, 1)' "$REPO_DIR/apps/pomodoro/app.c" && ok "Pomodoro 1Hz" || err "Pomodoro redesenha >1Hz (LVGL OOM)"
+grep -q 'P_WIDTH, size' "$REPO_DIR/apps/tetris/app.c" && err "Tetris canvas ecrã inteiro (434K>budget)" || ok "Tetris canvas parcial"
 [ "$fail" = 0 ] && echo "VALIDATE PASS heap/OTA/sessao" || echo "VALIDATE FAIL -- nao publicar" >&2
 exit "$fail"

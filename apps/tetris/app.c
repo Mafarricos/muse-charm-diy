@@ -392,17 +392,19 @@ GADGET_EXPORT(on_start) void on_start(void)
     scr_w = sys_info(INFO_SCREEN_WIDTH);
     scr_h = sys_info(INFO_SCREEN_HEIGHT);
     size = screen_min();
-    /* Poço 10x20 + painel de ~5 células: cabe no círculo inscrito. */
-    cell = size * 74 / 100 / ROWS;
+    /* Canvas so do poco+painel, nunca ecrã inteiro: 466x466 RGB565
+     * = 434K > budget WASM 128K -> ecrã preto/OOM (2026-12-30).
+     * cell 12 em 466: canvas 192x240 = 92K, cabe no budget. */
+    cell = size * 52 / 100 / ROWS;
     if (cell < 6) cell = 6;
     panel_w = 5 * cell;
     int32_t total_w = COLS * cell + cell + panel_w;
-    well_x = (size - total_w) / 2;
-    well_y = (size - ROWS * cell) / 2;
+    well_x = 2;
+    well_y = 2;
     panel_x = well_x + COLS * cell + cell;
     canvas = ui_create(W_CANVAS, UI_ROOT);
-    ui_set(canvas, P_WIDTH, size);
-    ui_set(canvas, P_HEIGHT, size);
+    ui_set(canvas, P_WIDTH, total_w + 4);
+    ui_set(canvas, P_HEIGHT, ROWS * cell + 4);
     ui_set(canvas, P_CLICKABLE, 0);
     ui_align(canvas, ALIGN_CENTER, 0, 0);
     speaker = dev_find(DEV_SPEAKER);

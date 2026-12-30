@@ -92,3 +92,8 @@ CONFIG_ESP_WIFI_CACHE_TX_BUFFER_NUM=16
 CONFIG_BT_CTRL_BLE_MAX_ACT=2
 CONFIG_BT_CTRL_BLE_SCAN_DUPL=n
 CONFIG_BT_CTRL_DTM_ENABLE=n
+
+# LVGL: 1 draw unit (era 2 no fragmento da placa). Pomodoro reiniciava
+# com lv_draw_add_task OOM e PSRAM 98K livres (2026-12-30): duas units
+# duplicam threads/buffers de desenho sem ganho num ecrã 466 redondo.
+CONFIG_LV_DRAW_SW_DRAW_UNIT_CNT=1
