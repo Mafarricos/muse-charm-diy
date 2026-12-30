@@ -11,14 +11,14 @@ index 2e908b84..a83766ad 100644
  #define GADGET_STOP_REPLACED (2)
  #define GADGET_STOP_CALL (3)
 diff --git a/esp32/components/muse_apps/muse_apps_sys.c b/esp32/components/muse_apps/muse_apps_sys.c
-index d4ccf26b..b4cc9980 100644
+index d4ccf26b..91b1d02a 100644
 --- a/esp32/components/muse_apps/muse_apps_sys.c
 +++ b/esp32/components/muse_apps/muse_apps_sys.c
 @@ -26,6 +26,7 @@
  #include "muse_app_view.h"
  #include "muse_apps_priv.h"
  #include "muse_board.h"
-+#include "muse_lang.h"
++extern const char *muse_lang_code(void); /* muse-charm-diy, in muse_lang.c */
  #include "muse_link.h"
  #include "muse_state.h"
  #include "muse_ui.h"
