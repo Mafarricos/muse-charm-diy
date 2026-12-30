@@ -16,7 +16,7 @@ SDK_DIR="${1:-$REPO_DIR/muse-gadget-sdk}"
 SDK_URL="https://github.com/facebookincubator/muse-gadget-sdk.git"
 # Versão do SDK testada. Atualizar de propósito: correr
 # scripts/check-sdk.sh, subir este pin, compilar e só então publicar.
-SDK_PIN="cda38d43"
+SDK_PIN="04ecfc85"
 
 if [ ! -d "$SDK_DIR/esp32" ]; then
     echo "A clonar o Muse Gadget SDK para $SDK_DIR ..."
