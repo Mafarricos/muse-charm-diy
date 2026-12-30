@@ -19,7 +19,7 @@ typedef struct { int32_t workouts; int32_t preset; } saved_t;
 
 static int32_t canvas, S, buzzer, speaker;
 static saved_t saved;
-static int32_t load_op, loaded;
+static int32_t load_op, loaded, preset_touched;
 static int32_t preset_idx, state, round, paused;
 static int32_t phase_total_ms, deadline_ms, remaining_ms;
 static int32_t workouts;
@@ -122,7 +122,7 @@ static void draw(void)
     } else if (state == ST_DONE) {
         fmt_int(buf, workouts);
         char label[40]; copy_str(label, T("Workouts: "));
-        int32_t n = 9;
+        int32_t n = str_len(label);  /* "Workouts: " tem 10, não 9 */
         const char *q = buf;
         while (*q) label[n++] = *q++;
         label[n] = '\0';
@@ -135,7 +135,7 @@ static void draw(void)
     /* Ronda atual e pontos das rondas. */
     const preset_t *p = &presets[preset_idx];
     char rbuf[40]; copy_str(rbuf, T("Round "));
-    int32_t n = 6;
+    int32_t n = str_len(rbuf);
     fmt_int(buf, round < 1 ? 1 : round);
     const char *q = buf;
     while (*q) rbuf[n++] = *q++;
@@ -222,15 +222,11 @@ GADGET_EXPORT(on_start) void on_start(void)
 {
     ui_set(UI_ROOT, P_BG_COLOR, COL_BG);
     S = screen_min();
-    canvas = ui_create(W_CANVAS, UI_ROOT);
-    ui_set(canvas, P_WIDTH, S);
-    ui_set(canvas, P_HEIGHT, S);
-    ui_set(canvas, P_CLICKABLE, 0);
-    ui_set(canvas, P_SCROLLABLE, 0);
-    ui_align(canvas, ALIGN_CENTER, 0, 0);
+    canvas = make_canvas(S, S);
     buzzer = dev_find(DEV_VIBRATION);
     speaker = dev_find(DEV_SPEAKER);
     load_op = state_load("treinos", &saved, sizeof saved);
+    if (load_op < 0) loaded = 1;
     reset_idle();
 }
 
@@ -255,6 +251,7 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
     } else if (type == EV_GESTURE &&
                (a == GESTURE_LEFT || a == GESTURE_RIGHT)) {
         preset_idx = (preset_idx + (a == GESTURE_RIGHT ? 1 : 3)) % 4;
+        preset_touched = 1;
         save();
         reset_idle();
     } else if (type == EV_BUTTON && b == BTN_LONG) {
@@ -265,10 +262,12 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
     } else if (type == EV_DONE && a == load_op) {
         loaded = 1;
         if (b >= (int32_t)sizeof saved) {
-            workouts = saved.workouts;
-            if (state == ST_IDLE && saved.preset >= 0 && saved.preset < 4)
+            workouts += saved.workouts;  /* soma treinos feitos antes do load */
+            if (!preset_touched && state == ST_IDLE &&
+                saved.preset >= 0 && saved.preset < 4)
                 preset_idx = saved.preset;
         }
+        save();  /* grava o merge */
         draw();
     }
 }

@@ -20,7 +20,7 @@ static int32_t phase_total_s;
 static int32_t deadline_ms;            /* sys_millis() do fim da fase */
 static int32_t remaining_ms;           /* quando pausado */
 static int32_t cycles;                 /* focos completados (persistente) */
-static int32_t load_op;
+static int32_t load_op, loaded, cycles_buf;
 static int32_t last_left_s = -1, last_phase = -1, last_running = -1, last_cycles = -1;
 static int32_t buzzer, speaker;
 
@@ -66,7 +66,7 @@ static void draw(void)
     ui_set_text(phase_label, P_TEXT,
                 running ? (phase == 0 ? T("Focus") : T("Pause")) : T("Paused"));
     char cbuf[24]; copy_str(cbuf, T("Cycles: "));
-    fmt_int(cbuf + 8, cycles);
+    fmt_int(cbuf + str_len(cbuf), cycles);
     ui_set_text(cycles_label, P_TEXT, cbuf);
 }
 
@@ -84,7 +84,8 @@ static void phase_done(void)
 {
     if (phase == 0) {
         cycles++;
-        state_save("cycles", &cycles, sizeof cycles);
+        if (loaded)  /* antes do load, o merge no EV_DONE grava */
+            state_save("cycles", &cycles, sizeof cycles);
         buzz(400);
         beep(880, 250);
     } else {
@@ -115,7 +116,8 @@ GADGET_EXPORT(on_start) void on_start(void)
 
     buzzer = dev_find(DEV_VIBRATION);
     speaker = dev_find(DEV_SPEAKER);
-    load_op = state_load("cycles", &cycles, sizeof cycles);
+    load_op = state_load("cycles", &cycles_buf, sizeof cycles_buf);
+    if (load_op < 0) loaded = 1;
     sys_keep_awake(1);
     sys_timer(1, 1000, 1); /* 1 Hz: redesenhar 4x/s esgotava LVGL (OOM 2026-12-30) */
     start_phase(0);
@@ -144,7 +146,12 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
                     % FOCUS_OPTIONS;
         if (phase == 0)
             start_phase(0);
-    } else if (type == EV_DONE && a == load_op && b >= 0) {
+    } else if (type == EV_DONE && a == load_op) {
+        loaded = 1;
+        if (b >= (int32_t)sizeof cycles_buf && cycles_buf > 0)
+            cycles += cycles_buf;  /* soma focos feitos antes do load */
+        if (cycles > 0)
+            state_save("cycles", &cycles, sizeof cycles);
         draw();
     }
 }
@@ -152,5 +159,6 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
 GADGET_EXPORT(on_stop) void on_stop(int32_t reason)
 {
     (void)reason;
-    state_save("cycles", &cycles, sizeof cycles);
+    if (loaded)  /* não pisar os ciclos guardados antes do load */
+        state_save("cycles", &cycles, sizeof cycles);
 }

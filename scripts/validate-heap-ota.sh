@@ -1,8 +1,24 @@
 #!/usr/bin/env bash
-# Regressao heap/OTA/sessao: corre depois do build, antes de publicar.
-# Falha (exit 1) bloqueia o deploy no CI. Nasceu 2026-12-30: sessao e
-# OTA TLS falhavam HTTP_CONNECT com heap interno 23K/blk 18K enquanto
-# a PSRAM tinha 1 MB livre -- publicar sem margem interna nao volta.
+# Regressoes ESTATICAS heap/OTA/catalogo: corre depois do build, antes
+# de publicar. Nasceu 2026-12-30: sessao e OTA TLS falhavam
+# HTTP_CONNECT com heap interno 23K/blk 18K enquanto a PSRAM tinha
+# 1 MB livre -- publicar sem margem interna nao volta.
+#
+# O que isto PROVA: valores efectivos do sdkconfig, tamanho do binario,
+# RAM estatica do .map, hashes/parser do manifesto do catalogo e a
+# presenca de strings/padroes no fonte e no binario.
+# O que isto NAO prova (so a placa prova): heap interno/PSRAM em
+# runtime e fragmentacao, maior bloco livre, TLS/OTA/catalogo com rede
+# real, retries alcancaveis (o grep 'manifest retry %d/3' passou com o
+# retry inalcancavel de 11 min da auditoria cc875ea), stacks, fps/WDT.
+# Um grep verde e heuristica de regressao, nao garantia de
+# comportamento: pode casar comentario/codigo morto e nao ve ordem,
+# locks nem alcancabilidade. "PASS" no fim = sem regressao estatica
+# conhecida, nunca "heap/OTA OK na placa".
+# NOTA CI: no snapshot cc875ea este script NAO era chamado pelo
+# workflow build-publish.yml, apesar de o cabecalho antigo dizer que
+# bloqueava o deploy. So bloqueia onde for invocado e o exit for
+# respeitado; confirmar a ligacao no workflow da main antes de confiar.
 set -u
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 B="${1:-$REPO_DIR/muse-gadget-sdk/esp32/build-175c-google-tts-realtime-wake-apps-avatar-portal}"
@@ -10,6 +26,7 @@ CFG="$B/sdkconfig"; BIN="$B/muse-gadget.bin"; MAP="$B/muse-gadget.map"
 fail=0
 err() { echo "VALIDATE FAIL: $*" >&2; fail=1; }
 ok()  { echo "validate ok: $*"; }
+warn() { echo "validate AVISO (nao provado): $*" >&2; }
 [ -f "$CFG" ] || { err "sem sdkconfig em $B"; exit 1; }
 [ -f "$BIN" ] || { err "sem binario em $B"; exit 1; }
 
@@ -43,6 +60,9 @@ size=$(stat -c%s "$BIN")
   || err "binario $size bytes sem margem no slot OTA 6MB"
 
 # --- RAM interna estatica (map): .dram0.data+.bss com tecto ---
+# Sem .map nao ha prova nenhuma desta seccao: falhar, nao saltar em
+# silencio (antes: map ausente = seccao inteira ignorada e PASS).
+[ -f "$MAP" ] || err "sem .map em $B (RAM estatica nao provada)"
 if [ -f "$MAP" ]; then
   dram=$(awk '/^\.dram0\.(data|bss)[[:space:]]/ {s+=strtonum($3)} END {print s+0}' "$MAP" 2>/dev/null || echo 0)
   # awk sem strtonum (mawk): fallback python
@@ -58,8 +78,13 @@ PY
 )
   fi
   echo "validate: dram0 data+bss = $dram bytes"
-  # Tecto com margem sobre o medido 2026-12-30; subir so com prova na placa.
-  [ "$dram" -le 204800 ] && ok "dram0 $dram <= 204800" || err "dram0 $dram > 204800 (heap interno)"
+  # dram=0 e parse falhado, nao RAM zero: antes passava no tecto.
+  if [ "${dram:-0}" = 0 ]; then
+    err "dram0 nao parseado do .map (formato mudou?) -- sem prova"
+  else
+    # Tecto com margem sobre o medido 2026-12-30; subir so com prova na placa.
+    [ "$dram" -le 204800 ] && ok "dram0 $dram <= 204800" || err "dram0 $dram > 204800 (heap interno)"
+  fi
 fi
 
 # --- fonte: OTA nao regride (timeout/backoff/erro TLS/exclusivo) ---
@@ -112,7 +137,7 @@ python3 - "$REPO_DIR" <<'PYEOF' && ok "manifesto catalogo hashes conferem" || er
 import base64, hashlib, json, pathlib, sys
 root = pathlib.Path(sys.argv[1])
 m = json.loads((root/"apps/catalog-manifest.json").read_text())
-assert len(m["apps"]) >= 29, len(m["apps"])
+assert len(m["apps"]) >= 1, len(m["apps"])
 for a in m["apps"]:
     # .wasm is gitignored (absent in CI): verify the served base64 instead
     d = base64.b64decode((root/a["b64"]).read_text())
@@ -122,9 +147,10 @@ PYEOF
 # '"id":"x"' = 0 apps e "Erro a carregar catalogo (Wi-Fi?)" com a placa
 # online. Simula o parser ANTIGO (o que esta nas placas) contra o
 # manifesto servido: tem de extrair as 29 entradas completas.
-python3 - "$REPO_DIR" <<'PYEOF' && ok "parser placa (b9c034d) extrai 29 apps do manifesto" || err "manifesto incompativel com parser da placa (espacos apos ':')"
-import pathlib, re, sys
+python3 - "$REPO_DIR" <<'PYEOF' && ok "parser placa (b9c034d) extrai todas as apps do manifesto" || err "manifesto incompativel com parser da placa (espacos apos ':')"
+import json, pathlib, re, sys
 raw = (pathlib.Path(sys.argv[1])/"apps/catalog-manifest.json").read_text()
+want = len(json.loads(raw)["apps"])
 def field(obj, key):
     m = re.search(r'"%s":"([^"]*)"' % key, obj)
     return m.group(1) if m else None
@@ -137,8 +163,8 @@ for part in parts:
     e["bytes"] = int(b.group(1)) if b else 0
     if all(e.values()):
         entries.append(e)
-assert len(entries) == 29, f"parser antigo extraiu {len(entries)} de 29"
-assert len({e["id"] for e in entries}) == 29
+assert len(entries) == want, f"parser antigo extraiu {len(entries)} de {want}"
+assert len({e["id"] for e in entries}) == want
 assert all(len(e["sha256"]) == 64 and e["bytes"] > 0 for e in entries)
 PYEOF
 grep -q 'json_str_value' "$REPO_DIR/overlay/esp32/main/charm_extras.c" && ok "parser firmware aceita espacos opcionais" || err "parser firmware rigido a espacos"
@@ -149,7 +175,7 @@ grep -q 's_cat_fetch_err' "$REPO_DIR/overlay/esp32/main/charm_extras.c" && ok "c
 grep -q 'buffer_size = 4096' "$REPO_DIR/overlay/esp32/main/charm_extras.c" && err "catalogo buffer http 4K (heap interno)" || ok "catalogo sem buffer http 4K"
 grep -q 'attempt <= 3' "$REPO_DIR/overlay/esp32/main/charm_extras.c" && grep -q 'charm_apps_exclusive(); /\* free TTS' "$REPO_DIR/overlay/esp32/main/charm_extras.c" && ok "catalogo retry+exclusivo" || err "catalogo sem retry/exclusivo"
 grep -q 'xTaskCreateWithCaps(catalog_load_task' "$REPO_DIR/overlay/esp32/main/charm_extras.c" && ok "cat_load stack PSRAM" || err "cat_load stack interna 8K"
-python3 - "$REPO_DIR" <<'PYEOF' && ok "URLs catalogo servidas existem (29 b64+manifesto)" || err "URLs catalogo partidas"
+python3 - "$REPO_DIR" <<'PYEOF' && ok "URLs catalogo servidas existem (b64+manifesto)" || err "URLs catalogo partidas"
 import json, pathlib, re, sys
 root = pathlib.Path(sys.argv[1])
 src = (root/"overlay/esp32/main/charm_extras.c").read_text()
@@ -175,7 +201,8 @@ covered=set(range(0x20,0x7f))|{0xb0}
 for lo,hi in [(0xc0,0xc3),(0xc7,0xc7),(0xc9,0xca),(0xcd,0xcd),(0xd3,0xd5),(0xda,0xda),(0xdc,0xdc),(0xe0,0xe3),(0xe7,0xe7),(0xe9,0xea),(0xed,0xed),(0xf3,0xf5),(0xfa,0xfa),(0xfc,0xfc)]:
     covered.update(range(lo,hi+1))
 bad={}
-for line in (root/"apps/i18n/pt-PT.txt").read_text().splitlines():
+for line in (root/"apps/i18n/pt-PT.txt").read_text().splitlines() + \
+        (root/"i18n/pt-PT.txt").read_text().splitlines():
     if "\t" in line:
         for c in line:  # chave EN tambem aparece no ecra em EN
             if c!="\t" and ord(c) not in covered: bad[c]=line
@@ -186,7 +213,7 @@ for app in (root/"apps").glob("*/app.c"):
             if ord(c)>127 and ord(c) not in covered: bad[c]=f"{app}: {lit}"
 m=json.loads((root/"apps/catalog-manifest.json").read_text())
 for a in m["apps"]:
-    for c in a["name"]:
+    for c in a["name"] + a.get("name_en",""):
         if ord(c) not in covered: bad[c]=a["name"]
 assert not bad, bad
 # Simon: as strings reportadas existem e estao cobertas
@@ -210,11 +237,51 @@ PYEOF
 # Lingua: menu principal construido 1x no boot ficava na lingua anterior
 # ate reiniciar (submenus/apps mudavam, placa 2026-12-30). Rebuild no tick.
 grep -rq '0020-lang-rebuild-home' "$REPO_DIR/scripts/apply-overlay.sh" && grep -q 's_lang_rebuild = true' "$REPO_DIR/patches/0020-lang-rebuild-home.patch" && grep -q 'lang_rebuild_pages' "$REPO_DIR/patches/0020-lang-rebuild-home.patch" && grep -q 'build_home(s_tile)' "$REPO_DIR/patches/0020-lang-rebuild-home.patch" && ok "troca de lingua reconstrói menu principal sem reiniciar" || err "menu principal fica na lingua anterior"
+# --- catalogo/i18n: coerencia fonte<->manifesto (auditoria cc875ea) ---
+python3 "$REPO_DIR/apps/test_catalog.py" >/dev/null \
+  && ok "test_catalog.py (catalogo vs manifestos das apps)" \
+  || err "test_catalog.py falhou (corre-o para ver detalhe)"
+python3 - "$REPO_DIR" <<'PYEOF' && ok "catalogo sem dupla codificacao, api/permissoes no manifesto" || err "catalogo/manifesto incoerente (gen-catalog-manifest.py)"
+import json, pathlib, sys
+root = pathlib.Path(sys.argv[1])
+cat = json.loads((root/"apps/catalog.json").read_text())
+man = json.loads((root/"apps/catalog-manifest.json").read_text())
+assert man.get("api") == cat["api"]
+by_id = {a["id"]: a for a in cat["apps"]}
+assert [a["id"] for a in man["apps"]] == [a["id"] for a in cat["apps"]]
+for a in man["apps"]:
+    c = by_id[a["id"]]
+    assert a["name"] == c["name"] and a["name_en"] == c["name_en"], a["id"]
+    assert a["api"] == cat["api"] and a["permissions"] == c["permissions"], a["id"]
+    assert a["requires"] == c["devices"]["requires"], a["id"]
+    assert a["uses"] == c["devices"]["uses"], a["id"]
+    blob = json.dumps(a, ensure_ascii=False, separators=(",", ":"))
+    assert len(blob.encode()) < 600, (a["id"], len(blob.encode()))
+    for field in ("name", "name_en"):
+        name = c[field]
+        try: repaired = name.encode("latin1").decode("utf-8")
+        except Exception: repaired = name
+        assert repaired == name, (a["id"], field, name, repaired)
+PYEOF
+I18N_TMP="$(mktemp)"
+if python3 "$REPO_DIR/scripts/gen-i18n.py" "$REPO_DIR/i18n" "$I18N_TMP" >/dev/null; then
+  ok "gen-i18n.py valida (seccoes/placeholders/glifos)"
+else
+  err "gen-i18n.py validacao falhou (corre-o para ver detalhe)"
+fi
+rm -f "$I18N_TMP"
+
 # Apps/catalogo nao disparam OTA: versao vem de FIRMWARE_VERSION e o
 # (df1d845 gerou OTA com firmware igual; workflow paths-ignore apps/**
 # fica por publicar pela UI do GitHub, integracao da 403 em workflows).
 grep -Eq '^[0-9]{4}\.[0-9]{2}\.[0-9]{2}-[0-9a-f]{7}$' "$REPO_DIR/FIRMWARE_VERSION" && grep -q 'FIRMWARE_VERSION' "$REPO_DIR/scripts/build-175c.sh" && ok "OTA so muda com firmware (FIRMWARE_VERSION+paths-ignore)" || err "apps/catalogo podem disparar OTA"
-[ "$fail" = 0 ] && echo "VALIDATE PASS heap/OTA/sessao" || echo "VALIDATE FAIL -- nao publicar" >&2
+
+warn "runtime nao provado: heap/PSRAM/fragmentacao, TLS/OTA/catalogo reais, stacks, fps -- so a placa"
+if [ "$fail" = 0 ]; then
+  echo "VALIDATE PASS (estatico apenas: sem regressao conhecida; NAO prova heap/OTA na placa)"
+else
+  echo "VALIDATE FAIL -- nao publicar" >&2
+fi
 exit "$fail"
 
 # catalogo dinamico 2026-12-30

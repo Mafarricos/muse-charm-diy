@@ -14,7 +14,7 @@ GADGET_MANIFEST("{\"api\":\"1.5\",\"name\":\"roda-decisoes\","
 
 static const char *set_name[N_SETS] = {"Decision", "Lunch", "Tasks"};
 static const char *options[N_SETS][N_SLICES] = {
-    {"Yes", "No", "Talvez", "Yes", "No", "Talvez"},
+    {"Yes", "No", "Maybe", "Yes", "No", "Maybe"},
     {"Soup", "Pasta", "Pizza", "Salad", "Sushi", "Chicken"},
     {"Dishes", "Laundry", "Study", "Train", "Call", "Rest"},
 };
@@ -214,12 +214,7 @@ GADGET_EXPORT(on_start) void on_start(void)
 {
     ui_set(UI_ROOT, P_BG_COLOR, COL_BG);
     S = screen_min();
-    canvas = ui_create(W_CANVAS, UI_ROOT);
-    ui_set(canvas, P_WIDTH, S);
-    ui_set(canvas, P_HEIGHT, S);
-    ui_set(canvas, P_CLICKABLE, 0);
-    ui_set(canvas, P_SCROLLABLE, 0);
-    ui_align(canvas, ALIGN_CENTER, 0, 0);
+    canvas = make_canvas(S, S);
     speaker = dev_find(DEV_SPEAKER);
     buzzer = dev_find(DEV_VIBRATION);
     set_idx = 0;

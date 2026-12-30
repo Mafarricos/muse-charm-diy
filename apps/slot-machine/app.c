@@ -305,12 +305,7 @@ GADGET_EXPORT(on_start) void on_start(void)
 {
     ui_set(UI_ROOT, P_BG_COLOR, COL_BG);
     S = screen_min();
-    canvas = ui_create(W_CANVAS, UI_ROOT);
-    ui_set(canvas, P_WIDTH, S);
-    ui_set(canvas, P_HEIGHT, S);
-    ui_set(canvas, P_CLICKABLE, 0);
-    ui_set(canvas, P_SCROLLABLE, 0);
-    ui_align(canvas, ALIGN_CENTER, 0, 0);
+    canvas = make_canvas(S, S);
     speaker = dev_find(DEV_SPEAKER);
     buzzer = dev_find(DEV_VIBRATION);
     credits = START_CREDITS;
@@ -323,9 +318,9 @@ GADGET_EXPORT(on_start) void on_start(void)
     if (load_op < 0) {
         loaded = 1;
         set_message(T("Tap to spin"));
-    } else {
-        sys_timer(3, 1500, 0);      /* rede de segurança se EV_DONE falhar */
     }
+    /* Sem fallback por timer: marcar loaded com os defaults e guardar
+     * antes de um EV_DONE tardio pisaria os créditos guardados. */
     sys_frame_rate(30);
     draw(sys_millis());
 }
@@ -362,13 +357,6 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
             note = 0;
             sys_timer_stop(1);
         }
-    } else if (type == EV_TIMER && a == 3) {
-        if (!loaded) {
-            loaded = 1;
-            load_op = -1;
-            set_message(T("Tap to spin"));
-            draw(sys_millis());
-        }
     } else if (type == EV_BUTTON && b == BTN_DOWN) {
         start_spin();
     } else if (type == EV_BUTTON && b == BTN_LONG) {
@@ -376,7 +364,6 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
     } else if (type == EV_DONE && a == load_op) {
         loaded = 1;
         load_op = -1;
-        sys_timer_stop(3);
         if (b >= (int32_t)sizeof saved_credits
             && saved_credits >= 0 && saved_credits <= 100000)
             credits = saved_credits;

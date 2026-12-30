@@ -10,6 +10,7 @@ GADGET_MANIFEST("{\"api\":\"1.5\",\"name\":\"metronomo\",\"title\":\"Metronome\"
 static const int32_t beats_options[4] = {2, 3, 4, 6};
 static int32_t pulse, bpm_label, beats_label;
 static int32_t bpm = 100, beats_idx = 2, beat, running, speaker;
+static int32_t next_at_ms, frac;  /* deadline absoluto do próximo tempo */
 
 static void draw(void)
 {
@@ -38,7 +39,19 @@ static void tick(void)
         dev_call(speaker, DEV_SPEAKER_TONE, p, sizeof p, "");
     }
     beat = (beat + 1) % beats_options[beats_idx];
-    sys_timer(1, 60000 / bpm, 0);
+    /* Deadline absoluto com resto fracionário: agendar 60000/bpm a
+     * partir de cada tick acumulava a latência e o truncamento. */
+    int32_t now = sys_millis();
+    if (next_at_ms == 0) next_at_ms = now;
+    frac += 60000 % bpm;
+    next_at_ms += 60000 / bpm + frac / bpm;
+    frac %= bpm;
+    int32_t delay = next_at_ms - now;
+    if (delay < 10) {  /* atrasado demais: rebaseia em vez de disparar já */
+        next_at_ms = now + 60000 / bpm;
+        delay = 60000 / bpm;
+    }
+    sys_timer(1, delay, 0);
     sys_timer(2, 120, 0);
 }
 
@@ -72,9 +85,12 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
         running = !running;
         if (running) {
             beat = 0;
+            next_at_ms = 0;
+            frac = 0;
             tick();
         } else {
             sys_timer_stop(1);
+            sys_timer_stop(2);
             ui_set(pulse, P_BG_COLOR, COL_TRACK);
         }
         draw();
@@ -85,6 +101,11 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
             beats_idx = (beats_idx + (a == GESTURE_RIGHT ? 1 : 3)) % 4;
         if (bpm > 208) bpm = 208;
         if (bpm < 40) bpm = 40;
+        if (running) {  /* BPM novo vale já do próximo tempo */
+            next_at_ms = sys_millis();
+            frac = 0;
+            sys_timer(1, 60000 / bpm, 0);
+        }
         draw();
     }
 }

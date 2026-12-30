@@ -42,7 +42,7 @@ static uint8_t board[ROWS][COLS];
 static int32_t bag[7], bag_pos;
 static int32_t cur, nxt, rot, px, py;
 static int32_t state, score, lines, level, best, load_op;
-static int32_t best_buf;
+static int32_t best_buf, loaded;
 static int32_t grav_acc, lock_deadline, lock_resets, dirty;
 static int32_t touch_x, touch_y, anchor_x, anchor_y, touch_ms, touch_acted;
 
@@ -118,11 +118,11 @@ static int32_t drop_interval(void)
 
 static void save_best(void)
 {
-    if (score > best) {
-        best = score;
-        best_buf = best;
-        state_save("best", &best_buf, sizeof best_buf);
-    }
+    if (score > best) best = score;
+    /* Antes do load terminar, guardar pisaria o recorde guardado com
+     * um valor ainda sem o merge: fica só em memória até ao EV_DONE. */
+    if (loaded && best > 0)
+        state_save("best", &best, sizeof best);
 }
 
 static void spawn(void)
@@ -340,30 +340,35 @@ static void draw(void)
         cv_rect(canvas, ox + cx * mc + 1, ty + cy * mc + 1, mc - 2, mc - 2, 2,
                 piece_color[nxt]);
     }
-    ty += 4 * mc + 8;
+    ty += 4 * mc + 6;
     cv_text(canvas, panel_x, ty, panel_w, FONT_14, COL_DIM,
             TEXT_ALIGN_LEFT, T("Score"));
     n = add_int(buf, 0, score);
-    cv_text(canvas, panel_x, ty + 16, panel_w, FONT_16, COL_TEXT,
+    cv_text(canvas, panel_x, ty + 15, panel_w, FONT_16, COL_TEXT,
             TEXT_ALIGN_LEFT, buf);
-    ty += 42;
+    ty += 36;
     n = add_str(buf, 0, T("Level "));
     n = add_int(buf, n, level);
     cv_text(canvas, panel_x, ty, panel_w, FONT_14, COL_TEXT,
             TEXT_ALIGN_LEFT, buf);
     n = add_str(buf, 0, T("Lines "));
     n = add_int(buf, n, lines);
-    cv_text(canvas, panel_x, ty + 18, panel_w, FONT_14, COL_TEXT,
+    cv_text(canvas, panel_x, ty + 17, panel_w, FONT_14, COL_TEXT,
             TEXT_ALIGN_LEFT, buf);
-    ty += 44;
+    ty += 38;
     cv_text(canvas, panel_x, ty, panel_w, FONT_14, COL_DIM,
             TEXT_ALIGN_LEFT, T("Best"));
     n = add_int(buf, 0, best);
-    cv_text(canvas, panel_x, ty + 16, panel_w, FONT_16, COL_AMBER,
+    cv_text(canvas, panel_x, ty + 15, panel_w, FONT_16, COL_AMBER,
             TEXT_ALIGN_LEFT, buf);
-    ty += 46;
+    ty += 38;
+    /* Ajuda curta em 3 linhas: a frase longa transbordava o canvas. */
     cv_text(canvas, panel_x, ty, panel_w, FONT_14, COL_DIM, TEXT_ALIGN_LEFT,
-            T("Sides move, centre rotates. Drag moves/drops; swipe down drops now."));
+            T("Sides: move"));
+    cv_text(canvas, panel_x, ty + 16, panel_w, FONT_14, COL_DIM,
+            TEXT_ALIGN_LEFT, T("Centre: turn"));
+    cv_text(canvas, panel_x, ty + 32, panel_w, FONT_14, COL_DIM,
+            TEXT_ALIGN_LEFT, T("Drag: drop"));
     if (state != ST_PLAY) {
         cv_opa(canvas, 190);
         cv_rect(canvas, well_x - 2, well_y - 2, COLS * cell + 4,
@@ -397,18 +402,15 @@ GADGET_EXPORT(on_start) void on_start(void)
      * cell 12 em 466: canvas 192x240 = 92K, cabe no budget. */
     cell = size * 52 / 100 / ROWS;
     if (cell < 6) cell = 6;
-    panel_w = 5 * cell;
+    panel_w = 7 * cell;  /* painel mais largo: a ajuda cabia mal em 5 */
     int32_t total_w = COLS * cell + cell + panel_w;
     well_x = 2;
     well_y = 2;
     panel_x = well_x + COLS * cell + cell;
-    canvas = ui_create(W_CANVAS, UI_ROOT);
-    ui_set(canvas, P_WIDTH, total_w + 4);
-    ui_set(canvas, P_HEIGHT, ROWS * cell + 4);
-    ui_set(canvas, P_CLICKABLE, 0);
-    ui_align(canvas, ALIGN_CENTER, 0, 0);
+    canvas = make_canvas(total_w + 4, ROWS * cell + 4);
     speaker = dev_find(DEV_SPEAKER);
     load_op = state_load("best", &best_buf, sizeof best_buf);
+    if (load_op < 0) loaded = 1;
     sys_keep_awake(1);
     new_game();
     draw();
@@ -516,8 +518,12 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
             hard_drop();
         }
         if (dirty) draw();
-    } else if (type == EV_DONE && a == load_op && b >= 0) {
-        if (best_buf > best) best = best_buf;
+    } else if (type == EV_DONE && a == load_op) {
+        loaded = 1;
+        if (b >= (int32_t)sizeof best_buf && best_buf > best)
+            best = best_buf;
+        if (best > 0 && (b < (int32_t)sizeof best_buf || best > best_buf))
+            state_save("best", &best, sizeof best);
         draw();
     }
 }

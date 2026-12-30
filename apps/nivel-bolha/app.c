@@ -14,7 +14,7 @@ static int32_t accel, orientation;
 static int32_t ring_size, bubble_size;
 static float zero_x, zero_y;           /* calibração (persistente) */
 static float last_x, last_y;
-static int32_t load_op;
+static int32_t load_op, loaded, calibrated;
 static float zero_buf[2];
 
 static int32_t clampi(int32_t v, int32_t lo, int32_t hi)
@@ -29,7 +29,7 @@ static void draw_bubble(void)
     int32_t travel = ring_size / 2 - bubble_size / 2 - 10;
     int32_t px = clampi((int32_t)(dx * (float)travel / 0.21f), -travel, travel);
     int32_t py = clampi((int32_t)(-dy * (float)travel / 0.21f), -travel, travel);
-    ui_align(bubble, ALIGN_CENTER, px, py);
+    ui_align(bubble, ALIGN_CENTER, px, py - 10);  /* mesmo centro do anel/mira */
     float tilt = dx * dx + dy * dy;
     int32_t level = tilt < 0.0003f;    /* < ~1 grau */
     ui_style(ring, PART_INDICATOR, P_ARC_COLOR, level ? COL_GREEN : COL_TEAL);
@@ -88,6 +88,7 @@ GADGET_EXPORT(on_start) void on_start(void)
 
     /* O buffer tem de ficar reservado até EV_DONE: é estático. */
     load_op = state_load("zero", zero_buf, sizeof zero_buf);
+    if (load_op < 0) loaded = 1;
 }
 
 GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
@@ -123,14 +124,26 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
     } else if (type == EV_TOUCH_DOWN) {
         zero_x = last_x;
         zero_y = last_y;
-        zero_buf[0] = zero_x;
-        zero_buf[1] = zero_y;
-        state_save("zero", zero_buf, sizeof zero_buf);
+        calibrated = 1;
+        if (loaded) {  /* zero_buf é o buffer do load até ao EV_DONE */
+            zero_buf[0] = zero_x;
+            zero_buf[1] = zero_y;
+            state_save("zero", zero_buf, sizeof zero_buf);
+        }
         ui_set_text(hint_label, P_TEXT, T("Calibrated. Tap to recalibrate"));
         draw_bubble();
-    } else if (type == EV_DONE && a == load_op && b >= 0) {
-        zero_x = zero_buf[0];
-        zero_y = zero_buf[1];
+    } else if (type == EV_DONE && a == load_op) {
+        loaded = 1;
+        if (calibrated) {
+            /* Calibrou antes do load: a escolha do utilizador ganha. */
+            zero_buf[0] = zero_x;
+            zero_buf[1] = zero_y;
+            state_save("zero", zero_buf, sizeof zero_buf);
+        } else if (b >= (int32_t)sizeof zero_buf) {
+            zero_x = zero_buf[0];
+            zero_y = zero_buf[1];
+        }
+        draw_bubble();
     }
     (void)b;
 }

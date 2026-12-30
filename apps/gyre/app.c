@@ -21,7 +21,7 @@ typedef struct { float x, y, vx, vy; int32_t life, color; } part_t;
 
 static int32_t canvas, S, ox, oy;
 static int32_t speaker, buzzer;
-static int32_t state, score, best, best_buf, load_op;
+static int32_t state, score, best, best_buf, load_op, loaded;
 static int32_t lives, wave, to_spawn, killed_wave;
 static float aim_x, aim_y;             /* direção unitária da mira */
 static int32_t touching, fire_cd, spawn_cd, invuln, flash_red;
@@ -69,10 +69,11 @@ static void cat_num(char *buf, const char *pre, int32_t v, const char *post)
 
 static void save_best(void)
 {
-    if (score > best) {
-        best = score;
+    if (score > best) best = score;
+    /* Antes do load terminar, guardar pisaria o recorde guardado com
+     * um valor ainda sem o merge: fica só em memória até ao EV_DONE. */
+    if (loaded && best > 0)
         state_save("best", &best, sizeof best);
-    }
 }
 
 static void burst(float x, float y, int32_t color, int32_t count)
@@ -263,7 +264,7 @@ static void update(int32_t dt)
                     state = ST_OVER;
                     over_at = sys_millis();
                     save_best();
-                    tone(98, 500, 60);
+                    tone(196, 500, 60);  /* 98 Hz não se ouve neste altifalante */
                     return;
                 }
             }
@@ -429,12 +430,7 @@ GADGET_EXPORT(on_start) void on_start(void)
     S = screen_min();
     ox = (sys_info(INFO_SCREEN_WIDTH) - S) / 2;
     oy = (sys_info(INFO_SCREEN_HEIGHT) - S) / 2;
-    canvas = ui_create(W_CANVAS, UI_ROOT);
-    ui_set(canvas, P_WIDTH, S);
-    ui_set(canvas, P_HEIGHT, S);
-    ui_set(canvas, P_CLICKABLE, 0);
-    ui_set(canvas, P_SCROLLABLE, 0);
-    ui_align(canvas, ALIGN_CENTER, 0, 0);
+    canvas = make_canvas(S, S);
     speaker = dev_find(DEV_SPEAKER);
     buzzer = dev_find(DEV_VIBRATION);
     aim_x = 0.0f;
@@ -444,6 +440,7 @@ GADGET_EXPORT(on_start) void on_start(void)
     lives = 3;
     last_ms = sys_millis();
     load_op = state_load("best", &best_buf, sizeof best_buf);
+    if (load_op < 0) loaded = 1;
     draw(last_ms);
 }
 
@@ -468,8 +465,12 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
         else { touching = 1; }
     } else if (type == EV_BUTTON && b == BTN_UP) {
         touching = 0;
-    } else if (type == EV_DONE && a == load_op && b >= (int32_t)sizeof best_buf) {
-        if (best_buf > best) best = best_buf;
+    } else if (type == EV_DONE && a == load_op) {
+        loaded = 1;
+        if (b >= (int32_t)sizeof best_buf && best_buf > best)
+            best = best_buf;
+        if (best > 0 && (b < (int32_t)sizeof best_buf || best > best_buf))
+            state_save("best", &best, sizeof best);
     }
 }
 

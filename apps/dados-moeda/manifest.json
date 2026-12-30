@@ -1,1 +1,1 @@
-{"name": "dados-moeda", "desc": "Dado de 6 faces com pintas e moeda cara/coroa; toque ou abana a placa para lançar.", "requires": [], "uses": ["accel"]}
+{"name": "dados-moeda", "desc": "Dado de 6 faces com pintas e moeda cara/coroa; toque ou abana a placa para lançar.", "requires": [], "uses": ["accel", "speaker"]}

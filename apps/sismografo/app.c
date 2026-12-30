@@ -203,12 +203,7 @@ GADGET_EXPORT(on_start) void on_start(void)
     S = screen_min();
     ox = (sys_info(INFO_SCREEN_WIDTH) - S) / 2;
     oy = (sys_info(INFO_SCREEN_HEIGHT) - S) / 2;
-    canvas = ui_create(W_CANVAS, UI_ROOT);
-    ui_set(canvas, P_WIDTH, S);
-    ui_set(canvas, P_HEIGHT, S);
-    ui_set(canvas, P_CLICKABLE, 0);
-    ui_set(canvas, P_SCROLLABLE, 0);
-    ui_align(canvas, ALIGN_CENTER, 0, 0);
+    canvas = make_canvas(S, S);
     threshold_x100 = 140;
     current_x100 = 100;
     peak_x100 = 100;

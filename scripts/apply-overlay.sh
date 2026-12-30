@@ -33,6 +33,7 @@ cp -v "$REPO_DIR/overlay/esp32/main/google_tts.c" \
       "$REPO_DIR/overlay/esp32/main/charm_ota.h" \
       "$REPO_DIR/overlay/esp32/main/charm_extras.c" \
       "$REPO_DIR/overlay/esp32/main/charm_extras.h" \
+      "$REPO_DIR/overlay/esp32/main/charm_catalog_abi.h" \
       "$SDK_DIR/esp32/main/"
 cp -v "$REPO_DIR/overlay/esp32/partitions_charm_32mb.csv" "$SDK_DIR/esp32/"
 cp -v "$REPO_DIR/overlay/esp32/devices/sdkconfig.muse-charm-google-tts" \

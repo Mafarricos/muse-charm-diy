@@ -1,7 +1,18 @@
 diff --git a/esp32/components/muse_apps/muse_apps_canvas.c b/esp32/components/muse_apps/muse_apps_canvas.c
 --- a/esp32/components/muse_apps/muse_apps_canvas.c
 +++ b/esp32/components/muse_apps/muse_apps_canvas.c
-@@ -525,6 +525,82 @@
+@@ -193,9 +193,10 @@ void muse_apps_canvas_free(void *ext)
+         if (c->buf) {
+             muse_apps_ui_pixels_give((uint32_t)(c->w * c->h));
+         }
+         canvas_host_release(c->buf_bytes);
+         c->buf_bytes = 0;
+         heap_caps_free(c->buf);
++        { extern void muse_apps_canvas_scaled_text_release(void); muse_apps_canvas_scaled_text_release(); } /* 0019: free scaled-text scratch on app close */
+         muse_apps_free(c);
+     }
+ }
+@@ -525,6 +525,99 @@
      return muse_apps_ui_font(GADGET_FONT_48);
  }
  
@@ -10,77 +21,94 @@ diff --git a/esp32/components/muse_apps/muse_apps_canvas.c b/esp32/components/mu
 + * 160px buffer. Drawing directly with the smallest compiled font
 + * (12px) stretched x2.9 made FONT_14 text ~35px on screen and cut
 + * at the round edges ("abana ou toca" unreadable, Bola 8 on board
-+ * 2026-12-30). Returns false to fall back to direct drawing. */
++ * 2026-12-30). Returns false to fall back to direct drawing.
++ * Memory (audit): the old version retained up to 160000px*4 = 640 KiB
++ * PSRAM forever and kept a static tmp_obj parented to the app, which
++ * dangled when the app screen was deleted. Now: rendering is banded
++ * (<=64 KiB scratch, reused), the temp object is created and deleted
++ * deterministically per call, and the scratch is freed from
++ * muse_apps_canvas_free() when the app/canvas closes. */
++#define SCALED_TEXT_MAX_BYTES (64 * 1024)
++static uint8_t *s_scaled_buf;
++static size_t s_scaled_cap;
++void muse_apps_canvas_scaled_text_release(void)
++{
++    heap_caps_free(s_scaled_buf);
++    s_scaled_buf = NULL;
++    s_scaled_cap = 0;
++}
 +static bool scaled_text(lv_obj_t *obj, canvas_t *c, int32_t x, int32_t y,
 +                        int32_t w, const lv_font_t *f, int32_t color,
 +                        int32_t align, const char *text, lv_point_t size)
 +{
-+    if (w < 1 || size.y < 1 || (int64_t)w * size.y > 160000) return false;
-+    static lv_obj_t *tmp_obj;
-+    static uint8_t *tmp_buf;
-+    static size_t tmp_cap;
-+    size_t need = (size_t)w * (size_t)size.y * 4;
-+    if (need > tmp_cap) {
++    if (w < 1 || w > 2048 || size.y < 1) return false;
++    int32_t band_h = (int32_t)(SCALED_TEXT_MAX_BYTES / ((size_t)w * 4));
++    if (band_h > 32) band_h = 32;
++    if (band_h < 1) return false;
++    if (band_h > size.y) band_h = size.y;
++    size_t need = (size_t)w * (size_t)band_h * 4;
++    if (need > s_scaled_cap) {
 +        uint8_t *nb = heap_caps_malloc(need, MALLOC_CAP_SPIRAM);
-+        if (!nb) return false;
-+        heap_caps_free(tmp_buf);
-+        tmp_buf = nb; tmp_cap = need;
++        if (!nb) return false; /* checked failure: direct-draw fallback */
++        heap_caps_free(s_scaled_buf);
++        s_scaled_buf = nb; s_scaled_cap = need;
 +    }
-+    if (!tmp_obj) {
-+        tmp_obj = lv_canvas_create(lv_obj_get_parent(obj));
-+        if (!tmp_obj) return false;
-+        lv_obj_set_hidden(tmp_obj, true);
-+        lv_obj_clear_flag(tmp_obj, LV_OBJ_FLAG_CLICKABLE);
-+    } else if (lv_obj_get_parent(tmp_obj) != lv_obj_get_parent(obj)) {
-+        lv_obj_set_parent(tmp_obj, lv_obj_get_parent(obj));
-+    }
-+    memset(tmp_buf, 0, need);
-+    lv_canvas_set_buffer(tmp_obj, tmp_buf, w, size.y,
-+                         LV_COLOR_FORMAT_ARGB8888);
-+    lv_layer_t layer;
-+    lv_canvas_init_layer(tmp_obj, &layer);
-+    lv_draw_label_dsc_t dsc;
-+    lv_draw_label_dsc_init(&dsc);
-+    dsc.text = text;
-+    dsc.font = f;
-+    dsc.color = rgb(color);
-+    dsc.opa = LV_OPA_COVER;
-+    dsc.align = (lv_text_align_t)align;
-+    lv_area_t a = {0, 0, w - 1, size.y - 1};
-+    lv_draw_label(&layer, &dsc, &a);
-+    lv_canvas_finish_layer(tmp_obj, &layer);
++    lv_obj_t *tmp_obj = lv_canvas_create(lv_obj_get_parent(obj));
++    if (!tmp_obj) return false;
++    lv_obj_set_hidden(tmp_obj, true);
++    lv_obj_clear_flag(tmp_obj, LV_OBJ_FLAG_CLICKABLE);
 +    int32_t dx0 = sx(c, x), dy0 = sy(c, y);
 +    int32_t dw = sw(c, w), dh = sh(c, size.y);
 +    uint32_t stride = lv_draw_buf_width_to_stride((uint32_t)c->w,
 +                                                  LV_COLOR_FORMAT_RGB565);
-+    const lv_color32_t *src = (const lv_color32_t *)tmp_buf;
-+    for (int32_t row = 0; row < dh; row++) {
-+        int32_t drow = dy0 + row;
-+        if (drow < 0 || drow >= c->h) continue;
-+        int32_t srow = (int32_t)((int64_t)row * size.y / dh);
-+        for (int32_t col = 0; col < dw; col++) {
-+            int32_t dcol = dx0 + col;
-+            if (dcol < 0 || dcol >= c->w) continue;
-+            int32_t scol = (int32_t)((int64_t)col * w / dw);
-+            lv_color32_t px = src[(size_t)srow * (size_t)w + scol];
-+            uint32_t alpha = (uint32_t)px.alpha * c->opa / 255;
-+            if (!alpha) continue;
-+            uint16_t *dst = (uint16_t *)(c->buf + (size_t)drow * stride +
-+                                         (size_t)dcol * 2);
-+            uint32_t dr = (*dst >> 11) & 0x1f, dg = (*dst >> 5) & 0x3f,
-+                     db = *dst & 0x1f;
-+            dr = (dr << 3) | (dr >> 2); dg = (dg << 2) | (dg >> 4);
-+            db = (db << 3) | (db >> 2);
-+            uint32_t r = (px.red * alpha + dr * (255 - alpha)) / 255;
-+            uint32_t g = (px.green * alpha + dg * (255 - alpha)) / 255;
-+            uint32_t b = (px.blue * alpha + db * (255 - alpha)) / 255;
-+            *dst = (uint16_t)(((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3));
++    for (int32_t band = 0; band < size.y; band += band_h) {
++        int32_t bh = size.y - band < band_h ? size.y - band : band_h;
++        memset(s_scaled_buf, 0, (size_t)w * (size_t)bh * 4);
++        lv_canvas_set_buffer(tmp_obj, s_scaled_buf, w, bh,
++                             LV_COLOR_FORMAT_ARGB8888);
++        lv_layer_t layer;
++        lv_canvas_init_layer(tmp_obj, &layer);
++        lv_draw_label_dsc_t dsc;
++        lv_draw_label_dsc_init(&dsc);
++        dsc.text = text;
++        dsc.font = f;
++        dsc.color = rgb(color);
++        dsc.opa = LV_OPA_COVER;
++        dsc.align = (lv_text_align_t)align;
++        lv_area_t a = {0, -band, w - 1, size.y - 1 - band};
++        lv_draw_label(&layer, &dsc, &a);
++        lv_canvas_finish_layer(tmp_obj, &layer);
++        const lv_color32_t *src = (const lv_color32_t *)s_scaled_buf;
++        for (int32_t row = 0; row < dh; row++) {
++            int32_t srow_full = (int32_t)((int64_t)row * size.y / dh);
++            if (srow_full < band || srow_full >= band + bh) continue;
++            int32_t drow = dy0 + row;
++            if (drow < 0 || drow >= c->h) continue;
++            int32_t srow = srow_full - band;
++            for (int32_t col = 0; col < dw; col++) {
++                int32_t dcol = dx0 + col;
++                if (dcol < 0 || dcol >= c->w) continue;
++                int32_t scol = (int32_t)((int64_t)col * w / dw);
++                lv_color32_t px = src[(size_t)srow * (size_t)w + scol];
++                uint32_t alpha = (uint32_t)px.alpha * c->opa / 255;
++                if (!alpha) continue;
++                uint16_t *dst = (uint16_t *)(c->buf + (size_t)drow * stride +
++                                             (size_t)dcol * 2);
++                uint32_t dr = (*dst >> 11) & 0x1f, dg = (*dst >> 5) & 0x3f,
++                         db = *dst & 0x1f;
++                dr = (dr << 3) | (dr >> 2); dg = (dg << 2) | (dg >> 4);
++                db = (db << 3) | (db >> 2);
++                uint32_t r = (px.red * alpha + dr * (255 - alpha)) / 255;
++                uint32_t g = (px.green * alpha + dg * (255 - alpha)) / 255;
++                uint32_t b = (px.blue * alpha + db * (255 - alpha)) / 255;
++                *dst = (uint16_t)(((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3));
++            }
 +        }
 +    }
++    lv_obj_delete(tmp_obj); /* deterministic: no orphan/dangling static */
 +    lv_obj_invalidate(obj);
 +    return true;
 +}
-+
  int32_t gadget_cv_text(wasm_exec_env_t env, int32_t canvas, int32_t x, int32_t y, int32_t w, int32_t font,
                         int32_t color, int32_t align, const char *text)
  {

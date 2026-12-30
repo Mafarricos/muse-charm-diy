@@ -99,6 +99,22 @@ Cada app fica em `apps/<nome>/app.wasm` e é copiada para
 à placa. Os `.wasm` são artefactos de build (gitignored); publicar o
 catálogo na placa pede os binários compilados nesse caminho.
 
+O catálogo que a placa lê é `apps/catalog-manifest.json` +
+`apps/wasm-b64/<id>.b64`, gerado de `apps/catalog.json` (fonte dos
+nomes PT `name` e EN `name_en`, `api`, `permissions` e
+`requires`/`uses`) com:
+
+```sh
+python3 scripts/gen-catalog-manifest.py
+```
+
+Sem `.wasm` locais, o gerador usa os `.b64` committados e verifica-os
+contra o manifesto anterior (falha se divergirem); com `.wasm`,
+reescreve os `.b64`. Nomes com dupla codificação UTF-8 fazem o gerador
+falhar — corrigem-se em `catalog.json`, nunca com reparação silenciosa
+no gerador. Depois de mexer em código/`i18n_table.h` das apps, o
+`wasm-b64` servido só muda com `build-all.sh` + este gerador.
+
 ## Instalar na placa
 
 Com a placa ligada por USB e firmware com apps, a partir de um clone

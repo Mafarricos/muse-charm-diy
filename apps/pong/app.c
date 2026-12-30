@@ -173,11 +173,7 @@ GADGET_EXPORT(on_start) void on_start(void)
     ui_set(UI_ROOT, P_BG_COLOR, COL_BG);
     S = screen_min();
     OY = (sys_info(INFO_SCREEN_HEIGHT) - S) / 2;
-    canvas = ui_create(W_CANVAS, UI_ROOT);
-    ui_set(canvas, P_WIDTH, S);
-    ui_set(canvas, P_HEIGHT, S);
-    ui_set(canvas, P_CLICKABLE, 0);
-    ui_align(canvas, ALIGN_CENTER, 0, 0);
+    canvas = make_canvas(S, S);
     P = S - 2 * (S * 15 / 100);
     bx = by = (S - P) / 2;
     pad_w = clampi(P / 28, 6, 14);
@@ -194,7 +190,11 @@ GADGET_EXPORT(on_frame) void on_frame(int32_t now_ms)
     static int32_t last;
     int32_t dt = last ? clampi(now_ms - last, 0, 50) : 0;
     last = now_ms;
-    update(dt);
+    while (dt > 0) {  /* substeps: a bola não atravessa a raquete */
+        int32_t step = dt > 16 ? 16 : dt;
+        update(step);
+        dt -= step;
+    }
     draw();
 }
 

@@ -2,7 +2,7 @@ diff --git a/esp32/components/muse/board_capabilities.c b/esp32/components/muse/
 index ed96ac68..46e05cbb 100644
 --- a/esp32/components/muse/board_capabilities.c
 +++ b/esp32/components/muse/board_capabilities.c
-@@ -24,6 +24,10 @@
+@@ -24,6 +24,11 @@
  #include "capabilities_registry.h"
  #include "muse_state.h"
  #include "muse_voice.h"
@@ -10,10 +10,11 @@ index ed96ac68..46e05cbb 100644
 +#include <math.h>
 +#include "freertos/FreeRTOS.h"
 +#include "freertos/task.h"
++#include "esp_log.h"
  
  /* The well-known battery, exactly as components/muse_apps/sdk/api/api.json has it. */
  static const capability_field_t s_battery_fields[] = {
-@@ -195,11 +199,73 @@ void board_capabilities_capacitive_sample(unsigned owner, bool held, uint32_t po
+@@ -195,11 +199,86 @@ void board_capabilities_capacitive_sample(unsigned owner, bool held, uint32_t po
      last_us = now_us;
  }
  
@@ -34,9 +35,15 @@ index ed96ac68..46e05cbb 100644
 +static void accel_task(void *arg)
 +{
 +    (void)arg; int prev_dev = 0, inv = 0; uint32_t win = 0;
++    int prev_pose = 0; unsigned iter = 0;
 +    for (;;) {
 +        int rate = atomic_load(&s_accel_rate);
-+        vTaskDelay(pdMS_TO_TICKS(rate > 0 ? (1000 / (rate > 25 ? 25 : rate)) : 200));
++        /* Cap at 10 Hz: 25 Hz push+events flooded the registry/UI
++         * for tilt-class apps; poses below are change-only too. */
++        vTaskDelay(pdMS_TO_TICKS(rate > 0 ? (1000 / (rate > 10 ? 10 : rate)) : 200));
++        if (++iter % 300 == 0)
++            ESP_LOGI("charm_accel", "stack high-water %u",
++                     (unsigned)uxTaskGetStackHighWaterMark(NULL));
 +        if (rate <= 0) continue;
 +        float v[3];
 +        if (accel_read(NULL, v) != 3) continue;
@@ -48,17 +55,22 @@ index ed96ac68..46e05cbb 100644
 +        if ((mag > 1.5f || mag < 0.5f) && dev != prev_dev) { inv++; prev_dev = dev; if (!win) win = now; }
 +        if (win && now - win > 900) { win = 0; inv = 0; }
 +        if (inv >= 3) { capabilities_registry_event(&s_accel_dev, 2); inv = 0; win = 0; }
-+        /* poses from gravity */
-+        if (v[2] > 0.85f) capabilities_registry_event(&s_accel_dev, 3);
-+        else if (v[2] < -0.85f) capabilities_registry_event(&s_accel_dev, 4);
-+        else if (v[0] < -0.7f) capabilities_registry_event(&s_accel_dev, 5);
-+        else if (v[0] > 0.7f) capabilities_registry_event(&s_accel_dev, 6);
++        /* poses from gravity: event on change only, not per sample */
++        int pose = v[2] > 0.85f ? 3 : v[2] < -0.85f ? 4
++                 : v[0] < -0.7f ? 5 : v[0] > 0.7f ? 6 : 0;
++        if (pose && pose != prev_pose)
++            capabilities_registry_event(&s_accel_dev, pose);
++        prev_pose = pose;
 +    }
 +}
++static atomic_bool s_accel_started;
 +static int accel_start(const capability_t *dev, int rate_hz)
 +{
 +    (void)dev;
-+    muse_motion_set_accel_want(true);
++    /* Paired with accel_stop via the refcounted want: repeated
++     * start() without stop() acquires only once. */
++    if (!atomic_exchange(&s_accel_started, true))
++        muse_motion_set_accel_want(true);
 +    atomic_store(&s_accel_rate, rate_hz > 0 ? rate_hz : 10);
 +    static bool task_started;
 +    if (!task_started) { task_started = true; xTaskCreate(accel_task, "charm_accel", 3072, NULL, 3, NULL); }
@@ -66,13 +78,15 @@ index ed96ac68..46e05cbb 100644
 +}
 +static void accel_stop(const capability_t *dev)
 +{
-+    (void)dev; atomic_store(&s_accel_rate, 0); muse_motion_set_accel_want(false);
++    (void)dev; atomic_store(&s_accel_rate, 0);
++    if (atomic_exchange(&s_accel_started, false))
++        muse_motion_set_accel_want(false);
 +}
 +const capability_t s_accel_dev = {
 +    .name = "accel",
 +    .desc = "Accelerometer (QMI8658), in g in screen axes: x right, y up, z out of the screen.",
 +    .fields = s_accel_fields, .n_fields = 3, .rate = 25,
-+    .events = s_accel_events, .n_events = 9,
++    .events = s_accel_events, .n_events = 9, /* rate capped 10 Hz in accel_task */
 +    .read = accel_read, .start = accel_start, .stop = accel_stop,
 +};
 +
@@ -181,12 +195,22 @@ diff --git a/esp32/components/muse/muse_motion.c b/esp32/components/muse/muse_mo
 index d06c6f34..858b3662 100644
 --- a/esp32/components/muse/muse_motion.c
 +++ b/esp32/components/muse/muse_motion.c
-@@ -48,6 +48,16 @@ void muse_display_set_turn(unsigned turn) { atomic_store(&s_turn, turn); }
+@@ -48,6 +48,26 @@ void muse_display_set_turn(unsigned turn) { atomic_store(&s_turn, turn); }
  #endif
  
  bool muse_motion_active(void) { return atomic_load(&s_active); }
-+static atomic_bool s_accel_want;
-+void muse_motion_set_accel_want(bool want) { atomic_store(&s_accel_want, want); }
++/* Refcounted: WASM accel capability and the native steps tool can
++ * want the sensor at once; one releasing must not stop it for the
++ * other (and a leaked acquire is visible as refs > 0). */
++static atomic_int s_accel_want_refs;
++void muse_motion_set_accel_want(bool want)
++{
++    if (want) atomic_fetch_add(&s_accel_want_refs, 1);
++    else {
++        int r = atomic_fetch_sub(&s_accel_want_refs, 1);
++        if (r <= 0) atomic_store(&s_accel_want_refs, 0);
++    }
++}
 +static atomic_uint s_steps;
 +unsigned muse_motion_steps(void) { return atomic_load(&s_steps); }
 +bool muse_motion_latest(int *x, int *y, int *z)
@@ -204,7 +228,7 @@ index d06c6f34..858b3662 100644
      bool gestures = muse_settings_lift_wake() || muse_settings_face_down_quiet(), wanted = gestures, retry = false;
 +#if CONFIG_MUSE_CHARM_OTA
 +    { extern bool charm_pref_get(const char *);
-+      wanted = wanted || atomic_load(&s_accel_want) || (!asleep && charm_pref_get("react")); }
++      wanted = wanted || atomic_load(&s_accel_want_refs) > 0 || (!asleep && charm_pref_get("react")); }
 +#endif
  #if CONFIG_MUSE_SCREEN_ROTATION
      /* Auto keeps the sensor on while awake beside the gestures. After a fault, a switch turned back on retries it

@@ -1,11 +1,12 @@
 diff --git a/esp32/components/muse/muse_settings_ui.c b/esp32/components/muse/muse_settings_ui.c
 --- a/esp32/components/muse/muse_settings_ui.c
 +++ b/esp32/components/muse/muse_settings_ui.c
-@@ -328,12 +328,14 @@
+@@ -328,12 +328,15 @@
  int charm_ota_install_secs(void); const char *charm_ota_target(void); const char *charm_ota_error(void);
  int charm_ota_progress_pct(void);
  static lv_obj_t *s_home_lang;
 +static bool s_lang_rebuild;   /* muse-charm-diy: home is built once, rebuild it on language change */
++static bool s_lang_rebuilding; /* reentrancy guard for the rebuild tick */
  static void set_text(lv_obj_t *l, const char *text);
  static void on_lang_row(lv_event_t *e)
  {
@@ -16,7 +17,7 @@ diff --git a/esp32/components/muse/muse_settings_ui.c b/esp32/components/muse/mu
  }
  bool charm_pref_get(const char *key);
  void charm_pref_set(const char *key, bool on);
-@@ -4670,9 +4672,38 @@
+@@ -4670,9 +4672,44 @@
  #endif
  #endif
  
@@ -26,9 +27,10 @@ diff --git a/esp32/components/muse/muse_settings_ui.c b/esp32/components/muse/mu
 + * language until restart. Rebuild home and the page on show. */
 +static void lang_rebuild_pages(void)
 +{
-+    if (!s_lang_rebuild) return;
++    if (!s_lang_rebuild || s_lang_rebuilding) return;
 +    s_lang_rebuild = false;
 +    if (!s_tile || !s_home) return;
++    s_lang_rebuilding = true;
 +    const page_t *cur = s_page;
 +    lv_obj_t *old_home = s_home;
 +    lv_obj_t *old_cur = cur ? *cur->obj : NULL;
@@ -38,6 +40,11 @@ diff --git a/esp32/components/muse/muse_settings_ui.c b/esp32/components/muse/mu
 +    s_home_about = s_home_power = s_home_dev = s_home_pass = NULL;
 +    s_home_pass_val = s_home_restart = s_home_face = NULL;
 +    build_home(s_tile);   /* new home, hidden by page() */
++    /* Drop the old home BEFORE rebuilding the current page: peak is
++     * old+new home, not old+new home+new page (LVGL heap is tight).
++     * Sub-pages other than the current one are built on open, so
++     * home+current is the complete persistent set to rebuild. */
++    drop(old_home);
 +    if (cur && old_cur && old_cur != old_home) {
 +        cur->build(s_tile);
 +        show(*cur->obj);
@@ -45,7 +52,7 @@ diff --git a/esp32/components/muse/muse_settings_ui.c b/esp32/components/muse/mu
 +    } else {
 +        show(s_home);
 +    }
-+    drop(old_home);
++    s_lang_rebuilding = false;
 +}
 +
  void muse_settings_ui_tick(bool visible)

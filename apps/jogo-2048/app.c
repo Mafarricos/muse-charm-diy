@@ -11,6 +11,7 @@ static int32_t bx, by, cell, gap, board_px;
 static int32_t btn_x, btn_y, btn_w, btn_h;
 static int32_t board[4][4];               /* [y][x], 0 = vazio */
 static int32_t score, best, over, won, win_until;
+static int32_t best_buf, loaded;  /* buffer do load, separado de best */
 static int32_t spawn_x, spawn_y, spawn_at;
 static int32_t down_at, down_x, down_y;
 
@@ -48,10 +49,11 @@ static void text_c(int32_t y, int32_t font, int32_t color, const char *t)
 
 static void save_best(void)
 {
-    if (score > best) {
-        best = score;
+    if (score > best) best = score;
+    /* Antes do load terminar, guardar pisaria o recorde guardado com
+     * um valor ainda sem o merge: fica só em memória até ao EV_DONE. */
+    if (loaded && best > 0)
         state_save("best", &best, sizeof best);
-    }
 }
 
 static void spawn_tile(void)
@@ -232,11 +234,7 @@ GADGET_EXPORT(on_start) void on_start(void)
     S = screen_min();
     OX = (sys_info(INFO_SCREEN_WIDTH) - S) / 2;
     OY = (sys_info(INFO_SCREEN_HEIGHT) - S) / 2;
-    canvas = ui_create(W_CANVAS, UI_ROOT);
-    ui_set(canvas, P_WIDTH, S);
-    ui_set(canvas, P_HEIGHT, S);
-    ui_set(canvas, P_CLICKABLE, 0);
-    ui_align(canvas, ALIGN_CENTER, 0, 0);
+    canvas = make_canvas(S, S);
     int32_t play = S - 2 * (S * 15 / 100);
     gap = clampi(play * 2 / 100, 4, 10);
     cell = (play - gap * 5) / 4;
@@ -248,7 +246,8 @@ GADGET_EXPORT(on_start) void on_start(void)
     btn_x = (S - btn_w) / 2;
     btn_y = by + board_px + 6;
     speaker = dev_find(DEV_SPEAKER);
-    load_op = state_load("best", &best, sizeof best);
+    load_op = state_load("best", &best_buf, sizeof best_buf);
+    if (load_op < 0) loaded = 1;
     sys_keep_awake(1);
     new_game();
     draw();
@@ -266,7 +265,14 @@ GADGET_EXPORT(on_frame) void on_frame(int32_t now_ms)
 
 GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
 {
-    if (type == EV_DONE && a == load_op) return;
+    if (type == EV_DONE && a == load_op) {
+        loaded = 1;
+        if (b >= (int32_t)sizeof best_buf && best_buf > best)
+            best = best_buf;
+        if (best > 0 && (b < (int32_t)sizeof best_buf || best > best_buf))
+            state_save("best", &best, sizeof best);
+        return;
+    }
     if (type == EV_GESTURE) {
         down_at = 0;
         if (over) return;

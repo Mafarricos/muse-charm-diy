@@ -22,7 +22,11 @@ extern "C" {
  * the session falls back to silent captions. */
 void google_tts_register(void);
 
+/* Exclusive app/OTA/catalog: cancel any reply, wait safely for an
+ * active fetch, free only the ring. Task/lock/provider survive and
+ * the next start() recreates the ring, so TTS works again after. */
+void google_tts_release(void);
+
 #ifdef __cplusplus
 }
 #endif
-void google_tts_release(void); /* OTA exclusivo: cancela e liberta ring/task */

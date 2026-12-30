@@ -93,24 +93,80 @@ static void log_poll(void)
     }
 }
 
+/* RAM cache in front of NVS: charm_pref_get() is called per UI frame /
+ * motion sample (react, idle_clock, all_msgs...), and every call used
+ * to nvs_open+get+close. The cache is populated on first read, kept
+ * coherent by charm_pref_set() (the only writer of these keys), and
+ * invalidated by the settings reset. */
+#define PREF_CACHE_MAX 16
+static struct { char key[16]; bool value; bool valid; } s_pref_cache[PREF_CACHE_MAX];
+static atomic_flag s_pref_lock = ATOMIC_FLAG_INIT;
+static void pref_lock(void)
+{
+    while (atomic_flag_test_and_set_explicit(&s_pref_lock, memory_order_acquire)) { }
+}
+static void pref_unlock(void)
+{
+    atomic_flag_clear_explicit(&s_pref_lock, memory_order_release);
+}
+static bool pref_cache_lookup(const char *key, bool *out)
+{
+    bool hit = false;
+    pref_lock();
+    for (int i = 0; i < PREF_CACHE_MAX; i++)
+        if (s_pref_cache[i].valid && !strcmp(s_pref_cache[i].key, key)) {
+            *out = s_pref_cache[i].value; hit = true; break;
+        }
+    pref_unlock();
+    return hit;
+}
+static void pref_cache_store(const char *key, bool value)
+{
+    if (strlen(key) >= sizeof(s_pref_cache[0].key)) return;
+    pref_lock();
+    int slot = -1;
+    for (int i = 0; i < PREF_CACHE_MAX; i++) {
+        if (s_pref_cache[i].valid && !strcmp(s_pref_cache[i].key, key)) { slot = i; break; }
+        if (!s_pref_cache[i].valid && slot < 0) slot = i;
+    }
+    if (slot >= 0) {
+        strlcpy(s_pref_cache[slot].key, key, sizeof(s_pref_cache[slot].key));
+        s_pref_cache[slot].value = value;
+        s_pref_cache[slot].valid = true;
+    }
+    pref_unlock();
+}
+static void pref_cache_invalidate(void)
+{
+    pref_lock();
+    memset(s_pref_cache, 0, sizeof(s_pref_cache));
+    pref_unlock();
+}
+
 bool charm_pref_get(const char *key)
 {
+    bool cached;
+    if (pref_cache_lookup(key, &cached)) return cached;
     /* Defaults when never set: idle clock, night mode and reactions on
      * (they are the visible extras); all-messages, beta, automatic OTA and AEC
      * (barge-in, uncalibrated: it cut Muse off) stay opt-in.
      * A stored choice always wins. */
     bool dflt = !strcmp(key, "idle_clock") || !strcmp(key, "night") ||
                 !strcmp(key, "react");
+    bool value = dflt;
     nvs_handle_t h;
-    if (nvs_open("charm", NVS_READONLY, &h) != ESP_OK) return dflt;
-    uint8_t v = 0;
-    esp_err_t err = nvs_get_u8(h, key, &v);
-    nvs_close(h);
-    return err == ESP_OK ? v != 0 : dflt;
+    if (nvs_open("charm", NVS_READONLY, &h) == ESP_OK) {
+        uint8_t v = 0;
+        if (nvs_get_u8(h, key, &v) == ESP_OK) value = v != 0;
+        nvs_close(h);
+    }
+    pref_cache_store(key, value);
+    return value;
 }
 
 void charm_pref_set(const char *key, bool on)
 {
+    pref_cache_store(key, on); /* RAM first: readers never see stale */
     nvs_handle_t h;
     if (nvs_open("charm", NVS_READWRITE, &h) != ESP_OK) return;
     nvs_set_u8(h, key, on ? 1 : 0);
@@ -202,6 +258,7 @@ void charm_reset_settings(void)
         nvs_commit(h);
         nvs_close(h);
     }
+    pref_cache_invalidate();
     ESP_LOGW(TAG, "settings reset (pairing/token/Wi-Fi kept); restarting");
     vTaskDelay(pdMS_TO_TICKS(300));
     esp_restart();
@@ -248,6 +305,8 @@ static void extras_task(void *arg)
         int64_t now = esp_timer_get_time();
         if (now - last_report > 60 * 1000000LL) {
             last_report = now;
+            ESP_LOGI(TAG, "extras stack high-water %u",
+                     (unsigned)uxTaskGetStackHighWaterMark(NULL));
             ESP_LOGI(TAG, "heap internal free=%u min=%u largest=%u psram free=%u",
                      (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
                      (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL),
@@ -262,20 +321,30 @@ void charm_extras_start(void)
     /* Stack in PSRAM: this task never writes flash/NVS (log poll,
      * CSI UDP, timer, tones), so cache-disabled access cannot hit
      * its stack. Tasks that write flash must stay internal. */
-    if (xTaskCreateWithCaps(extras_task, "charm_extras", 3072, NULL, 3,
+    if (xTaskCreateWithCaps(extras_task, "charm_extras", 4096, NULL, 3,
                             NULL,
                             MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS)
-        xTaskCreate(extras_task, "charm_extras", 3072, NULL, 3, NULL);
+        xTaskCreate(extras_task, "charm_extras", 4096, NULL, 3, NULL);
 }
 
 /* ---------- tools overlay state (flashlight/noise/steps) ---------- */
 static atomic_int s_tool;
+static bool s_tool_accel_held; /* paired acquire/release of accel want */
 int charm_tool_mode(void) { return atomic_load(&s_tool); }
 void charm_tool_open(int mode)
 {
     atomic_store(&s_tool, mode);
     if (mode == 2) muse_voice_set_monitor(true);
-    if (mode == 3) { extern void muse_motion_set_accel_want(bool); muse_motion_set_accel_want(true); }
+    /* muse_motion_set_accel_want is refcounted (patch 0004): acquire
+     * once for the steps tool, release on any other mode/close. The
+     * old code acquired on open and never released, pinning the
+     * sensor on forever after one visit. */
+    { extern void muse_motion_set_accel_want(bool);
+      if (mode == 3 && !s_tool_accel_held) {
+          muse_motion_set_accel_want(true); s_tool_accel_held = true;
+      } else if (mode != 3 && s_tool_accel_held) {
+          muse_motion_set_accel_want(false); s_tool_accel_held = false;
+      } }
     { extern void charm_csi_set(bool); charm_csi_set(mode == 8); }
     if (mode == 13) { extern void charm_wifi_scan_start(void); charm_wifi_scan_start(); }
     muse_state_poke();
@@ -284,6 +353,10 @@ void charm_tool_close_cb(void *e)
 {
     (void)e;
     if (atomic_load(&s_tool) == 2) muse_voice_set_monitor(false);
+    if (s_tool_accel_held) {
+        extern void muse_motion_set_accel_want(bool);
+        muse_motion_set_accel_want(false); s_tool_accel_held = false;
+    }
     { extern void charm_csi_set(bool); charm_csi_set(false); }
     atomic_store(&s_tool, 0);
     muse_state_poke();
@@ -435,107 +508,157 @@ void charm_csi_set(bool on)
  * briefly pause traffic; the session recovers on its own. */
 #define WIFI_SCAN_MAX 10
 typedef struct { char ssid[33]; int8_t rssi; uint8_t ch; uint8_t auth; } wifi_ap_t;
+/* Published snapshot: the scan task builds into task-local arrays and
+ * copies here under the lock; the label formats from its own copy.
+ * The old code let the UI read s_wifi_aps/s_wifi_ch_count while the
+ * scan task rewrote/sorted them in place (torn SSIDs, wrong counts). */
 static wifi_ap_t s_wifi_aps[WIFI_SCAN_MAX];
-static atomic_int s_wifi_n = -1; /* -1 scanning/none yet */
-static atomic_bool s_wifi_task_on;
+static int s_wifi_n = -1; /* -1 scanning/none yet; under s_wifi_lock */
 static uint8_t s_wifi_ch_count[14];
+static atomic_flag s_wifi_lock = ATOMIC_FLAG_INIT;
+static atomic_bool s_wifi_task_on;
+static atomic_uint s_wifi_gen; /* bumped on every (re)open of the tool */
+static void wifi_lock(void)
+{
+    while (atomic_flag_test_and_set_explicit(&s_wifi_lock, memory_order_acquire)) { }
+}
+static void wifi_unlock(void)
+{
+    atomic_flag_clear_explicit(&s_wifi_lock, memory_order_release);
+}
 
 static void wifi_scan_task(void *arg)
 {
     (void)arg;
-    while (charm_tool_mode() == 13) {
-        wifi_scan_config_t cfg = { .show_hidden = false,
-            .scan_type = WIFI_SCAN_TYPE_ACTIVE };
-        if (esp_wifi_scan_start(&cfg, true) == ESP_OK) {
-            uint16_t num = 0;
-            esp_wifi_scan_get_ap_num(&num);
-            static wifi_ap_record_t recs[32];
-            uint16_t want = num > 32 ? 32 : num;
-            if (want && esp_wifi_scan_get_ap_records(&want, recs) == ESP_OK) {
-                memset(s_wifi_ch_count, 0, sizeof(s_wifi_ch_count));
+    unsigned gen = atomic_load(&s_wifi_gen);
+    for (;;) {
+        while (charm_tool_mode() == 13) {
+            wifi_scan_config_t cfg = { .show_hidden = false,
+                .scan_type = WIFI_SCAN_TYPE_ACTIVE };
+            if (esp_wifi_scan_start(&cfg, true) == ESP_OK) {
+                uint16_t num = 0;
+                esp_wifi_scan_get_ap_num(&num);
+                static wifi_ap_record_t recs[32];
+                static wifi_ap_t aps[WIFI_SCAN_MAX];
+                static uint8_t ch_count[14];
+                memset(ch_count, 0, sizeof(ch_count));
+                memset(aps, 0, sizeof(aps));
+                uint16_t want = num > 32 ? 32 : num;
                 int n = 0;
-                for (int i = 0; i < want; i++) {
-                    if (recs[i].primary >= 1 && recs[i].primary <= 13)
-                        s_wifi_ch_count[recs[i].primary]++;
-                    if (!recs[i].ssid[0]) continue;
-                    int j;
-                    for (j = 0; j < n; j++)
-                        if (!strcmp(s_wifi_aps[j].ssid, (char *)recs[i].ssid)) break;
-                    if (j < n) { /* same SSID: keep strongest */
-                        if (recs[i].rssi > s_wifi_aps[j].rssi) {
-                            s_wifi_aps[j].rssi = recs[i].rssi;
-                            s_wifi_aps[j].ch = recs[i].primary;
-                            s_wifi_aps[j].auth = recs[i].authmode;
+                if (want && esp_wifi_scan_get_ap_records(&want, recs) == ESP_OK) {
+                    for (int i = 0; i < want; i++) {
+                        if (recs[i].primary >= 1 && recs[i].primary <= 13)
+                            ch_count[recs[i].primary]++;
+                        if (!recs[i].ssid[0]) continue;
+                        int j;
+                        for (j = 0; j < n; j++)
+                            if (!strcmp(aps[j].ssid, (char *)recs[i].ssid)) break;
+                        if (j < n) { /* same SSID: keep strongest */
+                            if (recs[i].rssi > aps[j].rssi) {
+                                aps[j].rssi = recs[i].rssi;
+                                aps[j].ch = recs[i].primary;
+                                aps[j].auth = recs[i].authmode;
+                            }
+                            continue;
                         }
-                        continue;
-                    }
-                    if (n < WIFI_SCAN_MAX) {
-                        strlcpy(s_wifi_aps[n].ssid, (char *)recs[i].ssid, 33);
-                        s_wifi_aps[n].rssi = recs[i].rssi;
-                        s_wifi_aps[n].ch = recs[i].primary;
-                        s_wifi_aps[n].auth = recs[i].authmode;
-                        n++;
-                    } else { /* replace weakest if stronger */
-                        int w = 0;
-                        for (int k = 1; k < n; k++)
-                            if (s_wifi_aps[k].rssi < s_wifi_aps[w].rssi) w = k;
-                        if (recs[i].rssi > s_wifi_aps[w].rssi) {
-                            strlcpy(s_wifi_aps[w].ssid, (char *)recs[i].ssid, 33);
-                            s_wifi_aps[w].rssi = recs[i].rssi;
-                            s_wifi_aps[w].ch = recs[i].primary;
-                            s_wifi_aps[w].auth = recs[i].authmode;
+                        if (n < WIFI_SCAN_MAX) {
+                            strlcpy(aps[n].ssid, (char *)recs[i].ssid, 33);
+                            aps[n].rssi = recs[i].rssi;
+                            aps[n].ch = recs[i].primary;
+                            aps[n].auth = recs[i].authmode;
+                            n++;
+                        } else { /* replace weakest if stronger */
+                            int w = 0;
+                            for (int k = 1; k < n; k++)
+                                if (aps[k].rssi < aps[w].rssi) w = k;
+                            if (recs[i].rssi > aps[w].rssi) {
+                                strlcpy(aps[w].ssid, (char *)recs[i].ssid, 33);
+                                aps[w].rssi = recs[i].rssi;
+                                aps[w].ch = recs[i].primary;
+                                aps[w].auth = recs[i].authmode;
+                            }
                         }
                     }
+                    for (int i = 0; i < n; i++) /* sort RSSI desc */
+                        for (int j = i + 1; j < n; j++)
+                            if (aps[j].rssi > aps[i].rssi) {
+                                wifi_ap_t t = aps[i];
+                                aps[i] = aps[j]; aps[j] = t;
+                            }
+                    wifi_lock();
+                    memcpy(s_wifi_aps, aps, sizeof(s_wifi_aps));
+                    memcpy(s_wifi_ch_count, ch_count, sizeof(s_wifi_ch_count));
+                    s_wifi_n = n;
+                    wifi_unlock();
                 }
-                for (int i = 0; i < n; i++) /* sort RSSI desc */
-                    for (int j = i + 1; j < n; j++)
-                        if (s_wifi_aps[j].rssi > s_wifi_aps[i].rssi) {
-                            wifi_ap_t t = s_wifi_aps[i];
-                            s_wifi_aps[i] = s_wifi_aps[j]; s_wifi_aps[j] = t;
-                        }
-                atomic_store(&s_wifi_n, n);
             }
+            ESP_LOGI(TAG, "wifi_scan stack high-water %u",
+                     (unsigned)uxTaskGetStackHighWaterMark(NULL));
+            for (int i = 0; i < 20 && charm_tool_mode() == 13; i++)
+                vTaskDelay(pdMS_TO_TICKS(500));
         }
-        for (int i = 0; i < 20 && charm_tool_mode() == 13; i++)
-            vTaskDelay(pdMS_TO_TICKS(500));
+        /* Tool closed. If it was reopened while we were deciding to
+         * exit (generation moved), keep scanning instead of clearing
+         * task_on under the new open and leaving it with no task. */
+        if (atomic_load(&s_wifi_gen) != gen && charm_tool_mode() == 13) {
+            gen = atomic_load(&s_wifi_gen);
+            continue;
+        }
+        atomic_store(&s_wifi_task_on, false);
+        /* Re-check after clearing: a reopen that raced us either saw
+         * task_on still true (and bumped gen) or starts a fresh task. */
+        if (charm_tool_mode() == 13 &&
+            !atomic_exchange(&s_wifi_task_on, true)) {
+            gen = atomic_load(&s_wifi_gen);
+            continue;
+        }
+        break;
     }
-    atomic_store(&s_wifi_task_on, false);
     vTaskDelete(NULL);
 }
 void charm_wifi_scan_start(void)
 {
-    if (atomic_exchange(&s_wifi_task_on, true)) return;
-    atomic_store(&s_wifi_n, -1);
+    atomic_fetch_add(&s_wifi_gen, 1);
+    wifi_lock();
+    s_wifi_n = -1;
+    wifi_unlock();
+    if (atomic_exchange(&s_wifi_task_on, true)) return; /* running task sees mode 13 */
     /* PSRAM stack: scan writes no flash. */
-    if (xTaskCreateWithCaps(wifi_scan_task, "wifi_scan", 4096, NULL, 3,
+    if (xTaskCreateWithCaps(wifi_scan_task, "wifi_scan", 6144, NULL, 3,
                             NULL, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS &&
-        xTaskCreate(wifi_scan_task, "wifi_scan", 4096, NULL, 3, NULL) != pdPASS)
+        xTaskCreate(wifi_scan_task, "wifi_scan", 6144, NULL, 3, NULL) != pdPASS)
         atomic_store(&s_wifi_task_on, false);
 }
 const char *charm_wifi_label(void)
 {
     static char buf[640];
-    int n = atomic_load(&s_wifi_n);
+    wifi_ap_t aps[WIFI_SCAN_MAX];
+    uint8_t ch_count[14];
+    wifi_lock();
+    int n = s_wifi_n;
+    memcpy(aps, s_wifi_aps, sizeof(aps));
+    memcpy(ch_count, s_wifi_ch_count, sizeof(ch_count));
+    wifi_unlock();
     if (n < 0) {
         snprintf(buf, sizeof(buf), "Wi-Fi\nA procurar redes...");
         return buf;
     }
     int o = snprintf(buf, sizeof(buf), "Wi-Fi (%d redes)\n", n);
     for (int i = 0; i < n && o < (int)sizeof(buf) - 48; i++) {
-        int bars = (s_wifi_aps[i].rssi + 90) / 5;
+        int bars = (aps[i].rssi + 90) / 5;
         if (bars < 0) bars = 0;
         if (bars > 10) bars = 10;
         char bar[11]; memset(bar, '#', bars); bar[bars] = 0;
         o += snprintf(buf + o, sizeof(buf) - o, "%-13.13s c%-2u %4d %s%s\n",
-                      s_wifi_aps[i].ssid, s_wifi_aps[i].ch,
-                      s_wifi_aps[i].rssi, bar,
-                      s_wifi_aps[i].auth == WIFI_AUTH_OPEN ? " aberta" : "");
+                      aps[i].ssid, aps[i].ch,
+                      aps[i].rssi, bar,
+                      aps[i].auth == WIFI_AUTH_OPEN ? " aberta" : "");
     }
     o += snprintf(buf + o, sizeof(buf) - o, "Canais:");
     for (int c = 1; c <= 13 && o < (int)sizeof(buf) - 16; c++)
-        if (s_wifi_ch_count[c])
+        if (ch_count[c])
             o += snprintf(buf + o, sizeof(buf) - o, " %d:%u", c,
-                          s_wifi_ch_count[c]);
+                          ch_count[c]);
     return buf;
 }
 
@@ -705,97 +828,246 @@ void charm_drawer_icon(lv_obj_t *btn, int mode, uint32_t color)
 #include "esp_http_client.h"
 #include "esp_heap_caps.h"
 #include "mbedtls/md.h"
-#include "mbedtls/base64.h"
+#include "charm_catalog_abi.h"
 #define CATALOG_MAX 40
 #define CATALOG_BASE "https://raw.githubusercontent.com/Mafarricos/muse-charm-diy/main/"
-typedef struct { char id[32]; char name[48]; char sha256[65]; uint32_t bytes;
-                 char icon[12]; char color[12]; } charm_app_entry_t;
-typedef struct { int from; uint64_t session_generation; char request_id[64]; } charm_origin_t;
-extern int muse_apps_store_list(charm_app_entry_t *out, int max);
-extern bool muse_apps_store_install_bytes(const charm_origin_t *o, const char *id,
-    const char *name, const char *icon, const char *color, uint8_t *bytes, size_t len);
-extern bool muse_apps_store_open(const charm_origin_t *o, const char *id);
-extern bool muse_apps_store_remove(const charm_origin_t *o, const char *id);
+#define CATALOG_APP_MAX_BYTES (256 * 1024) /* SDK APP_MAX_BYTES (patch 0015) */
 typedef struct { char id[32]; char name[48]; char name_en[48];
                  char version[16]; char sha256[65]; uint32_t bytes; } cat_entry_t;
+/* Shared catalog state: written by the load task (publish), install
+ * task (status/progress) and UI task (rows/flags); every access goes
+ * through s_cat_lock and readers work on snapshots, never on the live
+ * arrays. The lock is only held for copies/snprintf, never across
+ * network, store or LVGL calls. */
 static cat_entry_t s_catalog[CATALOG_MAX];
 static int s_catalog_n;
+static unsigned s_catalog_gen; /* bumped on each publish */
+static bool s_cat_installed[CATALOG_MAX];
+static bool s_cat_update[CATALOG_MAX];
+static char s_cat_status[160] = "";
+static atomic_flag s_cat_lock = ATOMIC_FLAG_INIT;
+static void cat_lock(void)
+{
+    while (atomic_flag_test_and_set_explicit(&s_cat_lock, memory_order_acquire)) { }
+}
+static void cat_unlock(void)
+{
+    atomic_flag_clear_explicit(&s_cat_lock, memory_order_release);
+}
+static void cat_status_set(const char *fmt, ...)
+{
+    char buf[sizeof(s_cat_status)];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(buf, sizeof(buf), fmt, ap);
+    va_end(ap);
+    cat_lock();
+    strlcpy(s_cat_status, buf, sizeof(s_cat_status));
+    cat_unlock();
+}
+static void cat_status_copy(char *out, size_t cap)
+{
+    cat_lock();
+    strlcpy(out, s_cat_status, cap);
+    cat_unlock();
+}
 static bool cat_pt(void) { return strcmp(muse_lang_code(), "EN") != 0; }
-static const char *cat_name(int i)
-{ return cat_pt() ? s_catalog[i].name : s_catalog[i].name_en; }
 static const char *cat_tr(const char *en, const char *pt)
 { return cat_pt() ? pt : en; }
+static const char *cat_entry_name(const cat_entry_t *e)
+{ return cat_pt() ? e->name : e->name_en; }
+static int cat_count(void)
+{
+    cat_lock();
+    int n = s_catalog_n;
+    cat_unlock();
+    return n;
+}
+static bool cat_snapshot(int i, cat_entry_t *out, bool *inst, bool *upd)
+{
+    cat_lock();
+    bool ok = i >= 0 && i < s_catalog_n;
+    if (ok) {
+        *out = s_catalog[i];
+        if (inst) *inst = s_cat_installed[i];
+        if (upd) *upd = s_cat_update[i];
+    }
+    cat_unlock();
+    return ok;
+}
 static lv_obj_t *s_cat_rows[CATALOG_MAX];
 static lv_obj_t *s_cat_btns[CATALOG_MAX];
-static char s_cat_status[160] = "";
 static lv_obj_t *s_cat_status_lbl;
 static char s_cat_shown_status[160] = "\x01";
 static atomic_int s_cat_busy_idx = -1;
 static atomic_bool s_cat_busy;
 static atomic_bool s_cat_loading;
-static bool s_cat_installed[CATALOG_MAX];
-static bool s_cat_update[CATALOG_MAX];
+static atomic_int s_cat_remove_idx = -1;
+static int64_t s_cat_remove_deadline_us;
+static atomic_bool s_cat_dirty; /* install/remove/load finished: redraw */
+static int64_t s_cat_last_store_us;
+
+/* fw-verify:catalog-pure:start */
+/* Manifest entry validation: a malformed/hostile manifest must not
+ * reach the store or the URL builder. id is a path segment and store
+ * key, sha256 is compared as hex, bytes bounds every allocation. */
+static bool cat_id_ok(const char *id)
+{
+    size_t n = strlen(id);
+    if (n == 0 || n >= 32) return false;
+    for (size_t i = 0; i < n; i++) {
+        char c = id[i];
+        if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
+              c == '-' || c == '_'))
+            return false;
+    }
+    return true;
+}
+static bool cat_sha_ok(char *sha) /* normalises to lowercase in place */
+{
+    if (strlen(sha) != 64) return false;
+    for (int i = 0; i < 64; i++) {
+        char c = sha[i];
+        if (c >= 'A' && c <= 'F') sha[i] = c = (char)(c - 'A' + 'a');
+        if (!((c >= 'a' && c <= 'f') || (c >= '0' && c <= '9')))
+            return false;
+    }
+    return true;
+}
+static bool cat_text_ok(const char *t, size_t max)
+{
+    size_t n = strlen(t);
+    if (n == 0 || n > max) return false;
+    for (size_t i = 0; i < n; i++)
+        if ((unsigned char)t[i] < 0x20) return false;
+    return true;
+}
+/* In-place base64 decode: output is always behind input (3 bytes per
+ * 4 chars), so the wasm ends up in the b64 buffer and the install
+ * peak is ~1.33x the app instead of b64+wasm (~2.33x). Whitespace is
+ * skipped, padding only at the end, exact output length required. */
+static int cat_b64_val(char c)
+{
+    if (c >= 'A' && c <= 'Z') return c - 'A';
+    if (c >= 'a' && c <= 'z') return c - 'a' + 26;
+    if (c >= '0' && c <= '9') return c - '0' + 52;
+    if (c == '+') return 62;
+    if (c == '/') return 63;
+    return -1;
+}
+static bool cat_b64_decode_inplace(uint8_t *buf, size_t blen,
+                                   size_t want, size_t *out_len)
+{
+    size_t o = 0;
+    int vals[4], nv = 0;
+    bool padded = false;
+    for (size_t i = 0; i < blen; i++) {
+        char c = (char)buf[i];
+        if (c == ' ' || c == '\t' || c == '\n' || c == '\r') continue;
+        if (c == '=') { padded = true; vals[nv++] = -2; }
+        else {
+            if (padded) return false;
+            int v = cat_b64_val(c);
+            if (v < 0) return false;
+            vals[nv++] = v;
+        }
+        if (nv == 4) {
+            int pad = (vals[3] == -2) + (vals[2] == -2);
+            if (vals[0] < 0 || vals[1] < 0 || pad > 2) return false;
+            if (o + 3 - (size_t)pad > want) return false;
+            buf[o++] = (uint8_t)((vals[0] << 2) | (vals[1] >> 4));
+            if (pad < 2)
+                buf[o++] = (uint8_t)(((vals[1] & 15) << 4) |
+                                     ((vals[2] < 0 ? 0 : vals[2]) >> 2));
+            if (pad < 1)
+                buf[o++] = (uint8_t)(((vals[2] & 3) << 6) | vals[3]);
+            nv = 0;
+            if (pad) {
+                /* only whitespace may follow padding */
+                for (size_t j = i + 1; j < blen; j++) {
+                    char d = (char)buf[j];
+                    if (d != ' ' && d != '\t' && d != '\n' && d != '\r')
+                        return false;
+                }
+                break;
+            }
+        }
+    }
+    if (nv != 0 || o != want) return false;
+    *out_len = o;
+    return true;
+}
+/* fw-verify:catalog-pure:end */
+
 /* Re-read the store; true when installed/update flags changed.
  * install_bytes/remove are ASYNC (queued in the SDK store task), so
- * the row must follow the store, not the tap: on b9c034d the status
- * said "instalada" but the row stayed "Por instalar" until a second
- * tap reinstalled, because tick only refreshed on status change and
- * consumed it while busy was still true. */
+ * the row must follow the store, not the tap. Called throttled from
+ * the tick (never per frame: store_list walks the apps partition). */
 static bool catalog_cache_load(void)
 {
     static charm_app_entry_t list[CATALOG_MAX];
+    static cat_entry_t snap[CATALOG_MAX];
+    cat_lock();
+    int cn = s_catalog_n;
+    unsigned gen = s_catalog_gen;
+    memcpy(snap, s_catalog, sizeof(cat_entry_t) * (size_t)cn);
+    cat_unlock();
     int n = muse_apps_store_list(list, CATALOG_MAX);
+    if (n < 0) n = 0;
+    if (n > CATALOG_MAX) n = CATALOG_MAX;
     bool changed = false;
-    for (int i = 0; i < s_catalog_n; i++) {
-        bool inst = false, upd = false;
-        for (int j = 0; j < n; j++)
-            if (!strcmp(list[j].id, s_catalog[i].id)) {
-                inst = true;
-                upd = strcmp(list[j].sha256, s_catalog[i].sha256) != 0;
+    cat_lock();
+    if (gen == s_catalog_gen && cn == s_catalog_n) {
+        for (int i = 0; i < cn; i++) {
+            bool inst = false, upd = false;
+            for (int j = 0; j < n; j++)
+                if (!strcmp(list[j].id, snap[i].id)) {
+                    inst = true;
+                    upd = strcmp(list[j].sha256, snap[i].sha256) != 0;
+                }
+            if (inst != s_cat_installed[i] || upd != s_cat_update[i]) {
+                s_cat_installed[i] = inst; s_cat_update[i] = upd;
+                changed = true;
             }
-        if (inst != s_cat_installed[i] || upd != s_cat_update[i]) {
-            s_cat_installed[i] = inst; s_cat_update[i] = upd;
-            changed = true;
         }
     }
+    cat_unlock();
+    s_cat_last_store_us = esp_timer_get_time();
     return changed;
 }
-static atomic_bool s_cat_dirty; /* install/remove finished: redraw rows */
 static void catalog_row_text(int i)
 {
-    if (!s_cat_rows[i] || i >= s_catalog_n) return;
-    bool busy = atomic_load(&s_cat_busy) && atomic_load(&s_cat_busy_idx) == i;
+    if (!s_cat_rows[i]) return;
+    cat_entry_t e; bool inst = false, upd = false;
+    if (!cat_snapshot(i, &e, &inst, &upd)) return;
+    bool busy = (atomic_load(&s_cat_busy) &&
+                 atomic_load(&s_cat_busy_idx) == i) ||
+                atomic_load(&s_cat_remove_idx) == i;
     const char *st = busy ? cat_tr("Working...", "A trabalhar...")
-        : s_cat_update[i] ? cat_tr("Update available - tap updates, hold removes",
-                                   "Atualização disponível - tocar atualiza, segurar remove")
-        : s_cat_installed[i] ? cat_tr("Installed - tap opens, hold removes",
-                                      "Instalada - tocar abre, segurar remove")
+        : upd ? cat_tr("Update - tap updates",
+                       "Atualização - tocar atualiza")
+        : inst ? cat_tr("Installed - tap opens",
+                        "Instalada - tocar abre")
         : cat_tr("Not installed - tap installs", "Por instalar - tocar instala");
-    lv_label_set_text_fmt(s_cat_rows[i], "%s %s\n%s", cat_name(i),
-                          s_catalog[i].version, st);
+    lv_label_set_text_fmt(s_cat_rows[i], "%s %s\n%s", cat_entry_name(&e),
+                          e.version, st);
 }
-void charm_catalog_refresh(void)
+static void catalog_refresh_rows(bool load_store)
 {
-    catalog_cache_load();
+    if (load_store) catalog_cache_load();
+    int cn = cat_count();
     for (int i = 0; i < CATALOG_MAX; i++) {
         if (!s_cat_btns[i]) continue;
-        if (i < s_catalog_n) {
+        if (i < cn) {
             lv_obj_clear_flag(s_cat_btns[i], LV_OBJ_FLAG_HIDDEN);
             catalog_row_text(i);
         } else lv_obj_add_flag(s_cat_btns[i], LV_OBJ_FLAG_HIDDEN);
     }
 }
+void charm_catalog_refresh(void) { catalog_refresh_rows(true); }
 /* HTTPS GET into PSRAM, cache-busted. progress_cb(pct) optional.
- * Mirrors the OTA manifest fetch (charm_ota.c fetch_url), which works
- * on this board, instead of the first catalog version that failed on
- * b9c034d with the board online ("Erro a carregar catalogo (Wi-Fi?)"
- * even with a compact manifest): that one asked esp_http_client for
- * 4 KB tx+rx buffers, required an exact Content-Length, ran on an
- * 8 KB internal stack and never freed TTS/avatar, beside a live
- * session with ~28 KB internal heap / ~19 KB largest block. Now:
- * default http buffers, read to EOF (Content-Length only a hint),
- * TTS/avatar freed first, 3 attempts, and the exact stage/error/
- * TLS/status/heap is kept for the status line and the log. */
+ * (See git history: default http buffers, read to EOF, TTS/avatar
+ * freed first, 3 attempts, exact stage/error kept for the status.) */
 static char s_cat_fetch_err[128] = "";
 static uint8_t *cat_fetch_once(const char *url, size_t cap, size_t *out_len,
                                void (*progress)(int))
@@ -893,10 +1165,7 @@ static uint8_t *cat_fetch(const char *url, size_t cap, size_t *out_len,
     }
     return NULL;
 }
-/* Value of "key" : "value" with optional whitespace around ':'.
- * The b9c034d parser required exactly "\"key\":\"" and the indented
- * manifest ("\"id\": \"pomodoro\"") parsed 0 apps -> "Erro a carregar
- * catalogo (Wi-Fi?)" on a board that was online. Accept both forms. */
+/* Value of "key" : "value" with optional whitespace around ':'. */
 static const char *json_str_value(const char *obj, const char *key)
 {
     char pat[24]; snprintf(pat, sizeof(pat), "\"%s\"", key);
@@ -930,94 +1199,122 @@ static void catalog_load_task(void *arg)
              CATALOG_BASE, (long long)(esp_timer_get_time() / 1000000));
     size_t len = 0;
     uint8_t *buf = cat_fetch(url, 65536, &len, NULL);
+    /* Parse into a private table; publish atomically under the lock
+     * so the UI never sees a half-written catalog. */
+    static cat_entry_t tmp[CATALOG_MAX];
     int n = 0;
     if (buf) {
         const char *p = (const char *)buf;
         while (n < CATALOG_MAX && (p = strstr(p, "\"id\"")) != NULL) {
-            cat_entry_t *e = &s_catalog[n];
+            cat_entry_t e;
+            memset(&e, 0, sizeof(e));
             const char *next = strstr(p + 4, "\"id\"");
-            /* fields of this object only: bound searches by next id */
             char obj[640];
             size_t olen = next ? (size_t)(next - p) : strlen(p);
             if (olen >= sizeof(obj)) olen = sizeof(obj) - 1;
             memcpy(obj, p, olen); obj[olen] = 0;
-            if (json_field(obj, "id", e->id, sizeof(e->id)) &&
-                json_field(obj, "name", e->name, sizeof(e->name)) &&
-                json_field(obj, "sha256", e->sha256, sizeof(e->sha256))) {
-                if (!json_field(obj, "name_en", e->name_en, sizeof(e->name_en)))
-                    strlcpy(e->name_en, e->name, sizeof(e->name_en));
-                if (!json_field(obj, "version", e->version, sizeof(e->version))) {
-                    memcpy(e->version, e->sha256, 8); e->version[8] = 0;
+            if (json_field(obj, "id", e.id, sizeof(e.id)) &&
+                json_field(obj, "name", e.name, sizeof(e.name)) &&
+                json_field(obj, "sha256", e.sha256, sizeof(e.sha256))) {
+                if (!json_field(obj, "name_en", e.name_en, sizeof(e.name_en)))
+                    strlcpy(e.name_en, e.name, sizeof(e.name_en));
+                if (!json_field(obj, "version", e.version, sizeof(e.version))) {
+                    memcpy(e.version, e.sha256, 8); e.version[8] = 0;
                 }
                 const char *b = strstr(obj, "\"bytes\"");
                 const char *colon = b ? strchr(b, ':') : NULL;
-                e->bytes = colon ? (uint32_t)strtoul(colon + 1, NULL, 10) : 0;
-                n++;
+                long bytes = colon ? strtol(colon + 1, NULL, 10) : 0;
+                e.bytes = bytes > 0 ? (uint32_t)bytes : 0;
+                bool dup = false;
+                for (int j = 0; j < n; j++)
+                    if (!strcmp(tmp[j].id, e.id)) dup = true;
+                if (!dup && cat_id_ok(e.id) && cat_sha_ok(e.sha256) &&
+                    cat_text_ok(e.name, sizeof(e.name) - 1) &&
+                    cat_text_ok(e.name_en, sizeof(e.name_en) - 1) &&
+                    cat_text_ok(e.version, sizeof(e.version) - 1) &&
+                    e.bytes >= 8 && e.bytes <= CATALOG_APP_MAX_BYTES)
+                    tmp[n++] = e;
+                else
+                    ESP_LOGW(TAG, "catalogo: entrada invalida ignorada (%s)",
+                             e.id[0] ? e.id : "?");
             }
             p += 4;
         }
         heap_caps_free(buf);
     }
     if (n > 0) {
+        cat_lock();
+        memcpy(s_catalog, tmp, sizeof(cat_entry_t) * (size_t)n);
         s_catalog_n = n;
-        snprintf(s_cat_status, sizeof(s_cat_status),
-                 cat_tr("Catalog: %d apps", "Catálogo: %d apps"), n);
+        s_catalog_gen++;
+        cat_unlock();
+        cat_status_set(cat_tr("Catalog: %d apps", "Catálogo: %d apps"), n);
     } else {
-        snprintf(s_cat_status, sizeof(s_cat_status), "%s: %s",
-                 cat_tr("Catalog error", "Erro catálogo"),
-                 s_cat_fetch_err[0] ? s_cat_fetch_err : "parse 0 apps");
+        cat_status_set("%s: %s", cat_tr("Catalog error", "Erro catálogo"),
+                       s_cat_fetch_err[0] ? s_cat_fetch_err : "parse 0 apps");
     }
+    ESP_LOGI(TAG, "cat_load stack high-water %u",
+             (unsigned)uxTaskGetStackHighWaterMark(NULL));
     atomic_store(&s_cat_loading, false);
+    atomic_store(&s_cat_dirty, true);
     vTaskDelete(NULL);
 }
 static void catalog_kick_load(void)
 {
     if (atomic_exchange(&s_cat_loading, true)) return;
-    snprintf(s_cat_status, sizeof(s_cat_status), "%s",
-             cat_tr("Loading catalog...", "A carregar catálogo..."));
+    cat_status_set("%s", cat_tr("Loading catalog...", "A carregar catálogo..."));
     /* PSRAM stack: loading writes no flash; an 8 KB internal stack
      * beside the session starved the TLS fetch on b9c034d. */
     if (xTaskCreateWithCaps(catalog_load_task, "cat_load", 8192, NULL, 3,
                             NULL, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS &&
         xTaskCreate(catalog_load_task, "cat_load", 8192, NULL, 3, NULL) != pdPASS) {
         atomic_store(&s_cat_loading, false);
-        snprintf(s_cat_status, sizeof(s_cat_status), "%s",
-                 cat_tr("Error: out of memory", "Erro: sem memoria"));
+        cat_status_set("%s", cat_tr("Error: out of memory", "Erro: sem memoria"));
     }
 }
-static int s_cat_progress_idx;
+static char s_cat_progress_name[48];
 static void catalog_progress(int pct)
 {
-    snprintf(s_cat_status, sizeof(s_cat_status), "%s %d%%",
-             cat_name(s_cat_progress_idx), pct);
+    char name[sizeof(s_cat_progress_name)];
+    cat_lock();
+    strlcpy(name, s_cat_progress_name, sizeof(name));
+    cat_unlock();
+    cat_status_set("%s %d%%", name, pct);
 }
 static void catalog_install_task(void *arg)
 {
     int i = (int)(intptr_t)arg;
-    s_cat_progress_idx = i;
+    cat_entry_t e; /* snapshot: a catalog reload cannot move our target */
+    if (!cat_snapshot(i, &e, NULL, NULL)) {
+        atomic_store(&s_cat_busy_idx, -1);
+        atomic_store(&s_cat_busy, false);
+        atomic_store(&s_cat_dirty, true);
+        vTaskDelete(NULL);
+        return;
+    }
+    cat_lock();
+    strlcpy(s_cat_progress_name, cat_entry_name(&e),
+            sizeof(s_cat_progress_name));
+    cat_unlock();
     char url[224];
     snprintf(url, sizeof(url), "%sapps/wasm-b64/%s.b64?t=%.8s",
-             CATALOG_BASE, s_catalog[i].id, s_catalog[i].sha256);
+             CATALOG_BASE, e.id, e.sha256);
+    /* Fetch cap is the exact b64 size of the declared app (+ slack for
+     * newlines), not a flat 400 KB. */
+    size_t b64_cap = ((e.bytes + 2) / 3) * 4 + 1024;
     size_t blen = 0;
-    uint8_t *b64 = cat_fetch(url, 400000, &blen, catalog_progress);
-    uint8_t *buf = NULL; size_t len = 0;
-    if (b64) {
-        buf = heap_caps_malloc(s_catalog[i].bytes, MALLOC_CAP_SPIRAM);
-        if (!buf || mbedtls_base64_decode(buf, s_catalog[i].bytes, &len,
-                                          b64, blen) != 0) {
-            heap_caps_free(buf); buf = NULL; len = 0;
-        }
-        heap_caps_free(b64);
-    }
+    uint8_t *buf = cat_fetch(url, b64_cap, &blen, catalog_progress);
+    size_t len = 0;
     bool ok = false;
-    if (buf && len == s_catalog[i].bytes) {
+    if (buf && cat_b64_decode_inplace(buf, blen, e.bytes, &len) &&
+        len >= 4 && !memcmp(buf, "\0asm", 4)) {
         uint8_t digest[32]; char hex[65];
         mbedtls_md(mbedtls_md_info_from_type(MBEDTLS_MD_SHA256), buf, len, digest);
         for (int k = 0; k < 32; k++) snprintf(hex + k * 2, 3, "%02x", digest[k]);
-        if (!strcmp(hex, s_catalog[i].sha256)) {
+        if (!strcmp(hex, e.sha256)) {
             charm_origin_t o = { .from = 2 };
-            ok = muse_apps_store_install_bytes(&o, s_catalog[i].id,
-                                               s_catalog[i].name, "", "", buf, len);
+            ok = muse_apps_store_install_bytes(&o, e.id, e.name, "", "",
+                                               buf, len);
             if (ok) {
                 buf = NULL; /* store owns it now */
                 /* Queued is not installed: wait until the store lists
@@ -1026,75 +1323,112 @@ static void catalog_install_task(void *arg)
                 for (int wait = 0; wait < 75 && !ok; wait++) {
                     static charm_app_entry_t list[CATALOG_MAX];
                     int n = muse_apps_store_list(list, CATALOG_MAX);
-                    for (int j = 0; j < n; j++)
-                        if (!strcmp(list[j].id, s_catalog[i].id) &&
-                            !strcmp(list[j].sha256, s_catalog[i].sha256))
+                    for (int j = 0; j < n && j < CATALOG_MAX; j++)
+                        if (!strcmp(list[j].id, e.id) &&
+                            !strcmp(list[j].sha256, e.sha256))
                             ok = true;
                     if (!ok) vTaskDelay(pdMS_TO_TICKS(200));
                 }
                 if (!ok)
-                    snprintf(s_cat_status, sizeof(s_cat_status), "%s",
-                             cat_tr("Error: store did not confirm",
-                                    "Erro: loja não confirmou"));
+                    cat_status_set("%s", cat_tr("Error: store did not confirm",
+                                                "Erro: loja não confirmou"));
             }
         } else {
-            snprintf(s_cat_status, sizeof(s_cat_status), "%s",
-                     cat_tr("Error: hash mismatch", "Erro: hash nao confere"));
+            cat_status_set("%s", cat_tr("Error: hash mismatch",
+                                        "Erro: hash nao confere"));
         }
     }
-    if (ok || !s_cat_status[0] || strstr(s_cat_status, "%"))
-        snprintf(s_cat_status, sizeof(s_cat_status), ok
-            ? cat_tr("%s installed", "%s instalada")
-            : cat_tr("Error installing %s", "Erro a instalar %s"), cat_name(i));
+    if (ok)
+        cat_status_set(cat_tr("%s installed", "%s instalada"),
+                       cat_entry_name(&e));
+    else {
+        char st[sizeof(s_cat_status)];
+        cat_status_copy(st, sizeof(st));
+        if (!st[0] || strstr(st, "%") ||
+            strstr(st, cat_tr("Downloading", "A descarregar")))
+            cat_status_set(cat_tr("Error installing %s", "Erro a instalar %s"),
+                           cat_entry_name(&e));
+    }
     if (buf) heap_caps_free(buf);
+    ESP_LOGI(TAG, "cat_install stack high-water %u",
+             (unsigned)uxTaskGetStackHighWaterMark(NULL));
     atomic_store(&s_cat_busy_idx, -1);
     atomic_store(&s_cat_busy, false);
     atomic_store(&s_cat_dirty, true); /* tick redraws the row at once */
     vTaskDelete(NULL);
 }
+static bool catalog_busy_blocked(void)
+{
+    if (atomic_load(&s_cat_busy) || atomic_load(&s_cat_loading) ||
+        atomic_load(&s_cat_remove_idx) >= 0) {
+        cat_status_set("%s", cat_tr("Wait for the current operation...",
+                                    "Espera pela operação atual..."));
+        atomic_store(&s_cat_dirty, true);
+        return true;
+    }
+    return false;
+}
 static void catalog_remove_cb(lv_event_t *e)
 {
     int i = (int)(intptr_t)lv_event_get_user_data(e);
-    if (i >= s_catalog_n || !s_cat_installed[i]) return;
+    cat_entry_t entry; bool inst = false;
+    if (!cat_snapshot(i, &entry, &inst, NULL) || !inst) return;
+    /* Never remove under an install/load (or another remove): the
+     * store queue would race the install confirm loop. */
+    if (catalog_busy_blocked()) return;
     charm_origin_t o = { .from = 2 };
-    bool ok = muse_apps_store_remove(&o, s_catalog[i].id);
-    snprintf(s_cat_status, sizeof(s_cat_status), ok
-        ? cat_tr("%s removed", "%s removida")
-        : cat_tr("Error removing %s", "Erro a remover %s"), cat_name(i));
+    bool ok = muse_apps_store_remove(&o, entry.id);
+    cat_status_set(ok ? cat_tr("%s removed", "%s removida")
+                      : cat_tr("Error removing %s", "Erro a remover %s"),
+                   cat_entry_name(&entry));
+    if (ok) {
+        /* Async in the store: tick polls (throttled) until the row
+         * flips or the deadline passes. */
+        atomic_store(&s_cat_remove_idx, i);
+        s_cat_remove_deadline_us = esp_timer_get_time() + 15 * 1000000LL;
+    }
     atomic_store(&s_cat_dirty, true);
-    charm_catalog_refresh();
+    catalog_row_text(i);
 }
 static void catalog_row_cb(lv_event_t *e)
 {
     int i = (int)(intptr_t)lv_event_get_user_data(e);
-    if (i >= s_catalog_n) return;
-    if (s_cat_installed[i] && !s_cat_update[i]) {
+    cat_entry_t entry; bool inst = false, upd = false;
+    if (!cat_snapshot(i, &entry, &inst, &upd)) return;
+    if (inst && !upd) {
+        if (atomic_load(&s_cat_busy) ||
+            atomic_load(&s_cat_remove_idx) >= 0) {
+            catalog_busy_blocked();
+            return;
+        }
         charm_origin_t o = { .from = 2 };
-        snprintf(s_cat_status, sizeof(s_cat_status),
-                 cat_tr("Opening %s...", "A abrir %s..."), cat_name(i));
+        cat_status_set(cat_tr("Opening %s...", "A abrir %s..."),
+                       cat_entry_name(&entry));
         charm_tool_close_cb(NULL);
-        if (!muse_apps_store_open(&o, s_catalog[i].id)) {
-            snprintf(s_cat_status, sizeof(s_cat_status),
-                     cat_tr("Error opening %s", "Erro a abrir %s"), cat_name(i));
+        if (!muse_apps_store_open(&o, entry.id)) {
+            cat_status_set(cat_tr("Error opening %s", "Erro a abrir %s"),
+                           cat_entry_name(&entry));
             charm_tool_open(11);
         } else {
-            muse_state_set_caption("%s", s_cat_status);
-            s_cat_status[0] = '\0';
+            char st[sizeof(s_cat_status)];
+            cat_status_copy(st, sizeof(st));
+            muse_state_set_caption("%s", st);
+            cat_status_set("%s", "");
         }
         return;
     }
+    if (catalog_busy_blocked()) return;
     if (atomic_exchange(&s_cat_busy, true)) return;
     atomic_store(&s_cat_busy_idx, i);
-    snprintf(s_cat_status, sizeof(s_cat_status),
-             cat_tr("Downloading %s...", "A descarregar %s..."), cat_name(i));
+    cat_status_set(cat_tr("Downloading %s...", "A descarregar %s..."),
+                   cat_entry_name(&entry));
     catalog_row_text(i);
     /* Internal stack, NOT PSRAM: install writes LittleFS/flash. */
     if (xTaskCreate(catalog_install_task, "cat_install", 8192,
                     (void *)(intptr_t)i, 3, NULL) != pdPASS) {
         atomic_store(&s_cat_busy_idx, -1);
         atomic_store(&s_cat_busy, false);
-        snprintf(s_cat_status, sizeof(s_cat_status), "%s",
-                 cat_tr("Error: out of memory", "Erro: sem memoria"));
+        cat_status_set("%s", cat_tr("Error: out of memory", "Erro: sem memoria"));
         catalog_row_text(i);
     }
 }
@@ -1102,18 +1436,38 @@ void charm_catalog_tick(void)
 {
     if (!s_cat_status_lbl) return;
     bool dirty = atomic_exchange(&s_cat_dirty, false);
-    bool store_changed = s_catalog_n > 0 && catalog_cache_load();
+    char status[sizeof(s_cat_status)];
+    cat_status_copy(status, sizeof(status));
+    /* store_list at most every 2 s (500 ms while a remove confirms),
+     * not per frame; dirty/status changes redraw immediately. */
+    int64_t now = esp_timer_get_time();
+    int64_t poll_us = atomic_load(&s_cat_remove_idx) >= 0 ? 500000 : 2000000;
+    bool store_changed = false;
+    if (cat_count() > 0 && (dirty || now - s_cat_last_store_us >= poll_us))
+        store_changed = catalog_cache_load();
+    if (atomic_load(&s_cat_remove_idx) >= 0) {
+        cat_entry_t e; bool inst = true;
+        int ri = atomic_load(&s_cat_remove_idx);
+        if (!cat_snapshot(ri, &e, &inst, NULL) || !inst ||
+            now > s_cat_remove_deadline_us) {
+            atomic_store(&s_cat_remove_idx, -1);
+            dirty = true;
+        }
+    }
     if (!dirty && !store_changed &&
-        !strcmp(s_cat_shown_status, s_cat_status)) return;
-    strlcpy(s_cat_shown_status, s_cat_status, sizeof(s_cat_shown_status));
-    lv_label_set_text(s_cat_status_lbl, s_cat_status);
+        !strcmp(s_cat_shown_status, status)) return;
+    strlcpy(s_cat_shown_status, status, sizeof(s_cat_shown_status));
+    lv_label_set_text(s_cat_status_lbl, status);
     if (!atomic_load(&s_cat_busy) && !atomic_load(&s_cat_loading))
-        charm_catalog_refresh();
-    else for (int i = 0; i < s_catalog_n; i++) catalog_row_text(i);
+        catalog_refresh_rows(false); /* store already polled above */
+    else {
+        int cn = cat_count();
+        for (int i = 0; i < cn; i++) catalog_row_text(i);
+    }
 }
 lv_obj_t *charm_catalog_build(lv_obj_t *root)
 {
-    s_cat_status[0] = '\0';
+    cat_status_set("%s", "");
     s_cat_shown_status[0] = '\x01'; s_cat_shown_status[1] = '\0';
     lv_obj_t *grid = lv_obj_create(root);
     lv_obj_set_size(grid, 466, 466);
@@ -1179,12 +1533,22 @@ lv_obj_t *charm_catalog_build(lv_obj_t *root)
         muse_lang_montserrat(&lv_font_montserrat_16), 0);
     lv_obj_set_style_text_color(s_cat_status_lbl, lv_color_hex(0xf2e14e), 0);
     lv_obj_set_style_text_align(s_cat_status_lbl, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_set_width(s_cat_status_lbl, 360);
+    lv_label_set_long_mode(s_cat_status_lbl, LV_LABEL_LONG_DOT);
+    lv_obj_set_width(s_cat_status_lbl, 320);
     lv_obj_align(s_cat_status_lbl, LV_ALIGN_TOP_MID, 0, 360);
-    lv_label_set_text(s_cat_status_lbl, s_cat_status);
-    strlcpy(s_cat_shown_status, s_cat_status, sizeof(s_cat_shown_status));
+    {
+        char st[sizeof(s_cat_status)];
+        cat_status_copy(st, sizeof(st));
+        lv_label_set_text(s_cat_status_lbl, st);
+        strlcpy(s_cat_shown_status, st, sizeof(s_cat_shown_status));
+    }
     charm_catalog_refresh();   /* installed state even before fetch lands */
     catalog_kick_load();       /* dynamic manifest, anti-cache */
     return grid;
 }
-const char *charm_catalog_status(void) { return s_cat_status; }
+const char *charm_catalog_status(void)
+{
+    static char snapshot[sizeof(s_cat_status)];
+    cat_status_copy(snapshot, sizeof(snapshot));
+    return snapshot;
+}

@@ -14,7 +14,7 @@ enum { ST_READY, ST_PLAY, ST_OVER };
 typedef struct { float x, gap_y; int32_t scored, alive; } pipe_t;
 
 static int32_t canvas, S, speaker;
-static int32_t state, score, best, best_buf, load_op;
+static int32_t state, score, best, best_buf, load_op, loaded;
 static float by, vy;                   /* centro do pássaro */
 static float speed, spawn_in, scroll;
 static int32_t last_ms, over_at, flap_at, dead_spin;
@@ -54,10 +54,11 @@ static float gap_h(void)
 
 static void save_best(void)
 {
-    if (score > best) {
-        best = score;
+    if (score > best) best = score;
+    /* Antes do load terminar, guardar pisaria o recorde guardado com
+     * um valor ainda sem o merge: fica só em memória até ao EV_DONE. */
+    if (loaded && best > 0)
         state_save("best", &best, sizeof best);
-    }
 }
 
 static void new_game(void)
@@ -300,18 +301,14 @@ GADGET_EXPORT(on_start) void on_start(void)
 {
     ui_set(UI_ROOT, P_BG_COLOR, COL_BG);
     S = screen_min();
-    canvas = ui_create(W_CANVAS, UI_ROOT);
-    ui_set(canvas, P_WIDTH, S);
-    ui_set(canvas, P_HEIGHT, S);
-    ui_set(canvas, P_CLICKABLE, 0);
-    ui_set(canvas, P_SCROLLABLE, 0);
-    ui_align(canvas, ALIGN_CENTER, 0, 0);
+    canvas = make_canvas(S, S);
     speaker = dev_find(DEV_SPEAKER);
     by = (float)S * 0.46f;
     state = ST_READY;
     flap_at = 0;
     last_ms = sys_millis();
     load_op = state_load("best", &best_buf, sizeof best_buf);
+    if (load_op < 0) loaded = 1;
     draw(last_ms);
 }
 
@@ -329,9 +326,12 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
         } else {
             flap();
         }
-    } else if (type == EV_DONE && a == load_op &&
-               b >= (int32_t)sizeof best_buf) {
-        if (best_buf > best) best = best_buf;
+    } else if (type == EV_DONE && a == load_op) {
+        loaded = 1;
+        if (b >= (int32_t)sizeof best_buf && best_buf > best)
+            best = best_buf;
+        if (best > 0 && (b < (int32_t)sizeof best_buf || best > best_buf))
+            state_save("best", &best, sizeof best);
     }
     (void)a;
 }
@@ -342,7 +342,11 @@ GADGET_EXPORT(on_frame) void on_frame(int32_t now_ms)
     last_ms = now_ms;
     if (dt < 0) dt = 0;
     if (dt > 100) dt = 100;
-    update(dt, now_ms);
+    while (dt > 0) {  /* substeps anti-tunneling nos canos */
+        int32_t step = dt > 16 ? 16 : dt;
+        update(step, now_ms);
+        dt -= step;
+    }
     draw(now_ms);
 }
 
