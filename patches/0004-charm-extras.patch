@@ -729,7 +729,7 @@ diff --git a/esp32/components/muse/muse_voice.c b/esp32/components/muse/muse_voi
 index 421666cd..42022c41 100644
 --- a/esp32/components/muse/muse_voice.c
 +++ b/esp32/components/muse/muse_voice.c
-@@ -33,6 +33,7 @@
+@@ -39,5 +39,6 @@
  #include "muse_chat.h"
  #include "muse_input.h"
 +#include "muse_lang.h"
