@@ -107,7 +107,7 @@ grep -q '^+.*buf = muse_apps_alloc' "$REPO_DIR/patches/0017-canvas-scaled-buffer
 # --- catalogo dinamico: apps fora do firmware (2026-12-30) ---
 grep -q 'charm_apps_wasm' "$REPO_DIR/overlay/esp32/main/charm_extras.c" "$REPO_DIR/scripts/apply-overlay.sh" && err "apps embutidas no firmware" || ok "firmware sem apps embutidas"
 grep -q 'catalog-manifest.json?t=' "$REPO_DIR/overlay/esp32/main/charm_extras.c" && ok "catalogo online anti-cache" || err "catalogo sem manifesto anti-cache"
-grep -q 'mbedtls_sha256' "$REPO_DIR/overlay/esp32/main/charm_extras.c" && ok "wasm verificado por sha256" || err "wasm sem verificacao sha256"
+grep -q 'mbedtls_md' "$REPO_DIR/overlay/esp32/main/charm_extras.c" && ok "wasm verificado por sha256" || err "wasm sem verificacao sha256"
 python3 - "$REPO_DIR" <<'PYEOF' && ok "manifesto catalogo hashes conferem" || err "manifesto catalogo desatualizado (gen-catalog-manifest.py)"
 import base64, hashlib, json, pathlib, sys
 root = pathlib.Path(sys.argv[1])

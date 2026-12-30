@@ -704,7 +704,7 @@ void charm_drawer_icon(lv_obj_t *btn, int mode, uint32_t color)
 #include "esp_crt_bundle.h"
 #include "esp_http_client.h"
 #include "esp_heap_caps.h"
-#include "mbedtls/sha256.h"
+#include "mbedtls/md.h"
 #include "mbedtls/base64.h"
 #define CATALOG_MAX 40
 #define CATALOG_BASE "https://raw.githubusercontent.com/Mafarricos/muse-charm-diy/main/"
@@ -839,8 +839,9 @@ static void catalog_load_task(void *arg)
                 json_field(obj, "sha256", e->sha256, sizeof(e->sha256))) {
                 if (!json_field(obj, "name_en", e->name_en, sizeof(e->name_en)))
                     strlcpy(e->name_en, e->name, sizeof(e->name_en));
-                if (!json_field(obj, "version", e->version, sizeof(e->version)))
-                    snprintf(e->version, sizeof(e->version), "%.8s", e->sha256);
+                if (!json_field(obj, "version", e->version, sizeof(e->version))) {
+                    memcpy(e->version, e->sha256, 8); e->version[8] = 0;
+                }
                 const char *b = strstr(obj, "\"bytes\":");
                 e->bytes = b ? (uint32_t)strtoul(b + 8, NULL, 10) : 0;
                 n++;
@@ -899,7 +900,7 @@ static void catalog_install_task(void *arg)
     bool ok = false;
     if (buf && len == s_catalog[i].bytes) {
         uint8_t digest[32]; char hex[65];
-        mbedtls_sha256(buf, len, digest, 0);
+        mbedtls_md(mbedtls_md_info_from_type(MBEDTLS_MD_SHA256), buf, len, digest);
         for (int k = 0; k < 32; k++) snprintf(hex + k * 2, 3, "%02x", digest[k]);
         if (!strcmp(hex, s_catalog[i].sha256)) {
             charm_origin_t o = { .from = 2 };
