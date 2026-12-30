@@ -57,6 +57,7 @@ typedef struct {
     SemaphoreHandle_t lock;
     TaskHandle_t task;
     uint8_t *ring;
+    size_t ring_size; /* 16K, or 8K/4K when PSRAM is fragmented after an app */
     size_t head; /* next byte to read */
     size_t tail; /* next byte to write */
     size_t used;
@@ -88,13 +89,13 @@ static void lifecycle_unlock(void)
 
 static size_t ring_write_locked(const uint8_t *data, size_t len)
 {
-    size_t space = RING_SIZE - s_tts.used;
+    size_t space = s_tts.ring_size - s_tts.used;
     if (len > space) len = space;
-    size_t first = RING_SIZE - s_tts.tail;
+    size_t first = s_tts.ring_size - s_tts.tail;
     if (first > len) first = len;
     memcpy(s_tts.ring + s_tts.tail, data, first);
     if (len > first) memcpy(s_tts.ring, data + first, len - first);
-    s_tts.tail = (s_tts.tail + len) % RING_SIZE;
+    s_tts.tail = (s_tts.tail + len) % s_tts.ring_size;
     s_tts.used += len;
     if (len) s_tts.any_audio = true;
     return len;
@@ -173,7 +174,8 @@ static bool fetch_chunk(const char *chunk, size_t chunk_len, uint32_t generation
     }
     (void)content_length;
 
-    uint8_t *buf = malloc(HTTP_READ_CHUNK);
+    uint8_t *buf = heap_caps_malloc(HTTP_READ_CHUNK, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!buf) buf = malloc(HTTP_READ_CHUNK);
     if (!buf) goto out;
     ok = true;
     for (;;) {
@@ -197,7 +199,7 @@ static bool fetch_chunk(const char *chunk, size_t chunk_len, uint32_t generation
             break;
         }
     }
-    free(buf);
+    heap_caps_free(buf);
 out:
     esp_http_client_close(http);
     esp_http_client_cleanup(http);
@@ -288,11 +290,11 @@ static size_t tts_read(uint8_t *buf, size_t len)
     xSemaphoreTake(s_tts.lock, portMAX_DELAY);
     if (!s_tts.ring) { xSemaphoreGive(s_tts.lock); return 0; }
     if (len > s_tts.used) len = s_tts.used;
-    size_t first = RING_SIZE - s_tts.head;
+    size_t first = s_tts.ring_size - s_tts.head;
     if (first > len) first = len;
     memcpy(buf, s_tts.ring + s_tts.head, first);
     if (len > first) memcpy(buf + first, s_tts.ring, len - first);
-    s_tts.head = (s_tts.head + len) % RING_SIZE;
+    s_tts.head = (s_tts.head + len) % s_tts.ring_size;
     s_tts.used -= len;
     xSemaphoreGive(s_tts.lock);
     return len;
@@ -335,14 +337,35 @@ static bool ensure_resources_locked(void)
     if (!s_tts.lock) s_tts.lock = xSemaphoreCreateMutex();
     if (!s_tts.lock) return false;
     if (!s_tts.ring) {
-        s_tts.ring = heap_caps_malloc(RING_SIZE,
-                                      MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-        if (!s_tts.ring)
-            s_tts.ring = heap_caps_malloc(RING_SIZE, MALLOC_CAP_8BIT);
+        /* After a WASM app, PSRAM is fragmented and the avatar has
+         * re-taken its buffers: a flat 16K realloc can fail and the
+         * reply goes silent (board 2026-12-30, app -> push-to-talk
+         * text only). Shrink the ring, and free avatar buffers to
+         * make room before giving up; avatar re-syncs later. */
+        static const size_t sizes[] = { RING_SIZE, 8 * 1024, 4 * 1024 };
+        for (int pass = 0; pass < 2 && !s_tts.ring; pass++) {
+            for (size_t i = 0; i < sizeof(sizes) / sizeof(sizes[0]); i++) {
+                s_tts.ring = heap_caps_malloc(sizes[i],
+                                              MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+                if (s_tts.ring) { s_tts.ring_size = sizes[i]; break; }
+            }
+            if (!s_tts.ring && pass == 0) {
+                extern bool muse_avatar_motion_frees(size_t);
+                muse_avatar_motion_frees(128 * 1024);
+            }
+        }
         if (!s_tts.ring) {
-            ESP_LOGE(TAG, "no memory for TTS ring; replies stay text-only");
+            s_tts.ring = heap_caps_malloc(4 * 1024, MALLOC_CAP_8BIT);
+            if (s_tts.ring) s_tts.ring_size = 4 * 1024;
+        }
+        if (!s_tts.ring) {
+            ESP_LOGE(TAG, "no memory for TTS ring (psram %uK blk %uK); replies stay text-only",
+                     (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024),
+                     (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM) / 1024));
             return false;
         }
+        ESP_LOGI(TAG, "TTS ring %uK psram %uK", (unsigned)(s_tts.ring_size / 1024),
+                 (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024));
         xSemaphoreTake(s_tts.lock, portMAX_DELAY);
         s_tts.head = s_tts.tail = s_tts.used = 0;
         s_tts.any_audio = false;
@@ -406,7 +429,7 @@ void google_tts_release(void)
         return;
     }
     xSemaphoreTake(s_tts.lock, portMAX_DELAY);
-    free(s_tts.ring); s_tts.ring = NULL; /* freed with the lock held */
+    heap_caps_free(s_tts.ring); s_tts.ring = NULL; s_tts.ring_size = 0; /* freed with the lock held */
     free(s_tts.text); s_tts.text = NULL;
     s_tts.used = s_tts.head = s_tts.tail = 0;
     s_tts.any_audio = false;

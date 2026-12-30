@@ -282,6 +282,8 @@ grep -Eq '^[0-9]{4}\.[0-9]{2}\.[0-9]{2}-[0-9a-f]{7}$' "$REPO_DIR/FIRMWARE_VERSIO
 grep -q 'atomic_flag_test_and_set.*{ }' "$REPO_DIR/overlay/esp32/main/charm_extras.c" && err "spinlock sem yield em charm_extras" || ok "spinlocks charm_extras com yield"
 grep -q 'MUSE_CHAT_REACHABLE' "$REPO_DIR/overlay/esp32/main/charm_ota.c" && ok "auto-check OTA espera sessao online" || err "auto-check OTA compete com sessao no arranque"
 
+grep -q 'ring_size' "$REPO_DIR/overlay/esp32/main/google_tts.c" && grep -q 'muse_avatar_motion_frees(128' "$REPO_DIR/overlay/esp32/main/google_tts.c" && ok "TTS ring resiliente pos-app (8K/4K + avatar frees)" || err "TTS ring 16K flat pode falhar pos-app"
+
 warn "runtime nao provado: heap/PSRAM/fragmentacao, TLS/OTA/catalogo reais, stacks, fps -- so a placa"
 if [ "$fail" = 0 ]; then
   echo "VALIDATE PASS (estatico apenas: sem regressao conhecida; NAO prova heap/OTA na placa)"
