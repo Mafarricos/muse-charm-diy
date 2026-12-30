@@ -207,6 +207,9 @@ for text,px,y in [("Pensa numa pergunta...",16,0.84),("Abana ou toca outra vez",
     est=len(text)*px*0.52
     assert est<=chord,(text,est,chord)
 PYEOF
+# Lingua: menu principal construido 1x no boot ficava na lingua anterior
+# ate reiniciar (submenus/apps mudavam, placa 2026-12-30). Rebuild no tick.
+grep -rq '0020-lang-rebuild-home' "$REPO_DIR/scripts/apply-overlay.sh" && grep -q 's_lang_rebuild = true' "$REPO_DIR/patches/0020-lang-rebuild-home.patch" && grep -q 'lang_rebuild_pages' "$REPO_DIR/patches/0020-lang-rebuild-home.patch" && grep -q 'build_home(s_tile)' "$REPO_DIR/patches/0020-lang-rebuild-home.patch" && ok "troca de lingua reconstrói menu principal sem reiniciar" || err "menu principal fica na lingua anterior"
 [ "$fail" = 0 ] && echo "VALIDATE PASS heap/OTA/sessao" || echo "VALIDATE FAIL -- nao publicar" >&2
 exit "$fail"
 

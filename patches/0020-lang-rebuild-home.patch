@@ -1,0 +1,57 @@
+diff --git a/esp32/components/muse/muse_settings_ui.c b/esp32/components/muse/muse_settings_ui.c
+--- a/esp32/components/muse/muse_settings_ui.c
++++ b/esp32/components/muse/muse_settings_ui.c
+@@ -328,12 +328,14 @@
+ int charm_ota_install_secs(void); const char *charm_ota_target(void); const char *charm_ota_error(void);
+ int charm_ota_progress_pct(void);
+ static lv_obj_t *s_home_lang;
++static bool s_lang_rebuild;   /* muse-charm-diy: home is built once, rebuild it on language change */
+ static void set_text(lv_obj_t *l, const char *text);
+ static void on_lang_row(lv_event_t *e)
+ {
+     (void)e;
+     muse_lang_cycle();
+     set_text(s_home_lang, muse_lang_code());
++    s_lang_rebuild = true;   /* applied in the tick, not inside this row's event */
+ }
+ bool charm_pref_get(const char *key);
+ void charm_pref_set(const char *key, bool on);
+@@ -4670,9 +4672,38 @@
+ #endif
+ #endif
+ 
++/* muse-charm-diy: sub-pages are built on open (new language by
++ * themselves) and apps read the language at launch, but Settings home
++ * is built once at boot and kept: without this it stayed in the old
++ * language until restart. Rebuild home and the page on show. */
++static void lang_rebuild_pages(void)
++{
++    if (!s_lang_rebuild) return;
++    s_lang_rebuild = false;
++    if (!s_tile || !s_home) return;
++    const page_t *cur = s_page;
++    lv_obj_t *old_home = s_home;
++    lv_obj_t *old_cur = cur ? *cur->obj : NULL;
++    if (old_cur && old_cur != old_home) drop(old_cur);
++    s_home_wifi = s_home_muse = s_home_ble_sw = s_home_sound = NULL;
++    s_home_sleep = s_home_battery = s_about = s_home_talk = NULL;
++    s_home_about = s_home_power = s_home_dev = s_home_pass = NULL;
++    s_home_pass_val = s_home_restart = s_home_face = NULL;
++    build_home(s_tile);   /* new home, hidden by page() */
++    if (cur && old_cur && old_cur != old_home) {
++        cur->build(s_tile);
++        show(*cur->obj);
++        s_page = cur;
++    } else {
++        show(s_home);
++    }
++    drop(old_home);
++}
++
+ void muse_settings_ui_tick(bool visible)
+ {
+     static bool was_visible;
++    if (visible) lang_rebuild_pages();
+ #if LV_USE_SNAPSHOT
+     if (visible) {
+         bench_open_pending();
