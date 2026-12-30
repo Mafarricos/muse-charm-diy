@@ -735,26 +735,39 @@ static atomic_bool s_cat_busy;
 static atomic_bool s_cat_loading;
 static bool s_cat_installed[CATALOG_MAX];
 static bool s_cat_update[CATALOG_MAX];
-static void catalog_cache_load(void)
+/* Re-read the store; true when installed/update flags changed.
+ * install_bytes/remove are ASYNC (queued in the SDK store task), so
+ * the row must follow the store, not the tap: on b9c034d the status
+ * said "instalada" but the row stayed "Por instalar" until a second
+ * tap reinstalled, because tick only refreshed on status change and
+ * consumed it while busy was still true. */
+static bool catalog_cache_load(void)
 {
     static charm_app_entry_t list[CATALOG_MAX];
     int n = muse_apps_store_list(list, CATALOG_MAX);
+    bool changed = false;
     for (int i = 0; i < s_catalog_n; i++) {
-        s_cat_installed[i] = false; s_cat_update[i] = false;
+        bool inst = false, upd = false;
         for (int j = 0; j < n; j++)
             if (!strcmp(list[j].id, s_catalog[i].id)) {
-                s_cat_installed[i] = true;
-                s_cat_update[i] = strcmp(list[j].sha256, s_catalog[i].sha256) != 0;
+                inst = true;
+                upd = strcmp(list[j].sha256, s_catalog[i].sha256) != 0;
             }
+        if (inst != s_cat_installed[i] || upd != s_cat_update[i]) {
+            s_cat_installed[i] = inst; s_cat_update[i] = upd;
+            changed = true;
+        }
     }
+    return changed;
 }
+static atomic_bool s_cat_dirty; /* install/remove finished: redraw rows */
 static void catalog_row_text(int i)
 {
     if (!s_cat_rows[i] || i >= s_catalog_n) return;
     bool busy = atomic_load(&s_cat_busy) && atomic_load(&s_cat_busy_idx) == i;
     const char *st = busy ? cat_tr("Working...", "A trabalhar...")
         : s_cat_update[i] ? cat_tr("Update available - tap updates, hold removes",
-                                   "Atualizacao disponivel - tocar atualiza, segurar remove")
+                                   "Atualização disponível - tocar atualiza, segurar remove")
         : s_cat_installed[i] ? cat_tr("Installed - tap opens, hold removes",
                                       "Instalada - tocar abre, segurar remove")
         : cat_tr("Not installed - tap installs", "Por instalar - tocar instala");
@@ -948,10 +961,10 @@ static void catalog_load_task(void *arg)
     if (n > 0) {
         s_catalog_n = n;
         snprintf(s_cat_status, sizeof(s_cat_status),
-                 cat_tr("Catalog: %d apps", "Catalogo: %d apps"), n);
+                 cat_tr("Catalog: %d apps", "Catálogo: %d apps"), n);
     } else {
         snprintf(s_cat_status, sizeof(s_cat_status), "%s: %s",
-                 cat_tr("Catalog error", "Erro catalogo"),
+                 cat_tr("Catalog error", "Erro catálogo"),
                  s_cat_fetch_err[0] ? s_cat_fetch_err : "parse 0 apps");
     }
     atomic_store(&s_cat_loading, false);
@@ -961,7 +974,7 @@ static void catalog_kick_load(void)
 {
     if (atomic_exchange(&s_cat_loading, true)) return;
     snprintf(s_cat_status, sizeof(s_cat_status), "%s",
-             cat_tr("Loading catalog...", "A carregar catalogo..."));
+             cat_tr("Loading catalog...", "A carregar catálogo..."));
     /* PSRAM stack: loading writes no flash; an 8 KB internal stack
      * beside the session starved the TLS fetch on b9c034d. */
     if (xTaskCreateWithCaps(catalog_load_task, "cat_load", 8192, NULL, 3,
@@ -1005,7 +1018,25 @@ static void catalog_install_task(void *arg)
             charm_origin_t o = { .from = 2 };
             ok = muse_apps_store_install_bytes(&o, s_catalog[i].id,
                                                s_catalog[i].name, "", "", buf, len);
-            if (ok) buf = NULL;
+            if (ok) {
+                buf = NULL; /* store owns it now */
+                /* Queued is not installed: wait until the store lists
+                 * this id with the manifest sha (install or update). */
+                ok = false;
+                for (int wait = 0; wait < 75 && !ok; wait++) {
+                    static charm_app_entry_t list[CATALOG_MAX];
+                    int n = muse_apps_store_list(list, CATALOG_MAX);
+                    for (int j = 0; j < n; j++)
+                        if (!strcmp(list[j].id, s_catalog[i].id) &&
+                            !strcmp(list[j].sha256, s_catalog[i].sha256))
+                            ok = true;
+                    if (!ok) vTaskDelay(pdMS_TO_TICKS(200));
+                }
+                if (!ok)
+                    snprintf(s_cat_status, sizeof(s_cat_status), "%s",
+                             cat_tr("Error: store did not confirm",
+                                    "Erro: loja não confirmou"));
+            }
         } else {
             snprintf(s_cat_status, sizeof(s_cat_status), "%s",
                      cat_tr("Error: hash mismatch", "Erro: hash nao confere"));
@@ -1018,6 +1049,7 @@ static void catalog_install_task(void *arg)
     if (buf) heap_caps_free(buf);
     atomic_store(&s_cat_busy_idx, -1);
     atomic_store(&s_cat_busy, false);
+    atomic_store(&s_cat_dirty, true); /* tick redraws the row at once */
     vTaskDelete(NULL);
 }
 static void catalog_remove_cb(lv_event_t *e)
@@ -1029,6 +1061,7 @@ static void catalog_remove_cb(lv_event_t *e)
     snprintf(s_cat_status, sizeof(s_cat_status), ok
         ? cat_tr("%s removed", "%s removida")
         : cat_tr("Error removing %s", "Erro a remover %s"), cat_name(i));
+    atomic_store(&s_cat_dirty, true);
     charm_catalog_refresh();
 }
 static void catalog_row_cb(lv_event_t *e)
@@ -1068,7 +1101,10 @@ static void catalog_row_cb(lv_event_t *e)
 void charm_catalog_tick(void)
 {
     if (!s_cat_status_lbl) return;
-    if (!strcmp(s_cat_shown_status, s_cat_status)) return;
+    bool dirty = atomic_exchange(&s_cat_dirty, false);
+    bool store_changed = s_catalog_n > 0 && catalog_cache_load();
+    if (!dirty && !store_changed &&
+        !strcmp(s_cat_shown_status, s_cat_status)) return;
     strlcpy(s_cat_shown_status, s_cat_status, sizeof(s_cat_shown_status));
     lv_label_set_text(s_cat_status_lbl, s_cat_status);
     if (!atomic_load(&s_cat_busy) && !atomic_load(&s_cat_loading))

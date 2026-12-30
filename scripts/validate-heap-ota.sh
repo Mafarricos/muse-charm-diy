@@ -161,6 +161,31 @@ for a in m["apps"]:
     assert a["b64"] == f"apps/wasm-b64/{a['id']}.b64", a
     assert (root/a["b64"]).stat().st_size > 0, a["b64"]
 PYEOF
+# Install assincrono: linha segue a loja (dirty+cache), sem 2o toque.
+grep -q 's_cat_dirty' "$REPO_DIR/overlay/esp32/main/charm_extras.c" && grep -q 'loja não confirmou' "$REPO_DIR/overlay/esp32/main/charm_extras.c" && ok "install refresh pos-loja sem 2o toque" || err "install sem refresh pos-loja"
+# Tofu PT: apps via muse_lang_montserrat (fallback muse_font_pt) e
+# strings PT so com glifos cobertos (ASCII + PT + grau + reticencias).
+grep -rq '0018-apps-pt-font' "$REPO_DIR/scripts/apply-overlay.sh" && grep -q 'muse_lang_montserrat(&lv_font_montserrat_14)' "$REPO_DIR/patches/0018-apps-pt-font.patch" && ok "apps fonte PT fallback" || err "apps sem fonte PT"
+python3 - "$REPO_DIR" <<'PYEOF' && ok "strings PT sem tofu (glifos cobertos)" || err "strings PT com glifos sem fonte"
+import json, pathlib, sys
+root=pathlib.Path(sys.argv[1])
+covered=set(range(0x20,0x7f))|{0xb0,0x2026}
+for lo,hi in [(0xc0,0xc3),(0xc7,0xc7),(0xc9,0xca),(0xcd,0xcd),(0xd3,0xd5),(0xda,0xda),(0xdc,0xdc),(0xe0,0xe3),(0xe7,0xe7),(0xe9,0xea),(0xed,0xed),(0xf3,0xf5),(0xfa,0xfa),(0xfc,0xfc)]:
+    covered.update(range(lo,hi+1))
+bad={}
+for line in (root/"apps/i18n/pt-PT.txt").read_text().splitlines():
+    if "\t" in line:
+        for c in line.split("\t",1)[1]:
+            if ord(c) not in covered: bad[c]=line
+m=json.loads((root/"apps/catalog-manifest.json").read_text())
+for a in m["apps"]:
+    for c in a["name"]:
+        if ord(c) not in covered: bad[c]=a["name"]
+assert not bad, bad
+# Simon: as strings reportadas existem e estao cobertas
+pt=(root/"apps/i18n/pt-PT.txt").read_text()
+assert "recomeçar" in pt and "Nível" in pt
+PYEOF
 [ "$fail" = 0 ] && echo "VALIDATE PASS heap/OTA/sessao" || echo "VALIDATE FAIL -- nao publicar" >&2
 exit "$fail"
 

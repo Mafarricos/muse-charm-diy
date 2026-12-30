@@ -1,0 +1,66 @@
+diff --git a/esp32/components/muse_apps/muse_apps_ui.c b/esp32/components/muse_apps/muse_apps_ui.c
+index 59427dec..06d4102b 100644
+--- a/esp32/components/muse_apps/muse_apps_ui.c
++++ b/esp32/components/muse_apps/muse_apps_ui.c
+@@ -37,6 +37,7 @@
+ #include "lvgl.h"
+ #include "muse_app_view.h"
+ #include "muse_apps_priv.h"
++#include "muse_lang.h"
+ #include "muse_apps_ui_priv.h"
+ #include "muse_link.h"
+ #include "src/core/lv_obj_private.h"         /* an object's style list, for STYLES_PER_OBJECT */
+@@ -272,17 +273,24 @@ void muse_apps_ui_pixels_give(uint32_t n)
+ 
+ const lv_font_t *muse_apps_ui_font(int32_t id)
+ {
++    /* muse-charm-diy: LVGL Montserrat is ASCII+symbols only, so app
++     * labels/canvas text in PT drew tofu boxes for c-cedilla/i-acute
++     * etc. (Simon "recomecar"/"Nivel" on board, 2026-12-30). Route
++     * through muse_lang_montserrat, which attaches the PT letters
++     * font (muse_font_pt_<px>: a/e/i/o/u accents, a/o tilde, c
++     * cedilla, u umlaut) as fallback, like Settings/catalog already
++     * do. FONT_48 stays digits-only by design. */
+     switch (id) {
+     case GADGET_FONT_DEFAULT:
+-    case GADGET_FONT_14: return &lv_font_montserrat_14;
++    case GADGET_FONT_14: return muse_lang_montserrat(&lv_font_montserrat_14);
+ #if LV_FONT_MONTSERRAT_16
+-    case GADGET_FONT_16: return &lv_font_montserrat_16;
++    case GADGET_FONT_16: return muse_lang_montserrat(&lv_font_montserrat_16);
+ #endif
+ #if LV_FONT_MONTSERRAT_20
+-    case GADGET_FONT_20: return &lv_font_montserrat_20;
++    case GADGET_FONT_20: return muse_lang_montserrat(&lv_font_montserrat_20);
+ #endif
+ #if LV_FONT_MONTSERRAT_28
+-    case GADGET_FONT_28: return &lv_font_montserrat_28;
++    case GADGET_FONT_28: return muse_lang_montserrat(&lv_font_montserrat_28);
+ #endif
+ #if LV_FONT_MONTSERRAT_48
+     case GADGET_FONT_48: return &lv_font_montserrat_48;
+--- a/esp32/components/muse_apps/muse_apps_canvas.c
++++ b/esp32/components/muse_apps/muse_apps_canvas.c
+@@ -27,6 +27,7 @@
+ #include "esp_log.h"
+ #include "lvgl.h"
+ #include "muse_apps_priv.h"
++#include "muse_lang.h"
+ #include "muse_apps_ui_priv.h"
+ 
+ #define MAX_SIDE 4096   /* a canvas's width or height, before the pixel limit */
+@@ -512,11 +513,10 @@
+         return muse_apps_ui_font(font);
+     }
+     int32_t target = sx(c, px[font]);
+-#if LV_FONT_MONTSERRAT_10
+-    if (target <= 11) return &lv_font_montserrat_10;
+-#endif
++    /* PT letters exist from 12px up (muse_font_pt_12); 10px has no
++     * accented glyphs, so scaled canvas text floors at 12. */
+ #if LV_FONT_MONTSERRAT_12
+-    if (target <= 13) return &lv_font_montserrat_12;
++    if (target <= 13) return muse_lang_montserrat(&lv_font_montserrat_12);
+ #endif
+     if (target <= 15) return muse_apps_ui_font(GADGET_FONT_14);
+     if (target <= 18) return muse_apps_ui_font(GADGET_FONT_16);

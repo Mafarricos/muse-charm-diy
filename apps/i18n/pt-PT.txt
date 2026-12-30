@@ -3,14 +3,14 @@
   Best 	  Recorde 
   Streak 	  Sequência 
  beats	 tempos
- beats — tap	 tempos — toque
+ beats - tap	 tempos - toque
  day	 dia
  days	 dias
- g · slide to adjust	 g · desliza p/ ajustar
- ms — tap to retry	 ms — toque para repetir
+ g - slide to adjust	 g - desliza p/ ajustar
+ ms - tap to retry	 ms - toque para repetir
  points	 pontos
- pts · streak 	 pts · sequência 
- · tap clears	 · toque limpa
+ pts - streak 	 pts - sequência 
+ - tap clears	 - toque limpa
 /7 in range	/7 no alcance
 2048! Keep going	2048! Continua
 777! You won +	777! Ganhaste +
@@ -38,7 +38,7 @@ Call	Telefonar
 Cannot predict now	Não consigo prever
 Chicken	Frango
 Clean	Limpar
-Coin — tap or shake	Moeda — toque ou abane
+Coin - tap or shake	Moeda - toque ou abane
 Concentrate and ask again	Concentra-te e pergunta outra vez
 Crash!	Bateu!
 Credits 	Créditos 
@@ -46,7 +46,7 @@ Credits reset. Tap to spin	Créditos repostos. Toque para girar
 Cycles: 	Ciclos: 
 Cycles: 0	Ciclos: 0
 Decision	Decisão
-Dice — tap or shake	Dado — toque ou abane
+Dice - tap or shake	Dado - toque ou abane
 Dirty	Sujo
 Dishes	Loiça
 Distance 	Distância 
@@ -69,7 +69,7 @@ Hold	Segura
 Hold 1 s to clear	Segurar 1 s limpa
 Hunger	Fome
 Hungry	Com fome
-Interrupted — tap to resume	Interrompido — toque para retomar
+Interrupted - tap to resume	Interrompido - toque para retomar
 It is very likely	É muito provável
 Just for fun: no GPS	Brincadeira: sem GPS
 Laundry	Roupa
@@ -83,8 +83,8 @@ Long tap: change set	Toque longo: mudar conjunto
 Lunch	Almoço
 Lv 	Nv 
 Missed! Tap to restart	Falhaste! Toque para recomeçar
-Morse · Key	Morse · Chave
-Morse · Listen	Morse · Ouvir
+Morse - Key	Morse - Chave
+Morse - Listen	Morse - Ouvir
 Most likely	Provavelmente
 My reply is no	A minha resposta é não
 Needs you!	Precisa de ti!
@@ -110,7 +110,7 @@ Pasta	Massa
 Pause	Pausa
 Pause to decode...	Pausa para descodificar...
 Paused	Em pausa
-Paused — tap to resume	Pausa — toque para retomar
+Paused - tap to resume	Pausa - toque para retomar
 Peak 	Pico 
 Pink	Rosa
 Pizza	Pizza
@@ -128,7 +128,7 @@ Score 	Pontos
 Seismograph	Sismógrafo
 Shake or tap	Abana ou toca
 Shake or tap again	Abana ou toca outra vez
-Short tap = dot · long = dash	Toque curto = ponto · longo = traço
+Short tap = dot - long = dash	Toque curto = ponto - longo = traço
 Sides move, centre rotates. Drag moves/drops; swipe down 	Lados move, centro roda. Arrastar move/desce; deslizar baixo 
 Signs point to no	Os sinais dizem que não
 Signs point to yes	Os sinais dizem que sim
@@ -155,11 +155,11 @@ Tap to retry	Toca para repetir
 Tap to run	Toca para correr
 Tap to spin	Toque para girar
 Tap to start	Toque para começar
-Tap “New”	Toca em «Novo»
-Tap: colour · Long tap: level	Toque: cor · Toque longo: nível
+Tap “New”	Toca em "Novo"
+Tap: colour - Long tap: level	Toque: cor - Toque longo: nível
 Tap: pattern	Toque: padrão
 Tap: pause	Toque: pausa
-Tap: type · drag: volume · long: pause	Toque: tipo · arrastar: volume · longo: pausa
+Tap: type - drag: volume - long: pause	Toque: tipo - arrastar: volume - longo: pausa
 Targets 	Alvos 
 Tasks	Tarefas
 Think of a question…	Pensa numa pergunta…
