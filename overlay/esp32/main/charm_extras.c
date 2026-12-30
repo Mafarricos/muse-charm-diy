@@ -230,7 +230,7 @@ static void timer_fire(void)
     atomic_store(&s_timer_min, 0);
     muse_state_set_asleep(false);
     muse_state_poke();
-    muse_state_set_caption("%s", "Time is up");
+    muse_state_set_caption("%s", muse_lang_menu("Time is up"));
     { extern void charm_pattern(int); charm_pattern(2); }
 }
 
@@ -383,7 +383,7 @@ void charm_ota_exclusive(void)
 #if CONFIG_MUSE_VIDEO
     { extern void muse_video_close(void); muse_video_close(); }
 #endif
-    muse_state_set_caption("%s", "Updating...");
+    muse_state_set_caption("%s", muse_lang_menu("Updating..."));
     muse_state_poke();
     vTaskDelay(pdMS_TO_TICKS(500)); /* let closes actually free */
     charm_log("OTA pronto heap %uK blk %uK",
@@ -416,7 +416,7 @@ void charm_pattern(int kind) /* 1 message, 2 alarm/timer, 3 call/find */
 }
 void charm_find_start(void)
 {
-    muse_state_set_caption("%s", "Find my Charm");
+    muse_state_set_caption("%s", muse_lang_menu("Find my Charm"));
     charm_pattern(3);
 }
 const char *charm_diag_label(void)

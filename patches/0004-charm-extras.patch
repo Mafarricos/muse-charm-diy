@@ -768,7 +768,7 @@ index 421666cd..42022c41 100644
 +        /* Silence only: discard discreetly, send nothing. */
 +        ESP_LOGI(TAG, "empty recording discarded (peak %d)", st.peak);
 +        drop_rec();
-+        muse_state_set_caption("%s", "Didn't catch that");
++        muse_state_set_caption("%s", muse_lang_menu("Didn't catch that"));
 +        if (cap) strlcpy(why, "Didn't catch that", cap);
 +        *held = 0;
 +        return false;

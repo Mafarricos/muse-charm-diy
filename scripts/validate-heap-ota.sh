@@ -289,6 +289,11 @@ grep -q 'MUSE_CHAT_REACHABLE' "$REPO_DIR/overlay/esp32/main/charm_ota.c" && ok "
 
 grep -q 'ring_size' "$REPO_DIR/overlay/esp32/main/google_tts.c" && grep -q 'muse_avatar_motion_frees(128' "$REPO_DIR/overlay/esp32/main/google_tts.c" && ok "TTS ring resiliente pos-app (8K/4K + avatar frees)" || err "TTS ring 16K flat pode falhar pos-app"
 
+# Legendas hardcoded nao passam pelo i18n: Updating... ficou em ingles
+# com PT ativo (placa 2026-12-30), apesar de "Updating" traduzido.
+grep -RInE 'muse_state_set_caption\("%s", "' "$REPO_DIR/overlay" "$REPO_DIR/patches" >/dev/null && err "legenda hardcoded sem i18n" || ok "legendas via i18n"
+grep -q 'muse_lang_menu("Updating...")' "$REPO_DIR/overlay/esp32/main/charm_extras.c" && grep -q '^"Updating\.\.\."\t"A atualizar\.\.\."$' "$REPO_DIR/i18n/pt-PT.txt" && ok "Updating... traduzido PT-PT" || err "Updating... sem traducao PT-PT"
+
 warn "runtime nao provado: heap/PSRAM/fragmentacao, TLS/OTA/catalogo reais, stacks, fps -- so a placa"
 if [ "$fail" = 0 ]; then
   echo "VALIDATE PASS (estatico apenas: sem regressao conhecida; NAO prova heap/OTA na placa)"
