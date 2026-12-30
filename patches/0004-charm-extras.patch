@@ -729,7 +729,14 @@ diff --git a/esp32/components/muse/muse_voice.c b/esp32/components/muse/muse_voi
 index 421666cd..42022c41 100644
 --- a/esp32/components/muse/muse_voice.c
 +++ b/esp32/components/muse/muse_voice.c
-@@ -1223,6 +1223,7 @@ static bool s_capture_failed;
+@@ -33,6 +33,7 @@
+ #include "muse_chat.h"
+ #include "muse_input.h"
++#include "muse_lang.h"
+ #include "muse_passcode.h"
+ #include "muse_mem.h"
+ #if CONFIG_MUSE_PHOTO_NOTES
+@@ -1223,6 +1224,7 @@ static bool s_capture_failed;
   * kept note to fall back on (why says what failed). There is no start chirp:
   * anything played now would land on top of the first words.
   */
