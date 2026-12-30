@@ -538,14 +538,15 @@ static void wifi_scan_task(void *arg)
             if (esp_wifi_scan_start(&cfg, true) == ESP_OK) {
                 uint16_t num = 0;
                 esp_wifi_scan_get_ap_num(&num);
-                static wifi_ap_record_t recs[32];
+                wifi_ap_record_t *recs = heap_caps_malloc(
+                    sizeof(wifi_ap_record_t) * 32, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
                 static wifi_ap_t aps[WIFI_SCAN_MAX];
                 static uint8_t ch_count[14];
                 memset(ch_count, 0, sizeof(ch_count));
                 memset(aps, 0, sizeof(aps));
                 uint16_t want = num > 32 ? 32 : num;
                 int n = 0;
-                if (want && esp_wifi_scan_get_ap_records(&want, recs) == ESP_OK) {
+                if (recs && want && esp_wifi_scan_get_ap_records(&want, recs) == ESP_OK) {
                     for (int i = 0; i < want; i++) {
                         if (recs[i].primary >= 1 && recs[i].primary <= 13)
                             ch_count[recs[i].primary]++;
@@ -591,6 +592,7 @@ static void wifi_scan_task(void *arg)
                     s_wifi_n = n;
                     wifi_unlock();
                 }
+                heap_caps_free(recs);
             }
             ESP_LOGI(TAG, "wifi_scan stack high-water %u",
                      (unsigned)uxTaskGetStackHighWaterMark(NULL));
@@ -839,7 +841,18 @@ typedef struct { char id[32]; char name[48]; char name_en[48];
  * through s_cat_lock and readers work on snapshots, never on the live
  * arrays. The lock is only held for copies/snprintf, never across
  * network, store or LVGL calls. */
-static cat_entry_t s_catalog[CATALOG_MAX];
+/* PSRAM (alocado no 1o uso), nao BSS: 8,6KB internos permanentes.
+ * Base heap 33K de 847339b (RX5+mboxes32+stacks PSRAM) mantem-se na
+ * config e ate reduziu mais; o que comeu o heap foi BSS novo do
+ * catalogo. Objetivo: >=33K em uso (ordem Carlos 2026-12-30). */
+static cat_entry_t *s_catalog;
+static bool catalog_table_ensure(void)
+{
+    if (!s_catalog)
+        s_catalog = heap_caps_calloc(CATALOG_MAX, sizeof(cat_entry_t),
+                                     MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    return s_catalog != NULL;
+}
 static int s_catalog_n;
 static unsigned s_catalog_gen; /* bumped on each publish */
 static bool s_cat_installed[CATALOG_MAX];
@@ -886,7 +899,7 @@ static int cat_count(void)
 static bool cat_snapshot(int i, cat_entry_t *out, bool *inst, bool *upd)
 {
     cat_lock();
-    bool ok = i >= 0 && i < s_catalog_n;
+    bool ok = s_catalog && i >= 0 && i < s_catalog_n;
     if (ok) {
         *out = s_catalog[i];
         if (inst) *inst = s_cat_installed[i];
@@ -1017,7 +1030,7 @@ static bool catalog_cache_load(void)
     cat_lock();
     int cn = s_catalog_n;
     unsigned gen = s_catalog_gen;
-    memcpy(snap, s_catalog, sizeof(cat_entry_t) * (size_t)cn);
+    if (s_catalog) memcpy(snap, s_catalog, sizeof(cat_entry_t) * (size_t)cn); else cn = 0;
     cat_unlock();
     int n = muse_apps_store_list(list, CATALOG_MAX);
     if (n < 0) n = 0;
@@ -1251,7 +1264,7 @@ static void catalog_load_task(void *arg)
         }
         heap_caps_free(buf);
     }
-    if (n > 0) {
+    if (n > 0 && catalog_table_ensure()) {
         cat_lock();
         memcpy(s_catalog, tmp, sizeof(cat_entry_t) * (size_t)n);
         s_catalog_n = n;

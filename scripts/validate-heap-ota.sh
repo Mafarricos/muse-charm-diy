@@ -305,3 +305,6 @@ grep -Eq 'static (cat_entry_t|charm_app_entry_t) (snap|tmp|list)\[CATALOG_MAX\]'
   || ok "tabelas catalogo fora do BSS interno"
 grep -q 'sizeof(cat_entry_t) \* CATALOG_MAX, MALLOC_CAP_SPIRAM' "$EXT" \
   && ok "tabelas catalogo em PSRAM" || err "tabelas catalogo sem PSRAM"
+grep -Eq 'static cat_entry_t s_catalog\[CATALOG_MAX\]|static wifi_ap_record_t recs\[32\]' "$EXT" \
+  && err "s_catalog/recs em BSS interno (base 33K 847339b)" \
+  || ok "s_catalog/recs fora do BSS interno (base 33K)"
