@@ -23,6 +23,19 @@ index dc35414e..7da9f604 100644
      return *out ? 1 : 0;
  }
  #if CONFIG_MUSE_AVATAR_WHITE_MATTE
+diff --git a/esp32/main/avatar_sync.c b/esp32/main/avatar_sync.c
+--- a/esp32/main/avatar_sync.c
++++ b/esp32/main/avatar_sync.c
+@@ -651,6 +651,9 @@ static bool cache_load(void) {
+     int slot = cache_loadable(&h, &pixels, &newest);
+     if (slot < 0) return false;
+     s_cache_newest = newest;
++    /* muse-charm-diy: a cached still over the 192 cap (older firmware)
++     * would bypass it and starve WASM apps; refetch and decode capped. */
++    if (h.width > 192 || h.height > 192) { muse_webp_free(pixels); return false; }
+     avatar_cache_identity_read(CACHE_META, &h);
+     image_t *image = new_image(pixels, h.width, h.height, content_epoch);
+     if (!image) return false;
 diff --git a/esp32/main/avatar_webp.c b/esp32/main/avatar_webp.c
 index c9aa43b1..d2ad6fb3 100644
 --- a/esp32/main/avatar_webp.c
