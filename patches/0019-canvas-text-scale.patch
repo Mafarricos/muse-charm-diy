@@ -12,7 +12,7 @@ diff --git a/esp32/components/muse_apps/muse_apps_canvas.c b/esp32/components/mu
          muse_apps_free(c);
      }
  }
-@@ -525,6 +525,99 @@
+@@ -525,6 +526,99 @@
      return muse_apps_ui_font(GADGET_FONT_48);
  }
  
@@ -112,7 +112,7 @@ diff --git a/esp32/components/muse_apps/muse_apps_canvas.c b/esp32/components/mu
  int32_t gadget_cv_text(wasm_exec_env_t env, int32_t canvas, int32_t x, int32_t y, int32_t w, int32_t font,
                         int32_t color, int32_t align, const char *text)
  {
-@@ -539,9 +615,34 @@
+@@ -539,9 +633,34 @@
          return GADGET_ERR_ARG;
      }
      w = clamp(w, 1, 32767);

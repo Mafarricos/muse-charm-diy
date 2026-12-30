@@ -41,8 +41,9 @@ index 59427dec..06d4102b 100644
      case GADGET_FONT_48: return &lv_font_montserrat_48;
 --- a/esp32/components/muse_apps/muse_apps_canvas.c
 +++ b/esp32/components/muse_apps/muse_apps_canvas.c
-@@ -27,6 +27,7 @@
+@@ -27,7 +27,8 @@
  #include "esp_log.h"
+ #include <stdatomic.h>
  #include "lvgl.h"
  #include "muse_apps_priv.h"
 +#include "muse_lang.h"
