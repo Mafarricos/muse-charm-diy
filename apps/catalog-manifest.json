@@ -8,7 +8,8 @@
    "version": "76ef72d4",
    "sha256": "76ef72d49334d4be772bfed9334993803095ff2cf7426dcc56b403b58f3c2f10",
    "bytes": 12597,
-   "wasm": "apps/pomodoro.wasm"
+   "wasm": "apps/pomodoro.wasm",
+   "b64": "apps/wasm-b64/pomodoro.b64"
   },
   {
    "id": "nivel-bolha",
@@ -17,7 +18,8 @@
    "version": "9746c197",
    "sha256": "9746c19730a84834ca594d27784107d581d284f13bf26d74a4c2c67bc0f49b01",
    "bytes": 12133,
-   "wasm": "apps/nivel-bolha.wasm"
+   "wasm": "apps/nivel-bolha.wasm",
+   "b64": "apps/wasm-b64/nivel-bolha.b64"
   },
   {
    "id": "dados-moeda",
@@ -26,7 +28,8 @@
    "version": "41b85876",
    "sha256": "41b858767985ed287424fdb639a8e120024b2a20a6ab89115b7780cb6646b483",
    "bytes": 11301,
-   "wasm": "apps/dados-moeda.wasm"
+   "wasm": "apps/dados-moeda.wasm",
+   "b64": "apps/wasm-b64/dados-moeda.b64"
   },
   {
    "id": "cronometro",
@@ -35,7 +38,8 @@
    "version": "cab1b5ab",
    "sha256": "cab1b5ab2f7d4612d41d6828c5d4efce601c49fc6da5e6e2168ef43371e2b439",
    "bytes": 13116,
-   "wasm": "apps/cronometro.wasm"
+   "wasm": "apps/cronometro.wasm",
+   "b64": "apps/wasm-b64/cronometro.b64"
   },
   {
    "id": "metronomo",
@@ -44,7 +48,8 @@
    "version": "37418277",
    "sha256": "37418277f998e697ba0ce34eb00ce15e0e588d0092091a8f0e5bcc1abe5cf083",
    "bytes": 11148,
-   "wasm": "apps/metronomo.wasm"
+   "wasm": "apps/metronomo.wasm",
+   "b64": "apps/wasm-b64/metronomo.b64"
   },
   {
    "id": "simon",
@@ -53,7 +58,8 @@
    "version": "5bdb33a8",
    "sha256": "5bdb33a8544df5f5dbf4bfcdd404ab8156c7b261fd75c68cf21fdae93adb8a87",
    "bytes": 13088,
-   "wasm": "apps/simon.wasm"
+   "wasm": "apps/simon.wasm",
+   "b64": "apps/wasm-b64/simon.b64"
   },
   {
    "id": "reflexos",
@@ -62,7 +68,8 @@
    "version": "684e174e",
    "sha256": "684e174e19930e9c48976f6cbdda7df1a76b7c068b84b73763bccb2540a5ac4f",
    "bytes": 11778,
-   "wasm": "apps/reflexos.wasm"
+   "wasm": "apps/reflexos.wasm",
+   "b64": "apps/wasm-b64/reflexos.b64"
   },
   {
    "id": "snow-globe",
@@ -71,7 +78,8 @@
    "version": "d4637842",
    "sha256": "d4637842ecd9fcb0c474b4ccca420aebea42fdb03220113d83a50e1bb66f61ee",
    "bytes": 12655,
-   "wasm": "apps/snow-globe.wasm"
+   "wasm": "apps/snow-globe.wasm",
+   "b64": "apps/wasm-b64/snow-globe.b64"
   },
   {
    "id": "tamagotchi",
@@ -80,7 +88,8 @@
    "version": "24d5419c",
    "sha256": "24d5419cc78b0ed0c270e64ddb0c92d41b89af13a06ed8544bccb4e4ca35365c",
    "bytes": 20304,
-   "wasm": "apps/tamagotchi.wasm"
+   "wasm": "apps/tamagotchi.wasm",
+   "b64": "apps/wasm-b64/tamagotchi.b64"
   },
   {
    "id": "radar-dragonball",
@@ -89,7 +98,8 @@
    "version": "94fbb146",
    "sha256": "94fbb146be2561d3b69b4a8584e4d9a80604eca7a38d00ab078b6857fdcb865d",
    "bytes": 15121,
-   "wasm": "apps/radar-dragonball.wasm"
+   "wasm": "apps/radar-dragonball.wasm",
+   "b64": "apps/wasm-b64/radar-dragonball.b64"
   },
   {
    "id": "slot-machine",
@@ -98,7 +108,8 @@
    "version": "20402b78",
    "sha256": "20402b78c398628085d25f558e2ea8cffcb8cef3d5fbf3ae1d7422b4ab99339d",
    "bytes": 19215,
-   "wasm": "apps/slot-machine.wasm"
+   "wasm": "apps/slot-machine.wasm",
+   "b64": "apps/wasm-b64/slot-machine.b64"
   },
   {
    "id": "gyre",
@@ -107,7 +118,8 @@
    "version": "e5d5b2c6",
    "sha256": "e5d5b2c6581fba1956c755009579cf5fea369969a2ba2987a7fc48feb618dccf",
    "bytes": 23161,
-   "wasm": "apps/gyre.wasm"
+   "wasm": "apps/gyre.wasm",
+   "b64": "apps/wasm-b64/gyre.b64"
   },
   {
    "id": "runner",
@@ -116,7 +128,8 @@
    "version": "51343818",
    "sha256": "51343818e49e5d061cd89dda870de566c0a280d9ad02f3ffb67f9ea2292d144b",
    "bytes": 18560,
-   "wasm": "apps/runner.wasm"
+   "wasm": "apps/runner.wasm",
+   "b64": "apps/wasm-b64/runner.b64"
   },
   {
    "id": "flappy",
@@ -125,7 +138,8 @@
    "version": "d4242ef8",
    "sha256": "d4242ef8ef36448b5f52a12fabeadd0f0c5410088cc7df90b7e5ca8ea745c4e7",
    "bytes": 16503,
-   "wasm": "apps/flappy.wasm"
+   "wasm": "apps/flappy.wasm",
+   "b64": "apps/wasm-b64/flappy.b64"
   },
   {
    "id": "equilibrio",
@@ -134,7 +148,8 @@
    "version": "58083364",
    "sha256": "580833649d25ee4792f44b2d4a58251d1ec75ccc61aee59eb9e46681929e1dfb",
    "bytes": 18307,
-   "wasm": "apps/equilibrio.wasm"
+   "wasm": "apps/equilibrio.wasm",
+   "b64": "apps/wasm-b64/equilibrio.b64"
   },
   {
    "id": "snake",
@@ -143,7 +158,8 @@
    "version": "858deec8",
    "sha256": "858deec8d82c540d4fd09452b0c0b682daf2b21d530d6fabd7e125576b8d433b",
    "bytes": 14818,
-   "wasm": "apps/snake.wasm"
+   "wasm": "apps/snake.wasm",
+   "b64": "apps/wasm-b64/snake.b64"
   },
   {
    "id": "pong",
@@ -152,7 +168,8 @@
    "version": "ec5f7110",
    "sha256": "ec5f7110738bca841565b38ec76f0bb6edb4e9997557263451640f99b27a911c",
    "bytes": 14435,
-   "wasm": "apps/pong.wasm"
+   "wasm": "apps/pong.wasm",
+   "b64": "apps/wasm-b64/pong.b64"
   },
   {
    "id": "invaders",
@@ -161,7 +178,8 @@
    "version": "7bdb1238",
    "sha256": "7bdb12380835e9572a15c74596f072e4abbf3c74371d80d1678b5c9c82a7eac7",
    "bytes": 20298,
-   "wasm": "apps/invaders.wasm"
+   "wasm": "apps/invaders.wasm",
+   "b64": "apps/wasm-b64/invaders.b64"
   },
   {
    "id": "jogo-2048",
@@ -170,7 +188,8 @@
    "version": "5d6247c8",
    "sha256": "5d6247c8c0b7f22133cde9fa288fe749dc4852cb79961b27284340e420dd1590",
    "bytes": 17360,
-   "wasm": "apps/jogo-2048.wasm"
+   "wasm": "apps/jogo-2048.wasm",
+   "b64": "apps/wasm-b64/jogo-2048.b64"
   },
   {
    "id": "tetris",
@@ -179,7 +198,8 @@
    "version": "3949fcab",
    "sha256": "3949fcab31ab48fa506788fe2796a37819c742817015e128fd21c9bf938038dd",
    "bytes": 22401,
-   "wasm": "apps/tetris.wasm"
+   "wasm": "apps/tetris.wasm",
+   "b64": "apps/wasm-b64/tetris.b64"
   },
   {
    "id": "ruido",
@@ -188,7 +208,8 @@
    "version": "2cd01665",
    "sha256": "2cd01665c96535dc7dcbb127200e2b8f4d9b6692d954c65e7c03a8ec16973858",
    "bytes": 18213,
-   "wasm": "apps/ruido.wasm"
+   "wasm": "apps/ruido.wasm",
+   "b64": "apps/wasm-b64/ruido.b64"
   },
   {
    "id": "respirar",
@@ -197,7 +218,8 @@
    "version": "ca062375",
    "sha256": "ca062375ebbcb46e357a656dfba4b94cff8d1f51d941d7c041367dd3b4aa99e8",
    "bytes": 12447,
-   "wasm": "apps/respirar.wasm"
+   "wasm": "apps/respirar.wasm",
+   "b64": "apps/wasm-b64/respirar.b64"
   },
   {
    "id": "passos",
@@ -206,7 +228,8 @@
    "version": "fde86d98",
    "sha256": "fde86d986b5365a96159b4f12a89f24396cee8432b35985b4d7dc7b7f676daa1",
    "bytes": 14486,
-   "wasm": "apps/passos.wasm"
+   "wasm": "apps/passos.wasm",
+   "b64": "apps/wasm-b64/passos.b64"
   },
   {
    "id": "bola-magica",
@@ -215,7 +238,8 @@
    "version": "32b2509d",
    "sha256": "32b2509dc371162b79a25d93be0d80d7f09789d6356e2ccdb9dc8c15d1700afd",
    "bytes": 11548,
-   "wasm": "apps/bola-magica.wasm"
+   "wasm": "apps/bola-magica.wasm",
+   "b64": "apps/wasm-b64/bola-magica.b64"
   },
   {
    "id": "tabata",
@@ -224,7 +248,8 @@
    "version": "ad9faebb",
    "sha256": "ad9faebb2cac3fbc3fd339891094a5b84dd4024dd41e3cf63434813d63f26f02",
    "bytes": 16620,
-   "wasm": "apps/tabata.wasm"
+   "wasm": "apps/tabata.wasm",
+   "b64": "apps/wasm-b64/tabata.b64"
   },
   {
    "id": "morse",
@@ -233,7 +258,8 @@
    "version": "d348f308",
    "sha256": "d348f30853148012f301763c08bb0d289d88cbbbaed283a171559549c86963aa",
    "bytes": 18457,
-   "wasm": "apps/morse.wasm"
+   "wasm": "apps/morse.wasm",
+   "b64": "apps/wasm-b64/morse.b64"
   },
   {
    "id": "sismografo",
@@ -242,7 +268,8 @@
    "version": "8a129c78",
    "sha256": "8a129c788215df585b0590e2417c33402faf8d2ae04f3985815280189aa0596b",
    "bytes": 15807,
-   "wasm": "apps/sismografo.wasm"
+   "wasm": "apps/sismografo.wasm",
+   "b64": "apps/wasm-b64/sismografo.b64"
   },
   {
    "id": "lanterna",
@@ -251,7 +278,8 @@
    "version": "bb0b763a",
    "sha256": "bb0b763a738613fc8d746715b8fc21e554f85d74ee9290eb7a5132c767fa0bbc",
    "bytes": 10724,
-   "wasm": "apps/lanterna.wasm"
+   "wasm": "apps/lanterna.wasm",
+   "b64": "apps/wasm-b64/lanterna.b64"
   },
   {
    "id": "roda-decisoes",
@@ -260,7 +288,8 @@
    "version": "ee4f6eed",
    "sha256": "ee4f6eed2c8f56b83b49e3e84ebb040d764d1009b7e53f5904b44c1f0c541076",
    "bytes": 15268,
-   "wasm": "apps/roda-decisoes.wasm"
+   "wasm": "apps/roda-decisoes.wasm",
+   "b64": "apps/wasm-b64/roda-decisoes.b64"
   }
  ]
 }

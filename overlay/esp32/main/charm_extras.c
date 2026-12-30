@@ -704,6 +704,7 @@ void charm_drawer_icon(lv_obj_t *btn, int mode, uint32_t color)
 #include "esp_http_client.h"
 #include "esp_heap_caps.h"
 #include "mbedtls/sha256.h"
+#include "mbedtls/base64.h"
 #define CATALOG_MAX 40
 #define CATALOG_BASE "https://raw.githubusercontent.com/Mafarricos/muse-charm-diy/main/"
 typedef struct { char id[32]; char name[48]; char sha256[65]; uint32_t bytes;
@@ -886,10 +887,19 @@ static void catalog_install_task(void *arg)
     int i = (int)(intptr_t)arg;
     s_cat_progress_idx = i;
     char url[224];
-    snprintf(url, sizeof(url), "%sapps/%s.wasm?t=%.8s",
+    snprintf(url, sizeof(url), "%sapps/wasm-b64/%s.b64?t=%.8s",
              CATALOG_BASE, s_catalog[i].id, s_catalog[i].sha256);
-    size_t len = 0;
-    uint8_t *buf = cat_fetch(url, 262144, &len, catalog_progress);
+    size_t blen = 0;
+    uint8_t *b64 = cat_fetch(url, 400000, &blen, catalog_progress);
+    uint8_t *buf = NULL; size_t len = 0;
+    if (b64) {
+        buf = heap_caps_malloc(s_catalog[i].bytes, MALLOC_CAP_SPIRAM);
+        if (!buf || mbedtls_base64_decode(buf, s_catalog[i].bytes, &len,
+                                          b64, blen) != 0) {
+            heap_caps_free(buf); buf = NULL; len = 0;
+        }
+        heap_caps_free(b64);
+    }
     bool ok = false;
     if (buf && len == s_catalog[i].bytes) {
         uint8_t digest[32]; char hex[65];
