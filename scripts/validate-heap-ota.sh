@@ -122,3 +122,4 @@ PYEOF
 exit "$fail"
 
 # catalogo dinamico 2026-12-30
+# run68 cancelado, retrigger
