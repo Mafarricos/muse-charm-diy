@@ -735,7 +735,6 @@ static atomic_bool s_cat_busy;
 static atomic_bool s_cat_loading;
 static bool s_cat_installed[CATALOG_MAX];
 static bool s_cat_update[CATALOG_MAX];
-static bool s_cat_cache_valid;
 static void catalog_cache_load(void)
 {
     static charm_app_entry_t list[CATALOG_MAX];
@@ -748,7 +747,6 @@ static void catalog_cache_load(void)
                 s_cat_update[i] = strcmp(list[j].sha256, s_catalog[i].sha256) != 0;
             }
     }
-    s_cat_cache_valid = true;
 }
 static void catalog_row_text(int i)
 {
@@ -830,7 +828,6 @@ static void catalog_load_task(void *arg)
         const char *p = (const char *)buf;
         while (n < CATALOG_MAX && (p = strstr(p, "\"id\":\"")) != NULL) {
             cat_entry_t *e = &s_catalog[n];
-            char bytes_s[16] = "";
             const char *next = strstr(p + 6, "\"id\":\"");
             /* fields of this object only: bound searches by next id */
             char obj[640];
@@ -846,7 +843,6 @@ static void catalog_load_task(void *arg)
                     snprintf(e->version, sizeof(e->version), "%.8s", e->sha256);
                 const char *b = strstr(obj, "\"bytes\":");
                 e->bytes = b ? (uint32_t)strtoul(b + 8, NULL, 10) : 0;
-                (void)bytes_s;
                 n++;
             }
             p += 6;
@@ -862,7 +858,6 @@ static void catalog_load_task(void *arg)
                  cat_tr("Error loading catalog (Wi-Fi?)",
                         "Erro a carregar catalogo (Wi-Fi?)"));
     }
-    s_cat_cache_valid = false;
     atomic_store(&s_cat_loading, false);
     vTaskDelete(NULL);
 }
@@ -921,7 +916,6 @@ static void catalog_install_task(void *arg)
             ? cat_tr("%s installed", "%s instalada")
             : cat_tr("Error installing %s", "Erro a instalar %s"), cat_name(i));
     if (buf) heap_caps_free(buf);
-    s_cat_cache_valid = false;
     atomic_store(&s_cat_busy_idx, -1);
     atomic_store(&s_cat_busy, false);
     vTaskDelete(NULL);
@@ -935,7 +929,6 @@ static void catalog_remove_cb(lv_event_t *e)
     snprintf(s_cat_status, sizeof(s_cat_status), ok
         ? cat_tr("%s removed", "%s removida")
         : cat_tr("Error removing %s", "Erro a remover %s"), cat_name(i));
-    s_cat_cache_valid = false;
     charm_catalog_refresh();
 }
 static void catalog_row_cb(lv_event_t *e)
