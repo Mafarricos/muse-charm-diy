@@ -109,12 +109,13 @@ grep -q 'charm_apps_wasm' "$REPO_DIR/overlay/esp32/main/charm_extras.c" "$REPO_D
 grep -q 'catalog-manifest.json?t=' "$REPO_DIR/overlay/esp32/main/charm_extras.c" && ok "catalogo online anti-cache" || err "catalogo sem manifesto anti-cache"
 grep -q 'mbedtls_sha256' "$REPO_DIR/overlay/esp32/main/charm_extras.c" && ok "wasm verificado por sha256" || err "wasm sem verificacao sha256"
 python3 - "$REPO_DIR" <<'PYEOF' && ok "manifesto catalogo hashes conferem" || err "manifesto catalogo desatualizado (gen-catalog-manifest.py)"
-import hashlib, json, pathlib, sys
+import base64, hashlib, json, pathlib, sys
 root = pathlib.Path(sys.argv[1])
 m = json.loads((root/"apps/catalog-manifest.json").read_text())
 assert len(m["apps"]) >= 29, len(m["apps"])
 for a in m["apps"]:
-    d = (root/a["wasm"]).read_bytes()
+    # .wasm is gitignored (absent in CI): verify the served base64 instead
+    d = base64.b64decode((root/a["b64"]).read_text())
     assert hashlib.sha256(d).hexdigest() == a["sha256"] and len(d) == a["bytes"], a["id"]
 PYEOF
 [ "$fail" = 0 ] && echo "VALIDATE PASS heap/OTA/sessao" || echo "VALIDATE FAIL -- nao publicar" >&2
