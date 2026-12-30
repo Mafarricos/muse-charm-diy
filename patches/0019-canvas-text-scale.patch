@@ -12,13 +12,13 @@ diff --git a/esp32/components/muse_apps/muse_apps_canvas.c b/esp32/components/mu
          muse_apps_free(c);
      }
  }
-@@ -525,6 +526,99 @@
+@@ -525,6 +526,116 @@
      return muse_apps_ui_font(GADGET_FONT_48);
  }
  
 +/* Scaled-canvas text at the VIRTUAL size: render the label at full
 + * size into a cached ARGB temp canvas, then scale-blit it into the
-+ * 160px buffer. Drawing directly with the smallest compiled font
++ * 320px buffer. Drawing directly with the smallest compiled font
 + * (12px) stretched x2.9 made FONT_14 text ~35px on screen and cut
 + * at the round edges ("abana ou toca" unreadable, Bola 8 on board
 + * 2026-12-30). Returns false to fall back to direct drawing.
@@ -88,8 +88,25 @@ diff --git a/esp32/components/muse_apps/muse_apps_canvas.c b/esp32/components/mu
 +            for (int32_t col = 0; col < dw; col++) {
 +                int32_t dcol = dx0 + col;
 +                if (dcol < 0 || dcol >= c->w) continue;
-+                int32_t scol = (int32_t)((int64_t)col * w / dw);
-+                lv_color32_t px = src[(size_t)srow * (size_t)w + scol];
++                /* Box-average the source block: point sampling at
++                 * 466->160 made 14px text ~5px and illegible on board;
++                 * with the 320px buffer + area average strokes survive. */
++                int32_t sx0 = (int32_t)((int64_t)col * w / dw);
++                int32_t sx1 = (int32_t)((int64_t)(col + 1) * w / dw);
++                if (sx1 <= sx0) sx1 = sx0 + 1;
++                uint32_t ar = 0, ag = 0, ab = 0, aa = 0, an = 0;
++                int32_t sy1 = srow + (int32_t)((int64_t)(row + 1) * size.y / dh) - srow_full;
++                if (sy1 <= srow) sy1 = srow + 1;
++                if (sy1 > bh) sy1 = bh;
++                for (int32_t sy2 = srow; sy2 < sy1; sy2++)
++                for (int32_t sx2 = sx0; sx2 < sx1 && sx2 < w; sx2++) {
++                    lv_color32_t q = src[(size_t)sy2 * (size_t)w + sx2];
++                    ar += (uint32_t)q.red * q.alpha; ag += (uint32_t)q.green * q.alpha;
++                    ab += (uint32_t)q.blue * q.alpha; aa += q.alpha; an++;
++                }
++                lv_color32_t px = {0};
++                if (aa) { px.red = ar / aa; px.green = ag / aa; px.blue = ab / aa; }
++                px.alpha = an ? aa / an : 0;
 +                uint32_t alpha = (uint32_t)px.alpha * c->opa / 255;
 +                if (!alpha) continue;
 +                uint16_t *dst = (uint16_t *)(c->buf + (size_t)drow * stride +
@@ -112,7 +129,7 @@ diff --git a/esp32/components/muse_apps/muse_apps_canvas.c b/esp32/components/mu
  int32_t gadget_cv_text(wasm_exec_env_t env, int32_t canvas, int32_t x, int32_t y, int32_t w, int32_t font,
                         int32_t color, int32_t align, const char *text)
  {
-@@ -539,9 +633,34 @@
+@@ -539,9 +650,34 @@
          return GADGET_ERR_ARG;
      }
      w = clamp(w, 1, 32767);

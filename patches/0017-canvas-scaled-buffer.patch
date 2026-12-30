@@ -14,7 +14,7 @@ index 6521a838..6993b851 100644
  #include "muse_apps_ui_priv.h"
  
  #define MAX_SIDE 4096   /* a canvas's width or height, before the pixel limit */
-+/* muse-charm-diy: cap the physical buffer at 160px/side (51K RGB565).
++/* muse-charm-diy: cap the physical buffer at 320px/side (200K RGB565).
 + * This board's WASM budget is ~192K with ~110-133K already used by the
 + * module/linear memory/stack, so a 466x466 canvas (434K) -- and even
 + * Tetris's 192x240 (92K) -- failed muse_apps_alloc silently: ui_set
@@ -28,15 +28,15 @@ index 6521a838..6993b851 100644
 + * launch) and the module/linear/stack already use ~110-133K, so even the
 + * 51K scaled buffer failed muse_apps_alloc on board (d385cd1, canvas
 + * still black) while ~67-76K PSRAM sat physically free during the app.
-+ * Bounded by the 160px cap, freed with the canvas, launch is exclusive. */
-+#define CANVAS_MAX_SIDE 160
++ * Bounded by the 320px cap, freed with the canvas, launch is exclusive. */
++#define CANVAS_MAX_SIDE 320
 +/* Aggregate cap for ALL host canvas buffers outside the app budget:
-+ * one full 160x160 RGB565 buffer is 51200 B, so 56 KiB allows that
++ * one full 320x320 RGB565 buffer is 204800 B, so 216 KiB allows that
 + * plus a small second canvas and nothing more. Known ceiling,
 + * checked failure (GADGET_ERR_NO_MEMORY + log), freed on canvas
 + * free. Scaled-text scratch (patch 0019) is separately capped at
 + * 64 KiB and freed when a canvas closes. */
-+#define CANVAS_HOST_MAX_BYTES (56 * 1024)
++#define CANVAS_HOST_MAX_BYTES (216 * 1024)
 +static atomic_uint s_canvas_host_bytes;
 +static bool canvas_host_reserve(uint32_t delta)
 +{

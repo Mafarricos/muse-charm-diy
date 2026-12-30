@@ -46,7 +46,7 @@ chk "4 catalogo ABI header+asserts" "_Static_assert" overlay/esp32/main/charm_ca
 chk "4 catalogo b64 in-place" "cat_b64_decode_inplace" $EXT
 chk "4 ABI copiado no apply-overlay" "charm_catalog_abi.h" scripts/apply-overlay.sh
 # 5 canvas budget
-chk "5 canvas teto agregado 56KiB" "CANVAS_HOST_MAX_BYTES (56" patches/0017-canvas-scaled-buffer.patch
+chk "5 canvas teto agregado 216KiB" "CANVAS_HOST_MAX_BYTES (216" patches/0017-canvas-scaled-buffer.patch
 chk "5 canvas falha verificada+log" "canvas host cap" patches/0017-canvas-scaled-buffer.patch
 # 6 medios
 chk "6 prefs cache RAM" "pref_cache_lookup" $EXT

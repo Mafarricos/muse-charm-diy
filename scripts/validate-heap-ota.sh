@@ -116,7 +116,8 @@ grep -q 'on_frame' "$REPO_DIR/apps/dados-moeda/app.c" && grep -q 'on_frame' "$RE
 grep -q 'google_tts_release' "$REPO_DIR/overlay/esp32/main/charm_extras.c" && grep -q 'muse_avatar_motion_frees' "$REPO_DIR/overlay/esp32/main/charm_extras.c" && ok "OTA liberta TTS/avatar" || err "OTA exclusivo nao liberta TTS/avatar"
 # --- canvas WASM escalado (2026-12-30: canvas 466=434K > budget 192K,
 # alocacao falhava em silencio, ecra preto; object apps funcionavam) ---
-grep -q 'CANVAS_MAX_SIDE 160' "$REPO_DIR/patches/0017-canvas-scaled-buffer.patch" && ok "canvas buffer <=160px (51K)" || err "canvas sem cap 160px (ecra preto)"
+grep -q 'CANVAS_MAX_SIDE 320' "$REPO_DIR/patches/0017-canvas-scaled-buffer.patch" && ok "canvas buffer <=320px (200K PSRAM, texto legivel)" || err "canvas sem cap 320px (ecra preto)"
+grep -q 'Box-average' "$REPO_DIR/patches/0019-canvas-text-scale.patch" && ok "texto canvas box-average (sem point-sample ilegivel)" || err "texto canvas point-sample (ilegivel 466->160)"
 grep -q 'LV_IMAGE_ALIGN_STRETCH' "$REPO_DIR/patches/0017-canvas-scaled-buffer.patch" && ok "canvas esticado ao tamanho virtual" || err "canvas sem stretch"
 grep -q 'charm_apps_exclusive' "$REPO_DIR/overlay/esp32/main/charm_extras.c" && grep -q 'charm_apps_exclusive' "$REPO_DIR/patches/0017-canvas-scaled-buffer.patch" && ok "launch WASM liberta TTS/avatar" || err "launch WASM sem exclusivo"
 grep -q 'CONFIG_LV_FONT_MONTSERRAT_10=y' "$REPO_DIR/overlay/esp32/devices/sdkconfig.muse-charm" && ok "fonte 10 canvas escalado" || err "sem fonte 10"
@@ -125,7 +126,7 @@ grep -q 'CONFIG_LV_FONT_MONTSERRAT_10=y' "$REPO_DIR/overlay/esp32/devices/sdkcon
 grep -rq '0017-canvas-scaled-buffer' "$REPO_DIR/scripts/apply-overlay.sh" && ok "patch 0017 no apply-overlay" || err "patch 0017 fora do apply-overlay"
 # d385cd1 continuou preto: budget arredonda a paginas 64K (128K) e
 # modulo/linear/stack usam ~110-133K, logo nem 51K cabiam no budget.
-# Buffer canvas e do host (PSRAM, cap 160), fora da contabilidade WASM.
+# Buffer canvas e do host (PSRAM, cap 320), fora da contabilidade WASM.
 grep -q 'heap_caps_aligned_alloc(8, (size_t)stride' "$REPO_DIR/patches/0017-canvas-scaled-buffer.patch" && ok "canvas buffer host fora do budget WASM" || err "canvas buffer cobrado ao budget (ecra preto d385cd1)"
 grep -q '^+.*buf = muse_apps_alloc' "$REPO_DIR/patches/0017-canvas-scaled-buffer.patch" && err "canvas volta a muse_apps_alloc" || ok "canvas sem muse_apps_alloc"
 [ "$(grep -c 'heap_caps_free(c->buf)' "$REPO_DIR/patches/0017-canvas-scaled-buffer.patch")" = 2 ] && ok "canvas buffer libertado resize+free" || err "canvas buffer sem free correspondente"
