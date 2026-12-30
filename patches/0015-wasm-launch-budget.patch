@@ -1,5 +1,5 @@
 diff --git a/esp32/components/muse_apps/muse_apps.c b/esp32/components/muse_apps/muse_apps.c
-index a43d9edf..9df78169 100644
+index a43d9edf..3988db3c 100644
 --- a/esp32/components/muse_apps/muse_apps.c
 +++ b/esp32/components/muse_apps/muse_apps.c
 @@ -60,8 +60,8 @@ static const char *TAG = "muse_apps";
@@ -13,11 +13,13 @@ index a43d9edf..9df78169 100644
  #define FETCH_TIMEOUT_MS 30000
  #define STOP_GRACE_MS 2000                  /* on_stop's saves may finish this long */
  #define WASM_STACK_BYTES (16 * 1024)        /* the app's operand and call stack */
-@@ -1319,7 +1319,7 @@ static void run_failed(const req_t *r, bool covered, const char *code, const cha
+@@ -1318,8 +1318,8 @@ static void run_failed(const req_t *r, bool covered, const char *code, const cha
+ {
      muse_apps_reply(&r->o, muse_apps_error(code, message));
      if (r->o.from == MUSE_APPS_FROM_LAUNCHER) {
-         char note[80];
+-        char note[80];
 -        snprintf(note, sizeof(note), "%s won't open", r->name[0] ? r->name : "That app");
++        char note[128];
 +        snprintf(note, sizeof(note), "%s won't open: %.40s", r->name[0] ? r->name : "That app", message); /* muse-charm-diy: show why */
          show_launcher(note);
      } else if (covered) {
