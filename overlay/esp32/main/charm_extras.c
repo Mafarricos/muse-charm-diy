@@ -317,6 +317,20 @@ void charm_ota_exclusive(void)
               (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024));
 }
 
+/* WASM app launch is exclusive too: free the TTS ring and avatar
+ * buffers before the budget is computed, so canvas apps get a budget
+ * that fits module+linear memory+scaled canvas (patch 0017). Without
+ * this, PSRAM free at launch varied 133-217K and the canvas buffer
+ * allocation failed silently -> black screen (2026-12-30). */
+void charm_apps_exclusive(void)
+{
+    { extern void google_tts_release(void); google_tts_release(); }
+    { extern bool muse_avatar_motion_frees(size_t);
+      muse_avatar_motion_frees(512 * 1024); }
+    charm_log("apps exclusivo psram %uK",
+              (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024));
+}
+
 /* ---------- sound/light patterns by origin (no vibration motor) ---------- */
 void charm_pattern(int kind) /* 1 message, 2 alarm/timer, 3 call/find */
 {

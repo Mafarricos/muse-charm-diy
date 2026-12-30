@@ -89,5 +89,14 @@ grep -q 'sys_timer(1, 1000, 1)' "$REPO_DIR/apps/pomodoro/app.c" && ok "Pomodoro 
 grep -q 'P_WIDTH, size' "$REPO_DIR/apps/tetris/app.c" && err "Tetris canvas ecrã inteiro (434K>budget)" || ok "Tetris canvas parcial"
 grep -q 'on_frame' "$REPO_DIR/apps/dados-moeda/app.c" && grep -q 'on_frame' "$REPO_DIR/apps/metronomo/app.c" && ok "dados/metronomo on_frame" || err "app sem on_frame (0 frames)"
 grep -q 'google_tts_release' "$REPO_DIR/overlay/esp32/main/charm_extras.c" && grep -q 'muse_avatar_motion_frees' "$REPO_DIR/overlay/esp32/main/charm_extras.c" && ok "OTA liberta TTS/avatar" || err "OTA exclusivo nao liberta TTS/avatar"
+# --- canvas WASM escalado (2026-12-30: canvas 466=434K > budget 192K,
+# alocacao falhava em silencio, ecra preto; object apps funcionavam) ---
+grep -q 'CANVAS_MAX_SIDE 160' "$REPO_DIR/patches/0017-canvas-scaled-buffer.patch" && ok "canvas buffer <=160px (51K)" || err "canvas sem cap 160px (ecra preto)"
+grep -q 'LV_IMAGE_ALIGN_STRETCH' "$REPO_DIR/patches/0017-canvas-scaled-buffer.patch" && ok "canvas esticado ao tamanho virtual" || err "canvas sem stretch"
+grep -q 'charm_apps_exclusive' "$REPO_DIR/overlay/esp32/main/charm_extras.c" && grep -q 'charm_apps_exclusive' "$REPO_DIR/patches/0017-canvas-scaled-buffer.patch" && ok "launch WASM liberta TTS/avatar" || err "launch WASM sem exclusivo"
+grep -q 'CONFIG_LV_FONT_MONTSERRAT_10=y' "$REPO_DIR/overlay/esp32/devices/sdkconfig.muse-charm" && ok "fonte 10 canvas escalado" || err "sem fonte 10"
+# nenhuma app canvas pode pedir buffer fisico >160: o cap e do host, mas
+# tetris/snow nao podem voltar a depender de canvas ecrã inteiro sem cap
+grep -rq '0017-canvas-scaled-buffer' "$REPO_DIR/scripts/apply-overlay.sh" && ok "patch 0017 no apply-overlay" || err "patch 0017 fora do apply-overlay"
 [ "$fail" = 0 ] && echo "VALIDATE PASS heap/OTA/sessao" || echo "VALIDATE FAIL -- nao publicar" >&2
 exit "$fail"

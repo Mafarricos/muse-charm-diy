@@ -1,0 +1,333 @@
+diff --git a/esp32/components/muse_apps/muse_apps_canvas.c b/esp32/components/muse_apps/muse_apps_canvas.c
+index 6521a838..3193a102 100644
+--- a/esp32/components/muse_apps/muse_apps_canvas.c
++++ b/esp32/components/muse_apps/muse_apps_canvas.c
+@@ -23,11 +23,22 @@
+ 
+ #include <string.h>
+ 
++#include "esp_log.h"
+ #include "lvgl.h"
+ #include "muse_apps_priv.h"
+ #include "muse_apps_ui_priv.h"
+ 
+ #define MAX_SIDE 4096   /* a canvas's width or height, before the pixel limit */
++/* muse-charm-diy: cap the physical buffer at 160px/side (51K RGB565).
++ * This board's WASM budget is ~192K with ~110-133K already used by the
++ * module/linear memory/stack, so a 466x466 canvas (434K) -- and even
++ * Tetris's 192x240 (92K) -- failed muse_apps_alloc silently: ui_set
++ * returned ERR_NO_MEMORY, apps ignored it, cv_* drew into no buffer and
++ * the screen stayed black (proven on board 2026-12-30; object/label
++ * apps worked, every canvas app was black). The app still sees its
++ * virtual size: coordinates are scaled into the small buffer here and
++ * LVGL stretches it back to the requested object size. */
++#define CANVAS_MAX_SIDE 160
+ 
+ typedef struct {
+     uint8_t *buf;          /* RGB565, or NULL until both sides are set */
+@@ -53,6 +64,34 @@ static canvas_t *canvas_ext(void **ext)
+ 
+ static int32_t resize(lv_obj_t *obj, canvas_t *c, int32_t w, int32_t h);
+ 
++/* Virtual (app) -> physical (buffer) coordinates. */
++static int32_t sx(const canvas_t *c, int32_t v)
++{
++    return c->want_w ? (int32_t)((int64_t)v * c->w / c->want_w) : v;
++}
++static int32_t sy(const canvas_t *c, int32_t v)
++{
++    return c->want_h ? (int32_t)((int64_t)v * c->h / c->want_h) : v;
++}
++static int32_t sw(const canvas_t *c, int32_t v)
++{
++    int32_t r = sx(c, v);
++    return r < 1 ? 1 : r;
++}
++static int32_t sh(const canvas_t *c, int32_t v)
++{
++    int32_t r = sy(c, v);
++    return r < 1 ? 1 : r;
++}
++static int32_t sradius(const canvas_t *c, int32_t v)
++{
++    if (v >= GADGET_RADIUS_CIRCLE) {
++        return v;
++    }
++    int32_t r = sx(c, v);
++    return r < 0 ? 0 : r;
++}
++
+ int32_t muse_apps_canvas_size(lv_obj_t *obj, void **ext, bool width, int32_t px)
+ {
+     if (px < 1 || px > MAX_SIDE) {
+@@ -74,33 +113,58 @@ int32_t muse_apps_canvas_resize(lv_obj_t *obj, void **ext, int32_t w, int32_t h)
+     return c ? resize(obj, c, w, h) : GADGET_ERR_NO_MEMORY;
+ }
+ 
+-/* The buffer for w x h, once both are known (0 until then). */
++/* The buffer for w x h, once both are known (0 until then). w/h are the
++ * virtual size the app asked for; the physical buffer is scaled down to
++ * CANVAS_MAX_SIDE (see above) and stretched back by LVGL. */
+ static int32_t resize(lv_obj_t *obj, canvas_t *c, int32_t w, int32_t h)
+ {
+-    if (!w || !h || (c->buf && w == c->w && h == c->h)) {
++    if (!w || !h) {
+         c->want_w = w;
+         c->want_h = h;
+         return 0;
+     }
+-    uint32_t was = c->buf ? (uint32_t)(c->w * c->h) : 0, now = (uint32_t)(w * h);
++    int32_t bw = w, bh = h;
++    int32_t longest = w > h ? w : h;
++    if (longest > CANVAS_MAX_SIDE) {
++        bw = w * CANVAS_MAX_SIDE / longest;
++        bh = h * CANVAS_MAX_SIDE / longest;
++        if (bw < 1) bw = 1;
++        if (bh < 1) bh = 1;
++    }
++    if (c->buf && bw == c->w && bh == c->h) {
++        c->want_w = w;
++        c->want_h = h;
++        lv_obj_set_size(obj, w, h);
++        lv_image_set_inner_align(obj, LV_IMAGE_ALIGN_STRETCH);
++        return 0;
++    }
++    uint32_t was = c->buf ? (uint32_t)(c->w * c->h) : 0, now = (uint32_t)(bw * bh);
+     muse_apps_ui_pixels_give(was);
+     if (!muse_apps_ui_pixels_take(now)) {
+         muse_apps_ui_pixels_take(was);
+         return GADGET_ERR_NO_MEMORY;
+     }
+-    uint32_t stride = lv_draw_buf_width_to_stride((uint32_t)w, LV_COLOR_FORMAT_RGB565);
+-    uint8_t *buf = muse_apps_alloc((size_t)stride * (size_t)h);
++    uint32_t stride = lv_draw_buf_width_to_stride((uint32_t)bw, LV_COLOR_FORMAT_RGB565);
++    uint8_t *buf = muse_apps_alloc((size_t)stride * (size_t)bh);
+     if (!buf) {
+         muse_apps_ui_pixels_give(now);
+         muse_apps_ui_pixels_take(was);
++        ESP_LOGW("muse_apps", "canvas %dx%d (buffer %dx%d) sem memoria no budget", (int)w, (int)h, (int)bw, (int)bh);
+         return GADGET_ERR_NO_MEMORY;
+     }
+-    memset(buf, 0, (size_t)stride * (size_t)h);   /* black; a resize starts again */
+-    lv_canvas_set_buffer(obj, buf, w, h, LV_COLOR_FORMAT_RGB565);
++    memset(buf, 0, (size_t)stride * (size_t)bh);   /* black; a resize starts again */
++    lv_canvas_set_buffer(obj, buf, bw, bh, LV_COLOR_FORMAT_RGB565);
++    lv_obj_set_size(obj, w, h);
++    lv_image_set_inner_align(obj, LV_IMAGE_ALIGN_STRETCH);
++    if (bw != w || bh != h) {
++        ESP_LOGI("muse_apps", "canvas %dx%d em buffer %dx%d (escalado)", (int)w, (int)h, (int)bw, (int)bh);
++    }
+     muse_apps_free(c->buf);
+     c->buf = buf;
+-    c->w = c->want_w = w;
+-    c->h = c->want_h = h;
++    c->w = bw;
++    c->h = bh;
++    c->want_w = w;
++    c->want_h = h;
+     return 0;
+ }
+ 
+@@ -210,7 +274,7 @@ static int32_t rect(int32_t canvas, int32_t x, int32_t y, int32_t w, int32_t h,
+     lv_canvas_init_layer(obj, &layer);
+     lv_draw_rect_dsc_t dsc;
+     lv_draw_rect_dsc_init(&dsc);
+-    dsc.radius = clamp(radius, 0, GADGET_RADIUS_CIRCLE);
++    dsc.radius = clamp(sradius(c, radius), 0, GADGET_RADIUS_CIRCLE);
+     if (fill) {
+         dsc.bg_color = rgb(color);
+         dsc.bg_opa = c->opa;
+@@ -218,11 +282,11 @@ static int32_t rect(int32_t canvas, int32_t x, int32_t y, int32_t w, int32_t h,
+         dsc.bg_opa = LV_OPA_TRANSP;
+         dsc.border_color = rgb(color);
+         dsc.border_opa = c->opa;
+-        dsc.border_width = clamp(width, 1, 32767);
++        dsc.border_width = clamp(sw(c, width), 1, 32767);
+         dsc.border_side = LV_BORDER_SIDE_FULL;
+     }
+-    int32_t x0 = C(x), y0 = C(y);
+-    lv_area_t a = {x0, y0, C(x0 + clamp(w, 1, 65534) - 1), C(y0 + clamp(h, 1, 65534) - 1)};
++    int32_t x0 = C(sx(c, x)), y0 = C(sy(c, y));
++    lv_area_t a = {x0, y0, C(x0 + sw(c, clamp(w, 1, 65534)) - 1), C(y0 + sh(c, clamp(h, 1, 65534)) - 1)};
+     lv_draw_rect(&layer, &dsc, &a);
+     lv_canvas_finish_layer(obj, &layer);
+     return 0;
+@@ -298,7 +362,7 @@ int32_t gadget_cv_rect_style(wasm_exec_env_t env, int32_t canvas, int32_t x, int
+         return 0;
+     }
+     /* Do not let a small canvas request a huge off-screen shadow. */
+-    if (w > c->w || h > c->h) {
++    if (w > c->want_w || h > c->want_h) {
+         return GADGET_ERR_ARG;
+     }
+     lv_draw_rect_dsc_t dsc;
+@@ -308,8 +372,8 @@ int32_t gadget_cv_rect_style(wasm_exec_env_t env, int32_t canvas, int32_t x, int
+         dsc.bg_grad.dir != LV_GRAD_DIR_VER) {
+         dsc.bg_grad.dir = LV_GRAD_DIR_NONE;
+     }
+-    dsc.radius = clamp(dsc.radius, 0, GADGET_RADIUS_CIRCLE);
+-    dsc.border_width = clamp(dsc.border_width, 0, 64);
++    dsc.radius = clamp(sradius(c, dsc.radius), 0, GADGET_RADIUS_CIRCLE);
++    dsc.border_width = dsc.border_width ? clamp(sw(c, dsc.border_width), 1, 64) : 0;
+     dsc.shadow_width = clamp(dsc.shadow_width, 0, 64);
+     dsc.shadow_spread = clamp(dsc.shadow_spread, 0, 64);   /* negative: LVGL inverts the shadow's core box and overruns its buffer */
+     dsc.shadow_offset_x = clamp(dsc.shadow_offset_x, -MAX_SIDE, MAX_SIDE);
+@@ -326,8 +390,8 @@ int32_t gadget_cv_rect_style(wasm_exec_env_t env, int32_t canvas, int32_t x, int
+     if (!opa) {
+         return 0;
+     }
+-    int32_t x0 = C(x), y0 = C(y);
+-    lv_area_t a = {x0, y0, C(x0 + w - 1), C(y0 + h - 1)};
++    int32_t x0 = C(sx(c, x)), y0 = C(sy(c, y));
++    lv_area_t a = {x0, y0, C(x0 + sw(c, w) - 1), C(y0 + sh(c, h) - 1)};
+     lv_layer_t layer;
+     lv_canvas_init_layer(obj, &layer);
+     lv_draw_rect(&layer, &dsc, &a);
+@@ -351,11 +415,11 @@ int32_t gadget_cv_line(wasm_exec_env_t env, int32_t canvas, int32_t x1, int32_t
+     lv_canvas_init_layer(obj, &layer);
+     lv_draw_line_dsc_t dsc;
+     lv_draw_line_dsc_init(&dsc);
+-    dsc.p1.x = C(x1);
+-    dsc.p1.y = C(y1);
+-    dsc.p2.x = C(x2);
+-    dsc.p2.y = C(y2);
+-    dsc.width = clamp(width, 1, 1000);
++    dsc.p1.x = C(sx(c, x1));
++    dsc.p1.y = C(sy(c, y1));
++    dsc.p2.x = C(sx(c, x2));
++    dsc.p2.y = C(sy(c, y2));
++    dsc.width = clamp(sw(c, width), 1, 1000);
+     dsc.color = rgb(color);
+     dsc.opa = c->opa;
+     dsc.round_start = 1;
+@@ -381,10 +445,10 @@ int32_t gadget_cv_arc(wasm_exec_env_t env, int32_t canvas, int32_t cx, int32_t c
+     lv_canvas_init_layer(obj, &layer);
+     lv_draw_arc_dsc_t dsc;
+     lv_draw_arc_dsc_init(&dsc);
+-    dsc.center.x = C(cx);
+-    dsc.center.y = C(cy);
+-    dsc.radius = (uint16_t)clamp(r, 1, 32767);
+-    dsc.width = clamp(width, 1, r);
++    dsc.center.x = C(sx(c, cx));
++    dsc.center.y = C(sy(c, cy));
++    dsc.radius = (uint16_t)clamp(sw(c, r), 1, 32767);
++    dsc.width = clamp(sw(c, width), 1, sw(c, r));
+     /* Degrees clockwise from 3 o'clock, as LVGL's. */
+     int32_t from = ((start % 360) + 360) % 360, to = ((end % 360) + 360) % 360;
+     if (from == to && start != end) {
+@@ -415,12 +479,12 @@ int32_t gadget_cv_triangle(wasm_exec_env_t env, int32_t canvas, int32_t x1, int3
+     lv_canvas_init_layer(obj, &layer);
+     lv_draw_triangle_dsc_t dsc;
+     lv_draw_triangle_dsc_init(&dsc);
+-    dsc.p[0].x = C(x1);
+-    dsc.p[0].y = C(y1);
+-    dsc.p[1].x = C(x2);
+-    dsc.p[1].y = C(y2);
+-    dsc.p[2].x = C(x3);
+-    dsc.p[2].y = C(y3);
++    dsc.p[0].x = C(sx(c, x1));
++    dsc.p[0].y = C(sy(c, y1));
++    dsc.p[1].x = C(sx(c, x2));
++    dsc.p[1].y = C(sy(c, y2));
++    dsc.p[2].x = C(sx(c, x3));
++    dsc.p[2].y = C(sy(c, y3));
+     dsc.color = rgb(color);
+     dsc.opa = c->opa;
+     lv_draw_triangle(&layer, &dsc);
+@@ -428,6 +492,30 @@ int32_t gadget_cv_triangle(wasm_exec_env_t env, int32_t canvas, int32_t x1, int3
+     return 0;
+ }
+ 
++/* Font for the physical buffer: the virtual font size scaled down, to
++ * the nearest compiled Montserrat (10/12 enabled in sdkconfig.muse-charm
++ * for this; without them the smallest is 14 and text renders oversized
++ * after the stretch, but still visible). */
++static const lv_font_t *scaled_font(const canvas_t *c, int32_t font)
++{
++    static const int32_t px[] = {14, 14, 16, 20, 28, 48};
++    if (font < 0 || font > GADGET_FONT_48 || c->w >= c->want_w) {
++        return muse_apps_ui_font(font);
++    }
++    int32_t target = sx(c, px[font]);
++#if LV_FONT_MONTSERRAT_10
++    if (target <= 11) return &lv_font_montserrat_10;
++#endif
++#if LV_FONT_MONTSERRAT_12
++    if (target <= 13) return &lv_font_montserrat_12;
++#endif
++    if (target <= 15) return muse_apps_ui_font(GADGET_FONT_14);
++    if (target <= 18) return muse_apps_ui_font(GADGET_FONT_16);
++    if (target <= 24) return muse_apps_ui_font(GADGET_FONT_20);
++    if (target <= 38) return muse_apps_ui_font(GADGET_FONT_28);
++    return muse_apps_ui_font(GADGET_FONT_48);
++}
++
+ int32_t gadget_cv_text(wasm_exec_env_t env, int32_t canvas, int32_t x, int32_t y, int32_t w, int32_t font,
+                        int32_t color, int32_t align, const char *text)
+ {
+@@ -447,6 +535,12 @@ int32_t gadget_cv_text(wasm_exec_env_t env, int32_t canvas, int32_t x, int32_t y
+     if (!c || !c->opa || !*text) {
+         return size.y;
+     }
++    const lv_font_t *sf = scaled_font(c, font);
++    if (sf) {
++        f = sf;
++    }
++    lv_point_t ssize;
++    lv_text_get_size(&ssize, text, f, 0, 0, sw(c, w), LV_TEXT_FLAG_NONE);
+     lv_layer_t layer;
+     lv_canvas_init_layer(obj, &layer);
+     lv_draw_label_dsc_t dsc;
+@@ -456,8 +550,8 @@ int32_t gadget_cv_text(wasm_exec_env_t env, int32_t canvas, int32_t x, int32_t y
+     dsc.color = rgb(color);
+     dsc.opa = c->opa;
+     dsc.align = (lv_text_align_t)align;
+-    int32_t x0 = C(x), y0 = C(y);
+-    lv_area_t a = {x0, y0, C(x0 + w - 1), C(y0 + size.y - 1)};
++    int32_t x0 = C(sx(c, x)), y0 = C(sy(c, y));
++    lv_area_t a = {x0, y0, C(x0 + sw(c, w) - 1), C(y0 + ssize.y - 1)};
+     lv_draw_label(&layer, &dsc, &a);
+     lv_canvas_finish_layer(obj, &layer);   /* done with text before this returns */
+     return size.y;
+@@ -479,17 +573,22 @@ int32_t gadget_cv_pixels(wasm_exec_env_t env, int32_t canvas, int32_t x, int32_t
+         return 0;
+     }
+     /* Clipped to the canvas; rows of little-endian RGB565, which is LVGL's
+-     * RGB565 on these chips. */
+-    int64_t x0 = x < 0 ? 0 : x, y0 = y < 0 ? 0 : y;
+-    int64_t x1 = (int64_t)x + w > c->w ? c->w : (int64_t)x + w, y1 = (int64_t)y + h > c->h ? c->h : (int64_t)y + h;
+-    if (x0 >= x1 || y0 >= y1) {
++     * RGB565 on these chips. Virtual coordinates: nearest-neighbour into
++     * the (possibly scaled-down) physical buffer. */
++    int32_t dx0 = sx(c, x), dy0 = sy(c, y);
++    int32_t dx1 = dx0 + sw(c, w), dy1 = dy0 + sh(c, h);
++    if (dx1 <= 0 || dy1 <= 0 || dx0 >= c->w || dy0 >= c->h) {
+         return 0;
+     }
+     uint32_t stride = lv_draw_buf_width_to_stride((uint32_t)c->w, LV_COLOR_FORMAT_RGB565);
+     const uint8_t *src = data;
+-    for (int64_t row = y0; row < y1; row++) {
+-        memcpy(c->buf + (size_t)row * stride + (size_t)x0 * 2,
+-               src + ((size_t)(row - y) * (size_t)w + (size_t)(x0 - x)) * 2, (size_t)(x1 - x0) * 2);
++    for (int32_t row = dy0 < 0 ? 0 : dy0; row < dy1 && row < c->h; row++) {
++        int32_t srow = (int32_t)((int64_t)(row - dy0) * h / (dy1 - dy0));
++        for (int32_t col = dx0 < 0 ? 0 : dx0; col < dx1 && col < c->w; col++) {
++            int32_t scol = (int32_t)((int64_t)(col - dx0) * w / (dx1 - dx0));
++            memcpy(c->buf + (size_t)row * stride + (size_t)col * 2,
++                   src + ((size_t)srow * (size_t)w + (size_t)scol) * 2, 2);
++        }
+     }
+     lv_obj_invalidate(obj);
+     return 0;
+diff --git a/esp32/components/muse_apps/muse_apps.c b/esp32/components/muse_apps/muse_apps.c
+index a43d9edf..aee16981 100644
+--- a/esp32/components/muse_apps/muse_apps.c
++++ b/esp32/components/muse_apps/muse_apps.c
+@@ -1368,6 +1368,7 @@ static void run(req_t *r)
+     }
+     int64_t t1 = esp_timer_get_time();
+ 
++    { extern void charm_apps_exclusive(void); charm_apps_exclusive(); } /* muse-charm-diy */
+     size_t free_psram = heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
+     /* The download (or the console's 256 KB upload buffer) is freed once the
+      * module is loaded, before the app can grow into its budget. */

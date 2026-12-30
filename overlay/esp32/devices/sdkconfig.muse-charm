@@ -97,3 +97,9 @@ CONFIG_BT_CTRL_DTM_ENABLE=n
 # com lv_draw_add_task OOM e PSRAM 98K livres (2026-12-30): duas units
 # duplicam threads/buffers de desenho sem ganho num ecrã 466 redondo.
 CONFIG_LV_DRAW_SW_DRAW_UNIT_CNT=1
+
+# Fontes pequenas para o canvas escalado das apps WASM (patch 0017):
+# texto desenhado no buffer 160px e esticado para 466; sem 10/12 o
+# minimo era 14 e o texto saia desproporcionado.
+CONFIG_LV_FONT_MONTSERRAT_10=y
+CONFIG_LV_FONT_MONTSERRAT_12=y
