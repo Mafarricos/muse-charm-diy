@@ -294,3 +294,14 @@ exit "$fail"
 
 # catalogo dinamico 2026-12-30
 # run68 cancelado, retrigger
+
+# Heap interno 4K/min1K em 5e5510b (sessao Offline, HTTP_CONNECT
+# tls=141, PSRAM 1631K livres): snap+tmp estaticos do catalogo
+# (2x40x216B=17,3KB BSS interno) do PR #5. Tabelas grandes do
+# catalogo nunca em BSS interno: PSRAM por uso, libertadas no fim.
+EXT="$REPO_DIR/overlay/esp32/main/charm_extras.c"
+grep -Eq 'static (cat_entry_t|charm_app_entry_t) (snap|tmp|list)\[CATALOG_MAX\]' "$EXT" \
+  && err "tabela catalogo em BSS interno (heap 4K em 5e5510b)" \
+  || ok "tabelas catalogo fora do BSS interno"
+grep -q 'sizeof(cat_entry_t) \* CATALOG_MAX, MALLOC_CAP_SPIRAM' "$EXT" \
+  && ok "tabelas catalogo em PSRAM" || err "tabelas catalogo sem PSRAM"

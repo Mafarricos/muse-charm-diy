@@ -1005,8 +1005,15 @@ static bool cat_b64_decode_inplace(uint8_t *buf, size_t blen,
  * the tick (never per frame: store_list walks the apps partition). */
 static bool catalog_cache_load(void)
 {
-    static charm_app_entry_t list[CATALOG_MAX];
-    static cat_entry_t snap[CATALOG_MAX];
+    /* PSRAM, nao BSS: snap+tmp estaticos do PR #5 somavam ~17 KB de
+     * RAM interna permanente e o heap interno caiu para 4K (sessao
+     * Offline, HTTP_CONNECT tls=141, 2026-12-30). Tabelas do catalogo
+     * vivem em PSRAM e libertam-se no fim. */
+    charm_app_entry_t *list = heap_caps_malloc(
+        sizeof(charm_app_entry_t) * CATALOG_MAX, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    cat_entry_t *snap = heap_caps_malloc(
+        sizeof(cat_entry_t) * CATALOG_MAX, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!list || !snap) { heap_caps_free(list); heap_caps_free(snap); return false; }
     cat_lock();
     int cn = s_catalog_n;
     unsigned gen = s_catalog_gen;
@@ -1032,6 +1039,7 @@ static bool catalog_cache_load(void)
         }
     }
     cat_unlock();
+    heap_caps_free(list); heap_caps_free(snap);
     s_cat_last_store_us = esp_timer_get_time();
     return changed;
 }
@@ -1201,9 +1209,10 @@ static void catalog_load_task(void *arg)
     uint8_t *buf = cat_fetch(url, 65536, &len, NULL);
     /* Parse into a private table; publish atomically under the lock
      * so the UI never sees a half-written catalog. */
-    static cat_entry_t tmp[CATALOG_MAX];
+    cat_entry_t *tmp = heap_caps_malloc(sizeof(cat_entry_t) * CATALOG_MAX,
+                                        MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     int n = 0;
-    if (buf) {
+    if (buf && tmp) {
         const char *p = (const char *)buf;
         while (n < CATALOG_MAX && (p = strstr(p, "\"id\"")) != NULL) {
             cat_entry_t e;
@@ -1253,6 +1262,7 @@ static void catalog_load_task(void *arg)
         cat_status_set("%s: %s", cat_tr("Catalog error", "Erro catálogo"),
                        s_cat_fetch_err[0] ? s_cat_fetch_err : "parse 0 apps");
     }
+    heap_caps_free(tmp);
     ESP_LOGI(TAG, "cat_load stack high-water %u",
              (unsigned)uxTaskGetStackHighWaterMark(NULL));
     atomic_store(&s_cat_loading, false);
@@ -1320,8 +1330,10 @@ static void catalog_install_task(void *arg)
                 /* Queued is not installed: wait until the store lists
                  * this id with the manifest sha (install or update). */
                 ok = false;
-                for (int wait = 0; wait < 75 && !ok; wait++) {
-                    static charm_app_entry_t list[CATALOG_MAX];
+                charm_app_entry_t *list = heap_caps_malloc(
+                    sizeof(charm_app_entry_t) * CATALOG_MAX,
+                    MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+                for (int wait = 0; list && wait < 75 && !ok; wait++) {
                     int n = muse_apps_store_list(list, CATALOG_MAX);
                     for (int j = 0; j < n && j < CATALOG_MAX; j++)
                         if (!strcmp(list[j].id, e.id) &&
@@ -1329,6 +1341,7 @@ static void catalog_install_task(void *arg)
                             ok = true;
                     if (!ok) vTaskDelay(pdMS_TO_TICKS(200));
                 }
+                heap_caps_free(list);
                 if (!ok)
                     cat_status_set("%s", cat_tr("Error: store did not confirm",
                                                 "Erro: loja não confirmou"));
