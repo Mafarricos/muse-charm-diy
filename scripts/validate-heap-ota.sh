@@ -119,3 +119,5 @@ for a in m["apps"]:
 PYEOF
 [ "$fail" = 0 ] && echo "VALIDATE PASS heap/OTA/sessao" || echo "VALIDATE FAIL -- nao publicar" >&2
 exit "$fail"
+
+# catalogo dinamico 2026-12-30
