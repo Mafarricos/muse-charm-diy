@@ -87,5 +87,7 @@ done
 # --- apps WASM: sem redesenho agressivo nem canvas ecrã inteiro ---
 grep -q 'sys_timer(1, 1000, 1)' "$REPO_DIR/apps/pomodoro/app.c" && ok "Pomodoro 1Hz" || err "Pomodoro redesenha >1Hz (LVGL OOM)"
 grep -q 'P_WIDTH, size' "$REPO_DIR/apps/tetris/app.c" && err "Tetris canvas ecrã inteiro (434K>budget)" || ok "Tetris canvas parcial"
+grep -q 'on_frame' "$REPO_DIR/apps/dados-moeda/app.c" && grep -q 'on_frame' "$REPO_DIR/apps/metronomo/app.c" && ok "dados/metronomo on_frame" || err "app sem on_frame (0 frames)"
+grep -q 'google_tts_release' "$REPO_DIR/overlay/esp32/main/charm_extras.c" && grep -q 'muse_avatar_motion_frees' "$REPO_DIR/overlay/esp32/main/charm_extras.c" && ok "OTA liberta TTS/avatar" || err "OTA exclusivo nao liberta TTS/avatar"
 [ "$fail" = 0 ] && echo "VALIDATE PASS heap/OTA/sessao" || echo "VALIDATE FAIL -- nao publicar" >&2
 exit "$fail"

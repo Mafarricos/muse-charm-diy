@@ -34,7 +34,7 @@ static void tick(void)
     ui_set(pulse, P_WIDTH, accent ? 90 : 64);
     ui_set(pulse, P_HEIGHT, accent ? 90 : 64);
     if (speaker > 0) {
-        float p[3] = {accent ? 1568.0f : 1046.0f, 60.0f, 70.0f};
+        float p[3] = {accent ? 1568.0f : 1046.0f, 90.0f, 90.0f};
         dev_call(speaker, DEV_SPEAKER_TONE, p, sizeof p, "");
     }
     beat = (beat + 1) % beats_options[beats_idx];
@@ -56,6 +56,7 @@ GADGET_EXPORT(on_start) void on_start(void)
     make_label(UI_ROOT, "BPM", FONT_14, COL_DIM, 78);
     beats_label = make_label(UI_ROOT, "", FONT_16, COL_DIM, 112);
     speaker = dev_find(DEV_SPEAKER);
+    sys_frame_rate(10);
     sys_keep_awake(1);
     draw();
 }
@@ -87,3 +88,5 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
         draw();
     }
 }
+
+GADGET_EXPORT(on_frame) void on_frame(int32_t now_ms) { (void)now_ms; }

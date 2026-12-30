@@ -321,3 +321,13 @@ void google_tts_register(void)
     ESP_LOGI(TAG, "Google TTS provider registered (lang %s)",
              CONFIG_MUSE_GOOGLE_TTS_LANG);
 }
+
+void google_tts_release(void)
+{
+    tts_cancel();
+    vTaskDelay(pdMS_TO_TICKS(300)); /* fetch larga o ring */
+    if (s_tts.task) { vTaskDelete(s_tts.task); s_tts.task = NULL; }
+    if (s_tts.ring) { free(s_tts.ring); s_tts.ring = NULL; }
+    free(s_tts.text); s_tts.text = NULL;
+    s_tts.used = s_tts.head = s_tts.tail = 0;
+}

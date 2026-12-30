@@ -5,14 +5,14 @@
 #include "../common.h"
 
 GADGET_MANIFEST("{\"api\":\"1.5\",\"name\":\"dados-moeda\",\"title\":\"Dice\","
-                "\"icon\":\"dice\",\"color\":\"purple\",\"uses\":[\"accel\"]}");
+                "\"icon\":\"dice\",\"color\":\"purple\",\"uses\":[\"accel\",\"speaker\"]}");
 
 #define PIPS 7
 static int32_t face, result_label, mode_label;
 static int32_t pips[PIPS];
 static int32_t mode;                   /* 0 dado, 1 moeda */
 static int32_t rolling;                /* passos de animação restantes */
-static int32_t accel;
+static int32_t accel, speaker;
 
 /* Posições das pintas numa grelha 3x3, por valor do dado. */
 static const int8_t pip_map[7][PIPS] = {
@@ -94,6 +94,8 @@ GADGET_EXPORT(on_start) void on_start(void)
     result_label = make_label(UI_ROOT, "", FONT_28, COL_AMBER, size / 2 + 16);
     mode_label = make_label(UI_ROOT, T("Dice — tap or shake"), FONT_14, COL_DIM,
                             size / 2 + 50);
+    speaker = dev_find(DEV_SPEAKER);
+    sys_frame_rate(15);
     accel = dev_find(DEV_ACCEL);
     if (accel > 0)
         dev_open(accel, 0);            /* só eventos (shake) */
@@ -104,8 +106,13 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
 {
     if (type == EV_TIMER && a == 1) {
         roll_step();
-        if (--rolling <= 0)
+        if (--rolling <= 0) {
             sys_timer_stop(1);
+            if (speaker > 0) {
+                float p[3] = {880.0f, 120.0f, 80.0f};
+                dev_call(speaker, DEV_SPEAKER_TONE, p, sizeof p, "");
+            }
+        }
     } else if (type == EV_TOUCH_DOWN) {
         start_roll();
     } else if (type == EV_DEV_EVENT && a == accel && b == DEV_ACCEL_SHAKE) {
@@ -123,3 +130,5 @@ GADGET_EXPORT(on_stop) void on_stop(int32_t reason)
     (void)reason;
     if (accel > 0) dev_close(accel);
 }
+
+GADGET_EXPORT(on_frame) void on_frame(int32_t now_ms) { (void)now_ms; }

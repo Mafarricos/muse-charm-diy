@@ -301,6 +301,11 @@ void charm_ota_exclusive(void)
               (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024));
     charm_tool_close_cb(NULL); /* tools + CSI + noise monitor */
     muse_app_view_preempt(MUSE_APP_STOP_USER); /* WASM app, if open */
+    { extern void google_tts_release(void); google_tts_release(); }
+    { extern bool muse_avatar_motion_frees(size_t);
+      muse_avatar_motion_frees(512 * 1024); /* avatar buffers */ }
+    { extern void muse_voice_stop_tone(void); muse_voice_stop_tone(); }
+    { extern void muse_voice_stop_sound(void); muse_voice_stop_sound(); }
 #if CONFIG_MUSE_VIDEO
     { extern void muse_video_close(void); muse_video_close(); }
 #endif

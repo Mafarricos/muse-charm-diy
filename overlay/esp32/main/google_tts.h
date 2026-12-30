@@ -25,3 +25,4 @@ void google_tts_register(void);
 #ifdef __cplusplus
 }
 #endif
+void google_tts_release(void); /* OTA exclusivo: cancela e liberta ring/task */
