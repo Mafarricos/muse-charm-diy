@@ -129,10 +129,31 @@ diff --git a/esp32/components/muse_apps/muse_apps_canvas.c b/esp32/components/mu
  int32_t gadget_cv_text(wasm_exec_env_t env, int32_t canvas, int32_t x, int32_t y, int32_t w, int32_t font,
                         int32_t color, int32_t align, const char *text)
  {
-@@ -539,9 +650,34 @@
+@@ -539,9 +650,55 @@
          return GADGET_ERR_ARG;
      }
      w = clamp(w, 1, 32767);
++    /* Legibility floor (board 5e5510d: canvas text illegible).
++     * At the 320px physical buffer a FONT_14 glyph is 14*320/466 =
++     * 9.6px tall before the stretch back to 466 -- strokes alias
++     * away even with box-averaging (53 of 155 canvas text calls are
++     * FONT_14; at the old 160px buffer FONT_28 was 9.6px and 150 of
++     * 155 calls were under 10px). Bump the font step until the
++     * physical glyph reaches ~10.5px (FONT_14->16 at 320px = 11.0px,
++     * ->20 at 256px, ->28 at 192/160px), capped at FONT_28 so big
++     * text and layouts keep their size. size.y below is computed
++     * with the bumped font, so callers see the real height. */
++    if (c && c->want_w > 0 && c->w < c->want_w) {
++        static const int32_t leg_px[] = {14, 14, 16, 20, 28, 48};
++        int32_t bumped = font;
++        while (bumped >= GADGET_FONT_14 && bumped < GADGET_FONT_28 &&
++               leg_px[bumped] * c->w * 2 < 21 * c->want_w)
++            bumped++;
++        if (bumped != font) {
++            font = bumped;
++            f = muse_apps_ui_font(font);
++        }
++    }
 +    /* Round-screen safe width: centred text on a square canvas wraps
 +     * inside the chord at its height, not the full diameter, so lines
 +     * near the top/bottom edges stay on the glass. */

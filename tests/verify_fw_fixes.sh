@@ -47,7 +47,12 @@ chk "4 catalogo b64 in-place" "cat_b64_decode_inplace" $EXT
 chk "4 ABI copiado no apply-overlay" "charm_catalog_abi.h" scripts/apply-overlay.sh
 # 5 canvas budget
 chk "5 canvas teto agregado 216KiB" "CANVAS_HOST_MAX_BYTES (216" patches/0017-canvas-scaled-buffer.patch
-chk "5 canvas falha verificada+log" "canvas host cap" patches/0017-canvas-scaled-buffer.patch
+chk "5 canvas degraus fallback 320-160" "caps\[\] = {CANVAS_MAX_SIDE, 256, 192, 160}" patches/0017-canvas-scaled-buffer.patch
+chk "5 canvas falha verificada+log" "sem buffer em nenhum degrau" patches/0017-canvas-scaled-buffer.patch
+chk "5 texto canvas piso legibilidade" "Legibility floor" patches/0019-canvas-text-scale.patch
+chk "5 piso sobe degrau fonte" "leg_px\[bumped\]" patches/0019-canvas-text-scale.patch
+python3 apps/test_legibilidade.py || fail=1
+python3 apps/test_catalog.py || fail=1
 # 6 medios
 chk "6 prefs cache RAM" "pref_cache_lookup" $EXT
 chk "6 wifi snapshot+lock" "s_wifi_gen" $EXT
