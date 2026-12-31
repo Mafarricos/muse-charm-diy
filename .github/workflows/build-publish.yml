@@ -1,41 +1,50 @@
-name: Build firmware and publish flasher + OTA
+name: Build firmware and publish flasher + OTA (stable + beta)
 on:
   push:
-    branches: [main]
+    branches: [main, "beta/**"]
   workflow_dispatch:
 permissions:
   contents: read
   pages: write
   id-token: write
+# One Pages deploy at a time; never cancel a deploy mid-flight, the
+# other channel is preserved from the served site (assemble-site.sh).
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   build:
     runs-on: ubuntu-latest
     container: espressif/idf:v6.0.3
     steps:
       - uses: actions/checkout@v4
+      - name: Channel from branch (main=stable, beta/**=beta)
+        shell: bash
+        run: |
+          if [ "$GITHUB_REF" = "refs/heads/main" ]; then echo "CHANNEL=stable" >> "$GITHUB_ENV";
+          else echo "CHANNEL=beta" >> "$GITHUB_ENV"; fi
+      - name: Host gates
+        shell: bash
+        run: |
+          bash tests/run.sh
+          bash tests/verify_fw_fixes.sh
+          python3 apps/test_catalog.py
+          python3 apps/test_legibilidade.py
       - name: Apply overlay and build (TTS + realtime + portal, no token)
         shell: bash
         run: |
           . /opt/esp/idf/export.sh
-          export CHARM_VERSION="$(date -u +%Y.%m.%d)-${GITHUB_SHA::7}"
-          echo "CHARM_VERSION=$CHARM_VERSION" >> "$GITHUB_ENV"
           bash scripts/apply-overlay.sh
           REALTIME=1 bash scripts/build-175c.sh
-      - name: Assemble site (flasher + OTA)
+          echo "CHARM_VERSION=$(tr -d ' \n' < FIRMWARE_VERSION)" >> "$GITHUB_ENV"
+      - name: Heap/OTA gate (blocks publish)
+        shell: bash
+        run: bash scripts/validate-heap-ota.sh
+      - name: Assemble site (both channels preserved)
         shell: bash
         run: |
           B=muse-gadget-sdk/esp32/build-175c-google-tts-realtime-wake-apps-avatar-portal
-          mkdir -p site/firmware
-          cp docs/index.html site/
-          cp $B/bootloader/bootloader.bin $B/partition_table/partition-table.bin $B/ota_data_initial.bin $B/muse-gadget.bin site/firmware/
-          VER="$CHARM_VERSION"
-          printf '{"name":"Muse Charm DIY","version":"%s","new_install_prompt_erase":true,"builds":[{"chipFamily":"ESP32-S3","parts":[{"path":"firmware/bootloader.bin","offset":0},{"path":"firmware/partition-table.bin","offset":65536},{"path":"firmware/ota_data_initial.bin","offset":118784},{"path":"firmware/muse-gadget.bin","offset":131072}]}]}' "$VER" > site/manifest.json
-          SHA="$(sha256sum site/firmware/muse-gadget.bin | cut -d' ' -f1)"
-          SIZE="$(stat -c%s site/firmware/muse-gadget.bin)"
-          printf '{"version":"%s","url":"firmware/muse-gadget.bin","sha256":"%s","size":%s}' "$VER" "$SHA" "$SIZE" > site/ota.json
+          bash scripts/assemble-site.sh "$CHANNEL" "$B" "$CHARM_VERSION" site
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
