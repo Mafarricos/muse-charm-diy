@@ -204,6 +204,8 @@ grep -rq '0021-options-pt-font' "$REPO_DIR/scripts/apply-overlay.sh" && grep -q 
 P22="$REPO_DIR/patches/0022-rotation-video-options-close.patch"
 grep -q '0022-rotation-video-options-close' "$REPO_DIR/scripts/apply-overlay.sh" && grep -q 'muse_text_to_caption(folded' "$P22" && grep -q 'close_options' "$P22" && grep -q '30000' "$P22" && ok "opcoes fold aspas + fechar + timeout" || err "opcoes sem fold/fechar/timeout"
 grep -q '^CONFIG_MUSE_SCREEN_ROTATION=y' "$REPO_DIR/overlay/esp32/devices/sdkconfig.muse-charm" && grep -q '^CONFIG_MUSE_VIDEO=y' "$REPO_DIR/overlay/esp32/devices/sdkconfig.muse-charm" && grep -q 'rot_on' "$P22" && grep -q 'video_on' "$P22" && grep -q 'other = "video_on"' "$REPO_DIR/overlay/esp32/main/charm_extras.c" && ok "rotacao+video switches exclusivos" || err "rotacao/video sem exclusao"
+# Beta3: versao instalada visivel no menu Atualizacoes (sem heap novo).
+grep -q 'info_row(list, "Installed firmware"), CONFIG_MUSE_CHARM_VERSION' "$REPO_DIR/patches/0008-updates-menu.patch" && grep -Pq '^"Installed firmware"\t"Firmware instalado"$' "$REPO_DIR/i18n/pt-PT.txt" && ok "versao instalada no menu Atualizacoes PT/EN" || err "versao instalada fora do menu Atualizacoes"
 python3 - "$REPO_DIR" <<'PYEOF' && ok "strings PT sem tofu (glifos cobertos)" || err "strings PT com glifos sem fonte"
 import json, pathlib, sys
 root=pathlib.Path(sys.argv[1])

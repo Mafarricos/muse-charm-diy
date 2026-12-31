@@ -197,7 +197,7 @@
  #endif
  static const page_t ABOUT = { &s_aboutp, build_about_page, NULL };
  #if CONFIG_MUSE_BOARD_WXM_WG1200
-@@ -4194,6 +4284,31 @@
+@@ -4194,6 +4284,33 @@
  static const page_t WEATHERXM = { &s_weatherxm, build_weatherxm_page, NULL };
  #endif
  
@@ -206,6 +206,8 @@
 +{
 +    lv_obj_t *list;
 +    s_updates = page(tile, "Updates", true, &list);
++    /* Installed version up front: no trip to About/Diagnostics. */
++    set_text(info_row(list, "Installed firmware"), CONFIG_MUSE_CHARM_VERSION);
 +    row(list, LV_SYMBOL_REFRESH, "Check for updates", &s_home_update, on_update_row, NULL);
 +    switch_row(list, "Automatic updates", charm_pref_get("ota_auto"), on_otaauto_sw);
 +    switch_row(list, "Beta updates", charm_pref_get("beta"), on_beta_sw);
@@ -229,7 +231,7 @@
  #if CONFIG_MUSE_VIDEO
  /* Phone camera: the video view, which asks the phone for a stream. */
  static void on_camera(lv_event_t *e)
-@@ -4260,7 +4375,7 @@
+@@ -4260,7 +4377,7 @@
      s_home_face = icon_row(list, MUSE_ICON_DISPLAY, "Watch face", NULL, on_nav, (void *)&FACE);
      lv_obj_set_flag(s_home_face, LV_OBJ_FLAG_HIDDEN, !muse_link_face_available());
      icon_row(list, MUSE_ICON_DISPLAY, "Display", &s_home_sleep, on_nav, (void *)&SLEEP);
@@ -238,7 +240,7 @@
      row(list, LV_SYMBOL_IMAGE, "Appearance", &s_home_appearance, on_nav, (void *)&APPEARANCE);
  #endif
  #if CONFIG_MUSE_AVATAR_SYNC
-@@ -4290,44 +4405,41 @@
+@@ -4290,44 +4407,41 @@
      if (muse_settings_apps_on()) {
          row(list, LV_SYMBOL_LIST, "Apps", NULL, on_apps, NULL);
      }
@@ -295,7 +297,7 @@
  #endif
  #if CONFIG_MUSE_AVATAR_SYNC
      set_text(s_home_avatar, AVATAR_SOURCE_NAMES[avatar_source_choice()]);
-@@ -4342,7 +4454,7 @@
+@@ -4342,7 +4456,7 @@
  
      muse_chat_status_t h;
      muse_chat_status(&h);
@@ -304,7 +306,7 @@
  
      muse_ble_status_t b;
      muse_ble_status(&b);
-@@ -4391,7 +4503,7 @@
+@@ -4391,7 +4505,7 @@
      } else {
          snprintf(buf, sizeof(buf), "%s%d%%", p.charging ? LV_SYMBOL_CHARGE " " : "", p.battery_pct);
      }
