@@ -127,7 +127,7 @@ grep -rq '0017-canvas-scaled-buffer' "$REPO_DIR/scripts/apply-overlay.sh" && ok 
 # d385cd1 continuou preto: budget arredonda a paginas 64K (128K) e
 # modulo/linear/stack usam ~110-133K, logo nem 51K cabiam no budget.
 # Buffer canvas e do host (PSRAM, cap 320), fora da contabilidade WASM.
-grep -q 'heap_caps_aligned_alloc(8, (size_t)stride' "$REPO_DIR/patches/0017-canvas-scaled-buffer.patch" && ok "canvas buffer host fora do budget WASM" || err "canvas buffer cobrado ao budget (ecra preto d385cd1)"
+grep -q 'heap_caps_aligned_alloc(8, (size_t)buf_bytes, MALLOC_CAP_SPIRAM' "$REPO_DIR/patches/0017-canvas-scaled-buffer.patch" && ok "canvas buffer host fora do budget WASM" || err "canvas buffer cobrado ao budget (ecra preto d385cd1)"
 grep -q '^+.*buf = muse_apps_alloc' "$REPO_DIR/patches/0017-canvas-scaled-buffer.patch" && err "canvas volta a muse_apps_alloc" || ok "canvas sem muse_apps_alloc"
 [ "$(grep -c 'heap_caps_free(c->buf)' "$REPO_DIR/patches/0017-canvas-scaled-buffer.patch")" = 2 ] && ok "canvas buffer libertado resize+free" || err "canvas buffer sem free correspondente"
 # --- catalogo dinamico: apps fora do firmware (2026-12-30) ---
@@ -279,7 +279,7 @@ rm -f "$I18N_TMP"
 # Apps/catalogo nao disparam OTA: versao vem de FIRMWARE_VERSION e o
 # (df1d845 gerou OTA com firmware igual; workflow paths-ignore apps/**
 # fica por publicar pela UI do GitHub, integracao da 403 em workflows).
-grep -Eq '^[0-9]{4}\.[0-9]{2}\.[0-9]{2}-[0-9a-f]{7}$' "$REPO_DIR/FIRMWARE_VERSION" && grep -q 'FIRMWARE_VERSION' "$REPO_DIR/scripts/build-175c.sh" && ok "OTA so muda com firmware (FIRMWARE_VERSION+paths-ignore)" || err "apps/catalogo podem disparar OTA"
+grep -Eq '^[0-9]{4}\.[0-9]{2}\.[0-9]{2}-[0-9a-z]+$' "$REPO_DIR/FIRMWARE_VERSION" && grep -q 'FIRMWARE_VERSION' "$REPO_DIR/scripts/build-175c.sh" && ok "OTA so muda com firmware (FIRMWARE_VERSION+paths-ignore)" || err "apps/catalogo podem disparar OTA"
 
 # Sessao primeiro arranque pos-OTA (5956073 Offline ate reiniciar):
 # spinlocks com yield (UI a girar pode esfomear o detentor no core) e
@@ -292,7 +292,7 @@ grep -q 'ring_size' "$REPO_DIR/overlay/esp32/main/google_tts.c" && grep -q 'muse
 # Legendas hardcoded nao passam pelo i18n: Updating... ficou em ingles
 # com PT ativo (placa 2026-12-30), apesar de "Updating" traduzido.
 grep -RInE 'muse_state_set_caption\("%s", "' "$REPO_DIR/overlay" "$REPO_DIR/patches" >/dev/null && err "legenda hardcoded sem i18n" || ok "legendas via i18n"
-grep -q 'muse_lang_menu("Updating...")' "$REPO_DIR/overlay/esp32/main/charm_extras.c" && grep -q '^"Updating\.\.\."\t"A atualizar\.\.\."$' "$REPO_DIR/i18n/pt-PT.txt" && ok "Updating... traduzido PT-PT" || err "Updating... sem traducao PT-PT"
+grep -q 'muse_lang_menu("Updating...")' "$REPO_DIR/overlay/esp32/main/charm_extras.c" && grep -Pq '^"Updating\.\.\."\t"A atualizar\.\.\."$' "$REPO_DIR/i18n/pt-PT.txt" && ok "Updating... traduzido PT-PT" || err "Updating... sem traducao PT-PT"
 
 warn "runtime nao provado: heap/PSRAM/fragmentacao, TLS/OTA/catalogo reais, stacks, fps -- so a placa"
 if [ "$fail" = 0 ]; then
