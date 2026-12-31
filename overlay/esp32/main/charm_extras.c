@@ -204,7 +204,7 @@ void charm_idle_clock_set_active(bool active) { atomic_store(&s_clock_active, ac
 int charm_brightness_cap(void)
 {
     int cap = 100;
-    if (atomic_load(&s_clock_active)) cap = 10; /* pocket clock: dim */
+    if (atomic_load(&s_clock_active)) cap = 20; /* pocket clock: dim but readable (10 read as off) */
     if (charm_pref_get("night")) {
         struct tm tmv;
         if (muse_clock_local(&tmv)) {

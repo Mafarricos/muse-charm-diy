@@ -320,5 +320,22 @@ printf '#include "charm_catalog_abi.h"\nint main(void){return 0;}\n' > "$TMP/abi
 gcc -std=c11 -Wall -Wextra -Werror -Ioverlay/esp32/main -fsyntax-only "$TMP/abi.c"
 echo "OK   sintaxe charm_catalog_abi.h (static asserts)"
 
+
+# 7 idle clock (beta4): entrada relativa ao timeout + gate logado
+chk "7 idle clock entrada relativa sleep_s" "clock_at = sleep_s > 0 && sleep_s < 60" patches/0004-charm-extras.patch
+chknot "7 idle clock sem entrada fixa 30s" "idle >= 30.0f && muse_clock_local" patches/0004-charm-extras.patch
+chk "7 idle clock gate logado 1x/episodio" "idle clock off: mode" patches/0004-charm-extras.patch
+chk "7 idle clock cap brilho legivel" "cap = 20" $EXT
+python3 - <<'PYEOF' || fail=1
+def clock_at(sleep_s):
+    return max(5.0, sleep_s/2.0) if 0 < sleep_s < 60 else 30.0
+cases = {0:30.0, 10:5.0, 30:15.0, 60:30.0, 120:30.0, 300:30.0}
+for s, want in cases.items():
+    got = clock_at(s)
+    assert got == want, (s, got, want)
+    assert s == 0 or got < s, (s, got)
+print("OK   7 idle clock limiares", cases)
+PYEOF
+
 bash tests/run.sh
 [ "$fail" -eq 0 ] && echo "verify_fw_fixes: TUDO OK" || { echo "verify_fw_fixes: FALHAS"; exit 1; }
