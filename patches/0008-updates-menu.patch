@@ -207,7 +207,7 @@
 +    lv_obj_t *list;
 +    s_updates = page(tile, "Updates", true, &list);
 +    /* Installed version up front: no trip to About/Diagnostics. */
-+    set_text(info_row(list, "Installed firmware"), CONFIG_MUSE_CHARM_VERSION);
++    set_text(info_row(list, "Firmware"), CONFIG_MUSE_CHARM_VERSION);
 +    row(list, LV_SYMBOL_REFRESH, "Check for updates", &s_home_update, on_update_row, NULL);
 +    switch_row(list, "Automatic updates", charm_pref_get("ota_auto"), on_otaauto_sw);
 +    switch_row(list, "Beta updates", charm_pref_get("beta"), on_beta_sw);
