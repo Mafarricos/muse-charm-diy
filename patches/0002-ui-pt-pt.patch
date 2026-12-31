@@ -366,11 +366,11 @@ index 8dde4190..62007b01 100644
 -    { LV_SYMBOL_POWER "  Power off", LV_SYMBOL_POWER "  Desligar" },
 -    { "Restart", "Reiniciar" },
 -};
+ #endif /* language tables */
 +/* muse-charm-diy: tables + registry generated from every i18n file
 + * in the overlay repo by scripts/gen-i18n.py (run by apply-overlay.sh).
 + * A new language is a new file there; no C changes. */
 +#include "muse_lang_tables.h"
- #endif /* language tables */
  
 +/* muse-charm-diy: language selector, kept in NVS as the pack code
 + * ("lang"); default EN. The old boolean "lang_pt" migrates: 1 means

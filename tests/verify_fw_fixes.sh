@@ -62,6 +62,7 @@ chk "6 accel pose change-only" "prev_pose" patches/0004-charm-extras.patch
 chk "6 lang rebuild peak/drop antes" "Drop the old home BEFORE" patches/0020-lang-rebuild-home.patch
 chk "6 patch 0002 seletor lingua lang_current" "static int lang_current" patches/0002-ui-pt-pt.patch
 chk "6 patch 0002 tabelas i18n include" "muse_lang_tables.h" patches/0002-ui-pt-pt.patch
+chk "6 patch 0002 include apos language tables" "language tables" patches/0002-ui-pt-pt.patch
 chk "6 high-water logging" "stack high-water" $EXT
 chknot "6 sem glifo «»" "«" i18n/pt-PT.txt
 
