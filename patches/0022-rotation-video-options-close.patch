@@ -1,0 +1,192 @@
+diff --git a/esp32/components/muse/Kconfig b/esp32/components/muse/Kconfig
+index 1f3b5ebb..96d812ae 100644
+--- a/esp32/components/muse/Kconfig
++++ b/esp32/components/muse/Kconfig
+@@ -398,7 +398,7 @@ menu "Muse"
+ 
+     config MUSE_SCREEN_ROTATION
+         bool "Rotate the display using the motion sensor"
+-        depends on MUSE_MOTION_GESTURES && !MUSE_VIDEO
++        depends on MUSE_MOTION_GESTURES
+         depends on MUSE_BOARD_WAVESHARE_S3_175C || MUSE_BOARD_WAVESHARE_S3_18
+         default n
+         help
+diff --git a/esp32/components/muse/muse_motion.c b/esp32/components/muse/muse_motion.c
+index 970400cb..c474f949 100644
+--- a/esp32/components/muse/muse_motion.c
++++ b/esp32/components/muse/muse_motion.c
+@@ -117,6 +117,9 @@ bool muse_motion_tick(uint32_t now)
+     /* Auto keeps the sensor on while awake beside the gestures. After a fault, a switch turned back on retries it
+      * as without Auto: both gestures off then one on, or Orientation off Auto and back. */
+     bool turning = muse_settings_orientation() == MUSE_ROTATE_AUTO;
++#if CONFIG_MUSE_CHARM_OTA
++    { extern bool charm_pref_get(const char *); turning = turning && charm_pref_get("rot_on"); }
++#endif
+     retry = s_requested && !muse_motion_active() && ((gestures && !s_gestures_asked) || (turning && !s_auto_asked));
+     s_gestures_asked = gestures;
+     s_auto_asked = turning;
+diff --git a/esp32/components/muse/muse_options_ui.c b/esp32/components/muse/muse_options_ui.c
+index b97ea97a..95ed6f39 100644
+--- a/esp32/components/muse/muse_options_ui.c
++++ b/esp32/components/muse/muse_options_ui.c
+@@ -19,14 +19,17 @@
+ #include "muse_lang.h"
+ #include "muse_options.h"
+ #include "muse_state.h"
++#include "muse_text.h"
+ #include <stdint.h>
+ #include <math.h>
++#include <stdio.h>
+ 
+ static lv_obj_t *s_overlay, *s_panel, *s_open;
+ static const lv_font_t *s_font;
+ static muse_options_t *s_view;
+ static uint32_t s_seen_generation, s_seen_revision;
+ static bool s_expanded;
++static uint32_t s_expanded_since;
+ static lv_point_t s_press_point;
+ static bool s_dragged;
+ static volatile bool s_shown;   /* read by the boards' touch-hold detectors */
+@@ -40,6 +43,16 @@ static void open_options(lv_event_t *e)
+ {
+     (void)e;
+     s_expanded = true;
++    s_expanded_since = lv_tick_get();
++    muse_state_poke();
++}
++
++/* Visible way out: fold the card without choosing; the Options control
++ * stays, so the question can be reopened and answered later. */
++static void close_options(lv_event_t *e)
++{
++    (void)e;
++    s_expanded = false;
+     muse_state_poke();
+ }
+ 
+@@ -87,7 +100,12 @@ static void select_option(lv_event_t *e)
+ static lv_obj_t *label(lv_obj_t *parent, const char *text)
+ {
+     lv_obj_t *obj = lv_label_create(parent);
+-    lv_label_set_text(obj, muse_lang_menu(text));
++    /* Server text bypassed the caption fold: curly quotes/dashes became
++     * tofu in the Latin font. Fold a copy (accents kept) like captions. */
++    char folded[384];
++    snprintf(folded, sizeof(folded), "%s", muse_lang_menu(text));
++    muse_text_to_caption(folded, sizeof(folded));
++    lv_label_set_text(obj, folded);
+     lv_obj_set_width(obj, lv_pct(100));
+     lv_label_set_long_mode(obj, LV_LABEL_LONG_MODE_WRAP);
+     lv_obj_set_style_text_font(obj, s_font, 0);
+@@ -167,6 +185,7 @@ void muse_options_ui_tick(bool available)
+     if (have && s_view->generation != s_seen_generation) {
+         s_seen_generation = s_view->generation;
+         s_expanded = s_view->status == MUSE_OPTIONS_READY;
++        s_expanded_since = lv_tick_get();
+     }
+     if (!have) s_expanded = false;
+     if (s_view->revision != s_seen_revision) {
+@@ -196,9 +215,19 @@ void muse_options_ui_tick(bool available)
+                          : s_view->status == MUSE_OPTIONS_READY ? "" : "Continue in the Muse app";
+             }
+             if (status[0]) label(s_panel, status);
++            lv_obj_t *close_btn = lv_button_create(s_panel);
++            lv_obj_set_width(close_btn, lv_pct(100));
++            lv_obj_set_height(close_btn, LV_SIZE_CONTENT);
++            lv_obj_set_style_min_height(close_btn, 44, 0);
++            muse_theme_set_style_bg_color(close_btn, lv_color_hex(0x302642), 0);
++            label(close_btn, "Close");
++            lv_obj_add_event_cb(close_btn, close_options, LV_EVENT_CLICKED, NULL);
+             lv_obj_scroll_to_y(s_panel, 0, LV_ANIM_OFF);
+         }
+     }
++    /* Never trap the screen: an untouched card folds itself after 30 s
++     * without choosing; the Options control remains to reopen it. */
++    if (s_expanded && lv_tick_elaps(s_expanded_since) > 30000) s_expanded = false;
+     bool unanswered = have && s_view->status == MUSE_OPTIONS_READY;
+     if (!unanswered) s_expanded = false;
+     lv_obj_set_flag(s_open, LV_OBJ_FLAG_HIDDEN, !unanswered || !available || s_expanded);
+diff --git a/esp32/components/muse/muse_settings_ui.c b/esp32/components/muse/muse_settings_ui.c
+index cc00d8e1..3398ccfb 100644
+--- a/esp32/components/muse/muse_settings_ui.c
++++ b/esp32/components/muse/muse_settings_ui.c
+@@ -389,6 +389,22 @@ static void on_react_sw(lv_event_t *e)
+ {
+     charm_pref_set("react", lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED));
+ }
++static lv_obj_t *s_rot_sw, *s_video_sw;
++static void sync_rot_video_sw(void)
++{
++    if (s_rot_sw) lv_obj_set_state(s_rot_sw, LV_STATE_CHECKED, charm_pref_get("rot_on"));
++    if (s_video_sw) lv_obj_set_state(s_video_sw, LV_STATE_CHECKED, charm_pref_get("video_on"));
++}
++static void on_rot_sw(lv_event_t *e)
++{
++    charm_pref_set("rot_on", lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED));
++    sync_rot_video_sw();
++}
++static void on_video_sw(lv_event_t *e)
++{
++    charm_pref_set("video_on", lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED));
++    sync_rot_video_sw();
++}
+ #endif
+ static void on_update_row(lv_event_t *e)
+ {
+@@ -2684,6 +2700,11 @@ static void build_sleep_page(lv_obj_t *tile)
+ #if CONFIG_MUSE_CHARM_OTA
+     switch_row(list, "Idle clock", charm_pref_get("idle_clock"), on_clock_sw);
+     switch_row(list, "Night mode", charm_pref_get("night"), on_night_sw);
++#if CONFIG_MUSE_SCREEN_ROTATION && CONFIG_MUSE_VIDEO
++    s_rot_sw = switch_row(list, "Screen rotation", charm_pref_get("rot_on"), on_rot_sw);
++    s_video_sw = switch_row(list, "Phone camera video", charm_pref_get("video_on"), on_video_sw);
++    note(list, "Rotation and video exclude each other: turning one on turns the other off.");
++#endif
+ #endif
+     s_sleep_shown = -1;
+ #if CONFIG_MUSE_SCREEN_ROTATION
+diff --git a/esp32/components/muse/muse_ui.c b/esp32/components/muse/muse_ui.c
+index de2fb971..5bb299ee 100644
+--- a/esp32/components/muse/muse_ui.c
++++ b/esp32/components/muse/muse_ui.c
+@@ -5181,6 +5181,11 @@ static void drawer_tile_cb(lv_event_t *e)
+     extern void charm_tool_open(int);
+     extern void charm_tool_close_cb(void *);
+     if (mode == 12) { /* Phone camera: Tools grid, not WASM catalogue */
++        { extern bool charm_pref_get(const char *);
++          if (!charm_pref_get("video_on")) {
++              muse_state_set_caption("%s", muse_lang_menu("Video off: enable it in Display"));
++              return;
++          } }
+         charm_tool_close_cb(NULL);
+ #if CONFIG_MUSE_VIDEO
+         { extern void muse_video_open(void); muse_video_open(); }
+@@ -5833,8 +5838,12 @@ static bool orient_held(void)
+ 
+ static void orient_screen(void)
+ {
++    int mode = muse_settings_orientation();
++#if CONFIG_MUSE_CHARM_OTA
++    { extern bool charm_pref_get(const char *); if (!charm_pref_get("rot_on")) mode = 0; }
++#endif
+     int next = muse_target_turn(muse_motion_edge(), muse_settings_upright(),
+-                                muse_settings_orientation(), muse_board->round);
++                                mode, muse_board->round);
+     if (next < 0 || (unsigned)next == muse_display_turn() || orient_held()) return;
+     muse_display_set_turn(next);
+     orient_hint(s_mic_icon, &muse_board->talk_hint, next);
+diff --git a/esp32/components/muse/muse_video.c b/esp32/components/muse/muse_video.c
+index 948c40c3..6ed6e0f5 100644
+--- a/esp32/components/muse/muse_video.c
++++ b/esp32/components/muse/muse_video.c
+@@ -3897,6 +3897,10 @@ void muse_video_end(const muse_video_transport_t *t)
+ 
+ void muse_video_open(void)
+ {
++#if CONFIG_MUSE_CHARM_OTA
++    { extern bool charm_pref_get(const char *);
++      if (!charm_pref_get("video_on")) return; }
++#endif
+     if (!muse_video_supported()) {
+         return;
+     }

@@ -151,8 +151,10 @@ bool charm_pref_get(const char *key)
      * (they are the visible extras); all-messages, beta, automatic OTA and AEC
      * (barge-in, uncalibrated: it cut Muse off) stay opt-in.
      * A stored choice always wins. */
+    /* Rotation on by default (beta2); video opt-in. They exclude each
+     * other in charm_pref_set, so defaults must not both be on. */
     bool dflt = !strcmp(key, "idle_clock") || !strcmp(key, "night") ||
-                !strcmp(key, "react");
+                !strcmp(key, "react") || !strcmp(key, "rot_on");
     bool value = dflt;
     nvs_handle_t h;
     if (nvs_open("charm", NVS_READONLY, &h) == ESP_OK) {
@@ -167,9 +169,25 @@ bool charm_pref_get(const char *key)
 void charm_pref_set(const char *key, bool on)
 {
     pref_cache_store(key, on); /* RAM first: readers never see stale */
+    /* Rotation and phone-camera video exclude each other at runtime:
+     * video draws straight to the panel ignoring display turn, so both
+     * active would show video unrotated under a rotated UI. Turning one
+     * on turns the other off; turning rotation on also closes any open
+     * video view, freeing its buffers. */
+    const char *other = NULL;
+    if (on && !strcmp(key, "rot_on")) other = "video_on";
+    if (on && !strcmp(key, "video_on")) other = "rot_on";
+    if (other) pref_cache_store(other, false);
+#if CONFIG_MUSE_VIDEO
+    if (on && !strcmp(key, "rot_on")) {
+        extern void muse_video_close(void);
+        muse_video_close();
+    }
+#endif
     nvs_handle_t h;
     if (nvs_open("charm", NVS_READWRITE, &h) != ESP_OK) return;
     nvs_set_u8(h, key, on ? 1 : 0);
+    if (other) nvs_set_u8(h, other, 0);
     /* Switching OTA channel must not inherit the other channel's
      * failed-target guard. */
     if (!strcmp(key, "beta")) nvs_erase_key(h, "ota_fail");
@@ -252,7 +270,7 @@ void charm_reset_settings(void)
         nvs_commit(h);
         nvs_close(h);
     }
-    static const char *const prefs[] = {"all_msgs", "idle_clock", "night", "beta", "react", "aec", "ota_auto"};
+    static const char *const prefs[] = {"all_msgs", "idle_clock", "night", "beta", "react", "aec", "ota_auto", "rot_on", "video_on"};
     if (nvs_open("charm", NVS_READWRITE, &h) == ESP_OK) {
         for (size_t i = 0; i < sizeof(prefs) / sizeof(prefs[0]); i++) nvs_erase_key(h, prefs[i]);
         nvs_commit(h);
