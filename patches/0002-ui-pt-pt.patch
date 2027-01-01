@@ -32,7 +32,7 @@ index e10f1994..0e60182c 100644
          lv_label_set_text(l, text);
      }
 diff --git a/esp32/components/muse/muse_lang.c b/esp32/components/muse/muse_lang.c
-index 72ca51cd..8d12d1fc 100644
+index 8dde4190..62007b01 100644
 --- a/esp32/components/muse/muse_lang.c
 +++ b/esp32/components/muse/muse_lang.c
 @@ -17,10 +17,12 @@
@@ -48,10 +48,11 @@ index 72ca51cd..8d12d1fc 100644
  #include "sdkconfig.h"
  #if !CONFIG_MUSE_UI_FREEINK
  #include "lvgl.h"
-@@ -217,317 +219,79 @@ static const muse_lang_entry_t MENU[] = {
+@@ -216,321 +218,78 @@ static const muse_lang_entry_t MENU[] = {
+     { "Tap Confirm to pair", "Chạm Xác nhận để ghép nối" },
  };
  
- #elif CONFIG_MUSE_UI_LANG_PT_BR
+-#elif CONFIG_MUSE_UI_LANG_PT_BR
 -/* Short names, in sentence case like the English (READY: muse_ui.c sizes
 - * the state row with it): they head the screen. No accents, so the unscii
 - * status font draws them as it is. */
@@ -220,7 +221,7 @@ index 72ca51cd..8d12d1fc 100644
 -    { "Saved", "Salvo" },
 -    { "Can't connect", "Sem conexão" },
 -    { "Unplug USB to\nmeasure how\nlong the\nbattery lasts.", "Tire o USB\npara medir\nquanto a\nbateria dura." },
--    { "%s %s\nBatt  %d>%d%%\nRate  %s\nFull  %s\nOff   %s\nSleep %s\nWakes %s\nBusy  %s", "%s %s\nBat   %d>%d%%\nTaxa  %s\nCheia %s\nApag  %s\nSono  %s\nAcord %s\nOcup  %s" },
+-    { "%s %s\nBatt  %s\nRate  %s\nFull  %s\nOff   %s\nSleep %s\nWakes %s\nBusy  %s", "%s %s\nBat   %s\nTaxa  %s\nCheia %s\nApag  %s\nSono  %s\nAcord %s\nOcup  %s" },
 -    { "On batt", "Na bateria" },
 -    { "Last run", "Última" },
 -    { "Turn Muse off?\n\nPress the %s button to turn it back on.", "Desligar o Muse?\n\nAperte o botão %s para religar." },
@@ -269,7 +270,11 @@ index 72ca51cd..8d12d1fc 100644
 -    { "Other network", "Outra rede" },
 -    { "Network name", "Nome da rede" },
 -    { "Saved networks", "Redes salvas" },
--    { "Tap to forget", "Toque para esquecer" },
+-    { "Tap again to forget", "Toque de novo para esquecer" },
+-    { "Forget network", "Esquecer rede" },
+-    { "Change password", "Mudar senha" },
+-    { "New password", "Nova senha" },
+-    { "Edit", "Editar" },
 -    { "Hidden", "Oculta" },
 -    { "saved", "salva" },
 -    { "secured", "protegida" },
@@ -281,7 +286,7 @@ index 72ca51cd..8d12d1fc 100644
 -    { LV_SYMBOL_REFRESH "  Scan for networks", LV_SYMBOL_REFRESH "  Procurar redes" },
 -    { "Other network...", "Outra rede..." },
 -    { "MAC address", "Endereço MAC" },
--    { "Muse remembers up to 8 networks and joins the strongest one in range. Tap a saved one twice to forget it.", "O Muse lembra até 8 redes e entra na de sinal mais forte. Toque duas vezes numa rede salva para esquecê-la." },
+-    { "Muse remembers up to 8 networks and joins the strongest one in range. Tap a saved one to join it now; Edit changes its password or forgets it.", "O Muse lembra até 8 redes e entra na de sinal mais forte. Toque numa rede salva para entrar nela agora; Editar muda a senha ou a esquece." },
 -    { "Wi-Fi is off", "Wi-Fi desligado" },
 -    { "No saved networks. Scan and pick one.", "Nenhuma rede salva. Procure e escolha uma." },
 -    { "Joining %s\n%s", "Entrando em %s\n%s" },
@@ -290,7 +295,7 @@ index 72ca51cd..8d12d1fc 100644
 -    { "No saved network nearby\nLooking again within a minute", "Nenhuma rede salva por perto\nProcurando de novo em até 1 minuto" },
 -    { "Couldn't join %s\n%s", "Não deu para entrar em %s\n%s" },
 -    { "Scanning...", "Procurando..." },
--    { "PROXY", "PROXY" },
+-    { "Network", "Rede" },
 -    { "Configure Proxy", "Configurar proxy" },
 -    { "Port", "Porta" },
 -    { "Username", "Usuário" },
@@ -361,11 +366,11 @@ index 72ca51cd..8d12d1fc 100644
 -    { LV_SYMBOL_POWER "  Power off", LV_SYMBOL_POWER "  Desligar" },
 -    { "Restart", "Reiniciar" },
 -};
+ #endif /* language tables */
 +/* muse-charm-diy: tables + registry generated from every i18n file
 + * in the overlay repo by scripts/gen-i18n.py (run by apply-overlay.sh).
 + * A new language is a new file there; no C changes. */
 +#include "muse_lang_tables.h"
- #endif /* language tables */
  
 +/* muse-charm-diy: language selector, kept in NVS as the pack code
 + * ("lang"); default EN. The old boolean "lang_pt" migrates: 1 means
@@ -436,8 +441,7 @@ index 72ca51cd..8d12d1fc 100644
 +#endif
  static const char *lookup(const muse_lang_entry_t *t, size_t n, const char *en)
  {
-     for (size_t i = 0; i < n; i++) {
-@@ -535,22 +299,55 @@ static const char *lookup(const muse_lang_entry_t *t, size_t n, const char *en)
+@@ -539,22 +299,55 @@ static const char *lookup(const muse_lang_entry_t *t, size_t n, const char *en)
              return t[i].text;
          }
      }
@@ -493,7 +497,7 @@ index 72ca51cd..8d12d1fc 100644
  }
  
  /* LVGL's Montserrat has ASCII and its symbols; fonts/muse_font_vi_<px>.c has
-@@ -589,11 +386,21 @@ const lv_font_t *muse_lang_montserrat(const lv_font_t *font)
+@@ -593,11 +386,21 @@ const lv_font_t *muse_lang_montserrat(const lv_font_t *font)
          { &lv_font_montserrat_28, &LANG_FONT(28) },
      };
      static lv_font_t copies[sizeof(SIZES) / sizeof(SIZES[0])];
@@ -535,7 +539,7 @@ index f26ecf92..2f2889d8 100644
  /* Captions ("CAN'T REACH MUSE"). */
  const char *muse_lang_message(const char *en);
 diff --git a/esp32/components/muse/muse_menu.c b/esp32/components/muse/muse_menu.c
-index 61b2b656..d02ef67e 100644
+index c25fb7c2..4116ecbf 100644
 --- a/esp32/components/muse/muse_menu.c
 +++ b/esp32/components/muse/muse_menu.c
 @@ -364,7 +364,7 @@ static void value_text(int item, char *buf, size_t n)
@@ -639,10 +643,10 @@ index d358d8dd..0fe5c546 100644
      lv_obj_update_layout(body);
      int lines = (lv_obj_get_height(body) + pitch / 2) / pitch;
 diff --git a/esp32/components/muse/muse_settings_ui.c b/esp32/components/muse/muse_settings_ui.c
-index 48d160c3..805b5ac8 100644
+index 7bbe9036..32d68019 100644
 --- a/esp32/components/muse/muse_settings_ui.c
 +++ b/esp32/components/muse/muse_settings_ui.c
-@@ -305,6 +305,27 @@ static bool s_going_back;
+@@ -307,6 +307,27 @@ static bool s_going_back;
  static lv_obj_t *s_home_wifi, *s_home_muse, *s_home_ble, *s_home_sound, *s_home_sleep, *s_home_battery, *s_about;
  static lv_obj_t *s_home_talk, *s_home_about, *s_home_power, *s_home_dev, *s_home_pass, *s_home_pass_val;
  static lv_obj_t *s_home_restart;
@@ -670,7 +674,7 @@ index 48d160c3..805b5ac8 100644
  static lv_obj_t *s_home_face;   /* Watch face */
  static int64_t s_power_armed_us, s_restart_armed_us;
  #if CONFIG_MUSE_VIDEO
-@@ -1531,7 +1551,7 @@ static void tick_phone(void)
+@@ -1531,7 +1552,7 @@ static void tick_phone(void)
                  lv_qrcode_set_light_color(qr, lv_color_white());
                  if (lv_qrcode_update(qr, text, strlen(text)) != LV_RESULT_OK) lv_obj_delete(qr);
              }
@@ -679,7 +683,7 @@ index 48d160c3..805b5ac8 100644
              note(s_phone_list, text);
              network_proxy_wipe(text, sizeof(text));
              note(s_phone_list, "No page? Open http://192.168.4.1\nBack to cancel");
-@@ -2051,7 +2071,7 @@ static void tick_muse(void)
+@@ -2075,7 +2096,7 @@ static void tick_muse(void)
      char sdk_fp[MUSE_LINK_FP_HEX];
      bool sdk = muse_link_sdk_token_fp(&sdk_len, sdk_fp);
      if (sdk) {
@@ -688,7 +692,7 @@ index 48d160c3..805b5ac8 100644
      }
      if (s_sdk_token_bad_us && esp_timer_get_time() - s_sdk_token_bad_us < 5000000) {
          set_text(s_muse_sdk_token, "Not a token");
-@@ -2431,7 +2451,7 @@ static void on_rotation_choice(lv_event_t *e)
+@@ -2455,7 +2476,7 @@ static void on_rotation_choice(lv_event_t *e)
      static const char *const PHRASES[] = { "held upright", "turned 90\xc2\xb0 clockwise", "turned upside down",
                                             "turned 90\xc2\xb0 counterclockwise" };
      char prompt[128];
@@ -697,7 +701,7 @@ index 48d160c3..805b5ac8 100644
      /* A modal over the Display page, freed with it; the dim layer takes every touch outside the card,
       * and the screen's own overlays (the sleep cover, the passcode) stay above it. */
      s_rot_popup = lv_obj_create(s_sleep);
-@@ -2504,7 +2524,7 @@ static lv_obj_t *s_angle_label, *s_upright_label;
+@@ -2528,7 +2549,7 @@ static lv_obj_t *s_angle_label, *s_upright_label;
  static void show_angle(void)
  {
      static const char *const names[] = {"Upright", "90°", "180°", "270°", "Auto"};
@@ -706,7 +710,7 @@ index 48d160c3..805b5ac8 100644
  }
  
  static void on_angle(lv_event_t *e)
-@@ -2514,7 +2534,7 @@ static void on_angle(lv_event_t *e)
+@@ -2538,7 +2559,7 @@ static void on_angle(lv_event_t *e)
      if (!muse_board->round && (next & 1)) ++next;
      muse_settings_set_orientation(next);
      show_angle();
@@ -715,7 +719,7 @@ index 48d160c3..805b5ac8 100644
  }
  
  static void on_upright(lv_event_t *e)
-@@ -2522,11 +2542,11 @@ static void on_upright(lv_event_t *e)
+@@ -2546,11 +2567,11 @@ static void on_upright(lv_event_t *e)
      (void)e;
      int edge = muse_motion_edge();
      if (muse_settings_orientation() != MUSE_ROTATE_AUTO || edge < 0) {
@@ -729,7 +733,7 @@ index 48d160c3..805b5ac8 100644
  }
  #endif
  
-@@ -2769,7 +2789,7 @@ static void on_chat_new(lv_event_t *e)
+@@ -2793,7 +2814,7 @@ static void on_chat_new(lv_event_t *e)
          ESP_LOGI("muse_settings_ui", "chat: %s", id);
          /* Nothing is sent yet: Muse makes the chat on its first message. */
          char text[96];
@@ -738,7 +742,7 @@ index 48d160c3..805b5ac8 100644
          set_text(s_chat_note, text);
      }
      tick_chat();
-@@ -2797,7 +2817,7 @@ static void build_talk_page(lv_obj_t *tile)
+@@ -2821,7 +2842,7 @@ static void build_talk_page(lv_obj_t *tile)
          lv_obj_set_style_text_color(s_talk_checks[i], lv_color_hex(COLOR_ACCENT), 0);
      }
      char text[128];
@@ -747,7 +751,7 @@ index 48d160c3..805b5ac8 100644
      note(list, text);
      if (muse_board->buzz) {
          s_haptics_sw = switch_row(list, "Vibrate to talk", muse_settings_haptics(), on_haptics_sw);
-@@ -2960,6 +2980,9 @@ static void build_pass_lock_page(lv_obj_t *tile)
+@@ -2984,6 +3005,9 @@ static void build_pass_lock_page(lv_obj_t *tile)
  /* ---------- About ---------- */
  
  static lv_obj_t *s_about_fw, *s_about_id, *s_about_model, *s_about_note;
@@ -757,7 +761,7 @@ index 48d160c3..805b5ac8 100644
  static const char *about_hint(void)
  {
      return muse_settings_developer() ? "Muse Gadgets. Developer mode is on." : "Muse Gadgets. Tap FW five times for developer mode.";
-@@ -2975,6 +2998,10 @@ static void build_about_page(lv_obj_t *tile)
+@@ -2999,6 +3023,10 @@ static void build_about_page(lv_obj_t *tile)
      s_about_fw = info_row(list, "FW");
      lv_obj_add_flag(lv_obj_get_parent(s_about_fw), LV_OBJ_FLAG_CLICKABLE);
      lv_obj_add_event_cb(lv_obj_get_parent(s_about_fw), on_about_fw, LV_EVENT_CLICKED, NULL);
@@ -768,7 +772,7 @@ index 48d160c3..805b5ac8 100644
      s_about_id = info_row(list, "ID");
      s_about_reset = info_row(list, "Last reset");
      s_about_note = note(list, about_hint());
-@@ -2985,6 +3012,9 @@ static void tick_about(void)
+@@ -3009,6 +3037,9 @@ static void tick_about(void)
  {
      set_text(s_about_model, muse_board->name);
      set_text(s_about_fw, esp_app_get_description()->version);
@@ -778,7 +782,7 @@ index 48d160c3..805b5ac8 100644
      muse_ble_status_t b;
      muse_ble_status(&b);
      set_text(s_about_id, b.name);
-@@ -3383,7 +3413,7 @@ static void build_vib_page(lv_obj_t *tile)
+@@ -3407,7 +3438,7 @@ static void build_vib_page(lv_obj_t *tile)
      lv_obj_set_style_pad_row(h, 2, 0);
      mght_actuator_text(&s_vib_caps, buf, sizeof(buf));
      label(h, s_font_label, COLOR_TEXT, buf);
@@ -787,7 +791,7 @@ index 48d160c3..805b5ac8 100644
      label(h, s_font_value, COLOR_DIM, buf);
  
      note(list, "Pulses");
-@@ -3395,7 +3425,7 @@ static void build_vib_page(lv_obj_t *tile)
+@@ -3419,7 +3450,7 @@ static void build_vib_page(lv_obj_t *tile)
              /* Shorter than the actuator renders: drawn dim, played lengthened. */
              lv_obj_set_style_text_color(row_label(s_vib_pulse[i]), lv_color_hex(COLOR_DIM), 0);
              lv_obj_set_style_max_width(v, s_list_w * 2 / 3, 0);
@@ -796,7 +800,7 @@ index 48d160c3..805b5ac8 100644
              set_text(v, buf);
          }
      }
-@@ -3407,7 +3437,7 @@ static void build_vib_page(lv_obj_t *tile)
+@@ -3431,7 +3462,7 @@ static void build_vib_page(lv_obj_t *tile)
          uint32_t ms = mght_preset_ms(&s_vib_caps, (uint8_t)p);
          if (p == MGHT_PRESET_RING) {
              s_vib_ring_val = v;
@@ -805,7 +809,7 @@ index 48d160c3..805b5ac8 100644
          } else {
              snprintf(buf, sizeof(buf), "%u ms", (unsigned)ms);
          }
-@@ -3450,7 +3480,7 @@ static void tick_vib(void)
+@@ -3474,7 +3505,7 @@ static void tick_vib(void)
          lv_obj_set_style_border_width(ring, ringing ? 2 : 0, 0);
      }
      char buf[24];
@@ -814,7 +818,7 @@ index 48d160c3..805b5ac8 100644
      set_text(s_vib_ring_val, ringing ? "tap to stop" : buf);
  }
  #else
-@@ -3464,6 +3494,9 @@ static void forget_controls(lv_obj_t *p)
+@@ -3488,6 +3519,9 @@ static void forget_controls(lv_obj_t *p)
  {
      if (p == s_aboutp) {
          s_about_fw = s_about_note = NULL;
@@ -824,7 +828,7 @@ index 48d160c3..805b5ac8 100644
          s_fw_taps = 0;
      } else if (p == s_dev) {
          s_dev_sw = s_dev_tests = NULL;
-@@ -3534,10 +3567,10 @@ static void format_wg1200_telemetry(char *buf, size_t cap)
+@@ -3558,10 +3592,10 @@ static void format_wg1200_telemetry(char *buf, size_t cap)
                       (double)st.uv_index);
          }
      } else if (st.bmp390_valid) {
@@ -837,7 +841,7 @@ index 48d160c3..805b5ac8 100644
      }
  }
  
-@@ -3886,7 +3919,7 @@ static void on_tests_img(lv_event_t *e)
+@@ -3910,7 +3944,7 @@ static void on_tests_img(lv_event_t *e)
      char why[96];
      if (!muse_link_image_ask(why, sizeof(why)) && s_tests_img_note) {
          char line[128];
@@ -846,7 +850,7 @@ index 48d160c3..805b5ac8 100644
          set_text(s_tests_img_note, line);
      }
  }
-@@ -4070,7 +4103,7 @@ static void on_about_fw(lv_event_t *e)
+@@ -4094,7 +4128,7 @@ static void on_about_fw(lv_event_t *e)
      }
      char buf[48];
      int left = DEV_TAPS - s_fw_taps;
@@ -855,7 +859,7 @@ index 48d160c3..805b5ac8 100644
      set_text(s_about_note, buf);
  }
  
-@@ -4196,6 +4229,11 @@ static void build_home(lv_obj_t *tile)
+@@ -4220,6 +4254,11 @@ static void build_home(lv_obj_t *tile)
      }
  #endif
      icon_row(list, MUSE_ICON_INFO, "About", &s_home_about, on_nav, (void *)&ABOUT);
@@ -867,7 +871,7 @@ index 48d160c3..805b5ac8 100644
      if (muse_board->power_off) {
          s_power_armed_us = 0;
          icon_row(list, MUSE_ICON_POWER, "Power off", &s_home_power, on_power_row, NULL);
-@@ -4317,14 +4355,36 @@ static void tick_home(void)
+@@ -4341,14 +4380,36 @@ static void tick_home(void)
          muse_call_phase_t call = muse_call_phase(&call_s);
          if (call == MUSE_CALL_LIVE) {
              char t[32];
@@ -906,10 +910,10 @@ index 48d160c3..805b5ac8 100644
          set_text(s_about, w.ip);
      } else {
 diff --git a/esp32/components/muse/muse_ui.c b/esp32/components/muse/muse_ui.c
-index ec8300c9..970dc153 100644
+index b8429cae..bcbd74df 100644
 --- a/esp32/components/muse/muse_ui.c
 +++ b/esp32/components/muse/muse_ui.c
-@@ -3747,7 +3747,7 @@ static void build_overlays(void)
+@@ -3755,7 +3755,7 @@ static void build_overlays(void)
      lv_obj_set_style_radius(s_camera_hint, 18, 0);
      lv_obj_add_flag(s_camera_hint, LV_OBJ_FLAG_HIDDEN);
      lv_obj_t *hint_text = lv_label_create(s_camera_hint);
@@ -918,7 +922,7 @@ index ec8300c9..970dc153 100644
      lv_obj_center(hint_text);
      lv_obj_add_event_cb(s_camera_hint, on_camera_hint_clicked, LV_EVENT_CLICKED, NULL);
  #endif
-@@ -3766,7 +3766,7 @@ static void build_overlays(void)
+@@ -3774,7 +3774,7 @@ static void build_overlays(void)
          s_end_hint_lbl = make_label(scr, &lv_font_montserrat_14, 0x70baff);
          lv_obj_set_style_text_align(s_talk_hint_lbl, LV_TEXT_ALIGN_CENTER, 0);
          lv_obj_set_style_text_align(s_end_hint_lbl, LV_TEXT_ALIGN_CENTER, 0);
@@ -927,7 +931,7 @@ index ec8300c9..970dc153 100644
          lv_obj_add_flag(s_talk_hint_lbl, LV_OBJ_FLAG_HIDDEN);
          lv_obj_add_flag(s_end_hint_lbl, LV_OBJ_FLAG_HIDDEN);
  #endif
-@@ -3798,7 +3798,7 @@ static void build_overlays(void)
+@@ -3806,7 +3806,7 @@ static void build_overlays(void)
      lv_obj_set_width(s_notify_title, lv_pct(100));
      lv_label_set_long_mode(s_notify_title, LV_LABEL_LONG_MODE_WRAP);
      lv_obj_remove_flag(s_notify_title, LV_OBJ_FLAG_CLICKABLE);
@@ -936,7 +940,7 @@ index ec8300c9..970dc153 100644
  
      s_notify_msg = make_label(s_notify_card, font_pick(&lv_font_montserrat_20, FONT_COMPACT), COLOR_LIT);
      lv_obj_set_width(s_notify_msg, lv_pct(100));
-@@ -3809,7 +3809,7 @@ static void build_overlays(void)
+@@ -3817,7 +3817,7 @@ static void build_overlays(void)
  
      s_notify_footer = make_label(s_notify_card, font_pick(&lv_font_montserrat_14, FONT_COMPACT), COLOR_DIM);
      lv_obj_remove_flag(s_notify_footer, LV_OBJ_FLAG_CLICKABLE);
@@ -945,7 +949,7 @@ index ec8300c9..970dc153 100644
  #endif
  
  #if CONFIG_MUSE_VOICE_SESSION
-@@ -4303,8 +4303,8 @@ static void update_chrome(float now)
+@@ -4331,8 +4331,8 @@ static void update_chrome(float now)
           * download mode (the physical recovery tier, kept as it is). */
          const char *hint = s_small ? "Power on" : "4 s starts update mode";
          if (strcmp("Let go", lv_label_get_text(s_pair_code)) != 0 || strcmp(hint, lv_label_get_text(s_pair_hint)) != 0) {

@@ -60,6 +60,9 @@ chk "6 accel cap 10Hz" "rate > 10 ? 10" patches/0004-charm-extras.patch
 chk "6 accel want refcount" "s_accel_want_refs" patches/0004-charm-extras.patch
 chk "6 accel pose change-only" "prev_pose" patches/0004-charm-extras.patch
 chk "6 lang rebuild peak/drop antes" "Drop the old home BEFORE" patches/0020-lang-rebuild-home.patch
+chk "6 patch 0002 seletor lingua lang_current" "static int lang_current" patches/0002-ui-pt-pt.patch
+chk "6 patch 0002 tabelas i18n include" "muse_lang_tables.h" patches/0002-ui-pt-pt.patch
+chk "6 patch 0002 include apos language tables" "language tables" patches/0002-ui-pt-pt.patch
 chk "6 high-water logging" "stack high-water" $EXT
 chknot "6 sem glifo «»" "«" i18n/pt-PT.txt
 
@@ -316,6 +319,45 @@ echo "OK   sintaxe charm_ota.c (stubs)"
 printf '#include "charm_catalog_abi.h"\nint main(void){return 0;}\n' > "$TMP/abi.c"
 gcc -std=c11 -Wall -Wextra -Werror -Ioverlay/esp32/main -fsyntax-only "$TMP/abi.c"
 echo "OK   sintaxe charm_catalog_abi.h (static asserts)"
+
+
+# 7 idle clock (beta4): entrada relativa ao timeout + gate logado +
+# feed SNTP (sem ele muse_clock_local() e sempre falso nesta build
+# Wi-Fi: o set_unix_time do telemovel nunca chega, relogio nunca entra)
+chk "7 idle clock entrada relativa sleep_s" "clock_at = sleep_s > 0 && sleep_s < 60" patches/0004-charm-extras.patch
+chknot "7 idle clock sem entrada fixa 30s" "idle >= 30.0f && muse_clock_local" patches/0004-charm-extras.patch
+chk "7 idle clock gate logado 1x/episodio" "idle clock off: mode" patches/0004-charm-extras.patch
+chk "7 idle clock cap brilho legivel" "cap = 20" $EXT
+chk "7 idle clock feed SNTP init" "esp_netif_sntp_init" $EXT
+chk "7 idle clock feed SNTP servidor" "pool.ntp.org" $EXT
+chk "7 idle clock muse_clock_set RAM 24h" "muse_clock_set((int64_t)now \* 1000, true, off, true, 1, false)" $EXT
+chk "7 idle clock TZ PT continental DST" "WET0WEST,M3.5.0/1,M10.5.0" $EXT
+chk "7 idle clock nao pisa hora do telemovel" "phone/bench set it" $EXT
+chk "7 idle clock feed no poll wifi" "clock_feed(have_ip" $EXT
+chk "7 idle clock hora logada Diagnostics" "hora SNTP %02d:%02d" $EXT
+python3 - <<'PYEOF' || fail=1
+def clock_at(sleep_s):
+    return max(5.0, sleep_s/2.0) if 0 < sleep_s < 60 else 30.0
+cases = {0:30.0, 10:5.0, 30:15.0, 60:30.0, 120:30.0, 300:30.0}
+for s, want in cases.items():
+    got = clock_at(s)
+    assert got == want, (s, got, want)
+    assert s == 0 or got < s, (s, got)
+print("OK   7 idle clock limiares", cases)
+PYEOF
+python3 - <<'PYEOF' || fail=1
+# CHARM_TZ WET0WEST,M3.5.0/1,M10.5.0 == Europe/Lisbon: UTC+0 inverno,
+# UTC+1 verao. O truque mktime(gmtime) do clock_feed tem de dar isso.
+import os, time
+os.environ["TZ"] = "WET0WEST,M3.5.0/1,M10.5.0"
+time.tzset()
+for ts, want_min in [(1767225600, 0), (1782864000, 60)]:  # 2026-01-01 / 2026-07-01 UTC
+    utc = list(time.gmtime(ts))
+    utc[8] = -1  # tm_isdst=-1, como no clock_feed (senao WEST nunca entra)
+    off = int((ts - time.mktime(tuple(utc))) / 60)
+    assert off == want_min, (ts, off, want_min)
+print("OK   7 idle clock offset WET/WEST jan=0 jul=+60")
+PYEOF
 
 bash tests/run.sh
 [ "$fail" -eq 0 ] && echo "verify_fw_fixes: TUDO OK" || { echo "verify_fw_fixes: FALHAS"; exit 1; }

@@ -9,6 +9,7 @@
 
 #include <stdarg.h>
 #include <stdatomic.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -24,6 +25,7 @@
 #include "esp_heap_caps.h"
 #include "charm_ota.h"
 #include "esp_netif.h"
+#include "esp_netif_sntp.h"
 #include "lwip/sockets.h"
 
 #include "muse_app_view.h"
@@ -67,6 +69,73 @@ void charm_log(const char *fmt, ...)
     ESP_LOGI(TAG, "event: %s", s_log[slot]);
 }
 
+/* ---------- wall clock feed (SNTP) ----------
+ * muse_clock_local() stays false until muse_clock_set() runs since
+ * power-on, and upstream only calls it from a phone's set_unix_time
+ * device action, which this Wi-Fi build never receives (only the
+ * BLE gadget protocol and the bench console dispatch it). That left
+ * the idle clock -- and night mode -- gated off forever on the
+ * board, however long the face sat idle: the 2 min test on beta4
+ * (option on, face up, screen off at the sleep timeout, no dim, no
+ * clock) is exactly that gate. Like the pocket-watch original
+ * (fabioc-aloha/muse-gadget-mods feature 001, whose SNTP feed the
+ * adaptation had dropped), feed the clock ourselves: SNTP over the
+ * gadget's Wi-Fi, UTC offset through libc under a POSIX TZ
+ * (mainland PT, DST included), RAM only (store=false). A clock the
+ * phone/bench already set is left alone; only our own offset is
+ * re-applied when DST flips it. Runs in extras_task (PSRAM stack):
+ * no flash/NVS writes here. */
+#define CHARM_TZ "WET0WEST,M3.5.0/1,M10.5.0"   /* mainland PT */
+static bool s_sntp_started;
+static bool s_sntp_err_logged;
+static int16_t s_sntp_offset = INT16_MIN;   /* ours; INT16_MIN = none yet */
+
+static void clock_feed(bool have_ip)
+{
+    if (!have_ip) return;
+    int64_t synced_ms;
+    int16_t off0;
+    uint8_t flags0;
+    muse_clock_get(&synced_ms, &off0, &flags0);
+    if (synced_ms != INT64_MIN && s_sntp_offset == INT16_MIN)
+        return;   /* phone/bench set it: their offset/flags win */
+    if (!s_sntp_started) {
+        esp_sntp_config_t cfg = ESP_NETIF_SNTP_DEFAULT_CONFIG("pool.ntp.org");
+        esp_err_t err = esp_netif_sntp_init(&cfg);
+        if (err == ESP_OK || err == ESP_ERR_INVALID_STATE) {
+            s_sntp_started = true;
+        } else if (!s_sntp_err_logged) {
+            s_sntp_err_logged = true;
+            charm_log("hora SNTP init erro %d", (int)err);
+        }
+        return;
+    }
+    time_t now = time(NULL);
+    if (now < 1704067200) return;   /* SNTP has not landed yet */
+    static bool tz_set;
+    if (!tz_set) {
+        setenv("TZ", CHARM_TZ, 1);
+        tzset();
+        tz_set = true;
+    }
+    /* No tm_gmtoff in this libc: mktime() reads its argument as local
+     * time, so feeding it the UTC wall clock yields a time_t shifted
+     * by exactly the local offset. tm_isdst=-1 is load-bearing:
+     * gmtime_r leaves it 0, and mktime would then apply the standard
+     * offset even in summer (WEST never seen, clock 1 h behind). */
+    struct tm utc;
+    gmtime_r(&now, &utc);
+    utc.tm_isdst = -1;
+    int16_t off = (int16_t)(difftime(now, mktime(&utc)) / 60);
+    if (off == s_sntp_offset) return;
+    muse_clock_set((int64_t)now * 1000, true, off, true, 1, false);
+    s_sntp_offset = off;   /* flags=1: 24-hour face (PT-PT) */
+    struct tm local;
+    if (muse_clock_local(&local))
+        charm_log("hora SNTP %02d:%02d UTC%+d", local.tm_hour,
+                  local.tm_min, off / 60);
+}
+
 /* Poll link/avatar/Wi-Fi once a second; log only changes. */
 static void log_poll(void)
 {
@@ -91,6 +160,7 @@ static void log_poll(void)
         last_ip = have_ip;
         charm_log("wifi %s", have_ip ? "com IP" : "sem IP");
     }
+    clock_feed(have_ip != 0);
 }
 
 /* RAM cache in front of NVS: charm_pref_get() is called per UI frame /
@@ -151,8 +221,10 @@ bool charm_pref_get(const char *key)
      * (they are the visible extras); all-messages, beta, automatic OTA and AEC
      * (barge-in, uncalibrated: it cut Muse off) stay opt-in.
      * A stored choice always wins. */
+    /* Rotation on by default (beta2); video opt-in. They exclude each
+     * other in charm_pref_set, so defaults must not both be on. */
     bool dflt = !strcmp(key, "idle_clock") || !strcmp(key, "night") ||
-                !strcmp(key, "react");
+                !strcmp(key, "react") || !strcmp(key, "rot_on");
     bool value = dflt;
     nvs_handle_t h;
     if (nvs_open("charm", NVS_READONLY, &h) == ESP_OK) {
@@ -167,9 +239,25 @@ bool charm_pref_get(const char *key)
 void charm_pref_set(const char *key, bool on)
 {
     pref_cache_store(key, on); /* RAM first: readers never see stale */
+    /* Rotation and phone-camera video exclude each other at runtime:
+     * video draws straight to the panel ignoring display turn, so both
+     * active would show video unrotated under a rotated UI. Turning one
+     * on turns the other off; turning rotation on also closes any open
+     * video view, freeing its buffers. */
+    const char *other = NULL;
+    if (on && !strcmp(key, "rot_on")) other = "video_on";
+    if (on && !strcmp(key, "video_on")) other = "rot_on";
+    if (other) pref_cache_store(other, false);
+#if CONFIG_MUSE_VIDEO
+    if (on && !strcmp(key, "rot_on")) {
+        extern void muse_video_close(void);
+        muse_video_close();
+    }
+#endif
     nvs_handle_t h;
     if (nvs_open("charm", NVS_READWRITE, &h) != ESP_OK) return;
     nvs_set_u8(h, key, on ? 1 : 0);
+    if (other) nvs_set_u8(h, other, 0);
     /* Switching OTA channel must not inherit the other channel's
      * failed-target guard. */
     if (!strcmp(key, "beta")) nvs_erase_key(h, "ota_fail");
@@ -186,7 +274,7 @@ void charm_idle_clock_set_active(bool active) { atomic_store(&s_clock_active, ac
 int charm_brightness_cap(void)
 {
     int cap = 100;
-    if (atomic_load(&s_clock_active)) cap = 10; /* pocket clock: dim */
+    if (atomic_load(&s_clock_active)) cap = 20; /* pocket clock: dim but readable (10 read as off) */
     if (charm_pref_get("night")) {
         struct tm tmv;
         if (muse_clock_local(&tmv)) {
@@ -252,7 +340,7 @@ void charm_reset_settings(void)
         nvs_commit(h);
         nvs_close(h);
     }
-    static const char *const prefs[] = {"all_msgs", "idle_clock", "night", "beta", "react", "aec", "ota_auto"};
+    static const char *const prefs[] = {"all_msgs", "idle_clock", "night", "beta", "react", "aec", "ota_auto", "rot_on", "video_on"};
     if (nvs_open("charm", NVS_READWRITE, &h) == ESP_OK) {
         for (size_t i = 0; i < sizeof(prefs) / sizeof(prefs[0]); i++) nvs_erase_key(h, prefs[i]);
         nvs_commit(h);
