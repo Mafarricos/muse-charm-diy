@@ -9,6 +9,7 @@
 
 #include <stdarg.h>
 #include <stdatomic.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -24,6 +25,7 @@
 #include "esp_heap_caps.h"
 #include "charm_ota.h"
 #include "esp_netif.h"
+#include "esp_netif_sntp.h"
 #include "lwip/sockets.h"
 
 #include "muse_app_view.h"
@@ -67,6 +69,73 @@ void charm_log(const char *fmt, ...)
     ESP_LOGI(TAG, "event: %s", s_log[slot]);
 }
 
+/* ---------- wall clock feed (SNTP) ----------
+ * muse_clock_local() stays false until muse_clock_set() runs since
+ * power-on, and upstream only calls it from a phone's set_unix_time
+ * device action, which this Wi-Fi build never receives (only the
+ * BLE gadget protocol and the bench console dispatch it). That left
+ * the idle clock -- and night mode -- gated off forever on the
+ * board, however long the face sat idle: the 2 min test on beta4
+ * (option on, face up, screen off at the sleep timeout, no dim, no
+ * clock) is exactly that gate. Like the pocket-watch original
+ * (fabioc-aloha/muse-gadget-mods feature 001, whose SNTP feed the
+ * adaptation had dropped), feed the clock ourselves: SNTP over the
+ * gadget's Wi-Fi, UTC offset through libc under a POSIX TZ
+ * (mainland PT, DST included), RAM only (store=false). A clock the
+ * phone/bench already set is left alone; only our own offset is
+ * re-applied when DST flips it. Runs in extras_task (PSRAM stack):
+ * no flash/NVS writes here. */
+#define CHARM_TZ "WET0WEST,M3.5.0/1,M10.5.0"   /* mainland PT */
+static bool s_sntp_started;
+static bool s_sntp_err_logged;
+static int16_t s_sntp_offset = INT16_MIN;   /* ours; INT16_MIN = none yet */
+
+static void clock_feed(bool have_ip)
+{
+    if (!have_ip) return;
+    int64_t synced_ms;
+    int16_t off0;
+    uint8_t flags0;
+    muse_clock_get(&synced_ms, &off0, &flags0);
+    if (synced_ms != INT64_MIN && s_sntp_offset == INT16_MIN)
+        return;   /* phone/bench set it: their offset/flags win */
+    if (!s_sntp_started) {
+        esp_sntp_config_t cfg = ESP_NETIF_SNTP_DEFAULT_CONFIG("pool.ntp.org");
+        esp_err_t err = esp_netif_sntp_init(&cfg);
+        if (err == ESP_OK || err == ESP_ERR_INVALID_STATE) {
+            s_sntp_started = true;
+        } else if (!s_sntp_err_logged) {
+            s_sntp_err_logged = true;
+            charm_log("hora SNTP init erro %d", (int)err);
+        }
+        return;
+    }
+    time_t now = time(NULL);
+    if (now < 1704067200) return;   /* SNTP has not landed yet */
+    static bool tz_set;
+    if (!tz_set) {
+        setenv("TZ", CHARM_TZ, 1);
+        tzset();
+        tz_set = true;
+    }
+    /* No tm_gmtoff in this libc: mktime() reads its argument as local
+     * time, so feeding it the UTC wall clock yields a time_t shifted
+     * by exactly the local offset. tm_isdst=-1 is load-bearing:
+     * gmtime_r leaves it 0, and mktime would then apply the standard
+     * offset even in summer (WEST never seen, clock 1 h behind). */
+    struct tm utc;
+    gmtime_r(&now, &utc);
+    utc.tm_isdst = -1;
+    int16_t off = (int16_t)(difftime(now, mktime(&utc)) / 60);
+    if (off == s_sntp_offset) return;
+    muse_clock_set((int64_t)now * 1000, true, off, true, 1, false);
+    s_sntp_offset = off;   /* flags=1: 24-hour face (PT-PT) */
+    struct tm local;
+    if (muse_clock_local(&local))
+        charm_log("hora SNTP %02d:%02d UTC%+d", local.tm_hour,
+                  local.tm_min, off / 60);
+}
+
 /* Poll link/avatar/Wi-Fi once a second; log only changes. */
 static void log_poll(void)
 {
@@ -91,6 +160,7 @@ static void log_poll(void)
         last_ip = have_ip;
         charm_log("wifi %s", have_ip ? "com IP" : "sem IP");
     }
+    clock_feed(have_ip != 0);
 }
 
 /* RAM cache in front of NVS: charm_pref_get() is called per UI frame /
