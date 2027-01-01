@@ -266,6 +266,43 @@ void charm_pref_set(const char *key, bool on)
     ESP_LOGI(TAG, "pref %s=%d", key, on);
 }
 
+/* ---------- idle-clock face (0..4, persisted, RAM-cached) ---------- */
+static atomic_int s_clock_face = -1; /* -1 = not loaded yet */
+static const char *const s_clock_face_names[5] = {
+    "Classic", "Digital", "Minimal", "Analog", "Neon",
+};
+int charm_clock_face_get(void)
+{
+    int face = atomic_load(&s_clock_face);
+    if (face >= 0) return face;
+    face = 0; /* Classic default */
+    nvs_handle_t h;
+    if (nvs_open("charm", NVS_READONLY, &h) == ESP_OK) {
+        uint8_t v = 0;
+        if (nvs_get_u8(h, "clock_face", &v) == ESP_OK && v < 5) face = v;
+        nvs_close(h);
+    }
+    atomic_store(&s_clock_face, face);
+    return face;
+}
+int charm_clock_face_cycle(void)
+{
+    int face = (charm_clock_face_get() + 1) % 5;
+    atomic_store(&s_clock_face, face); /* RAM first, like charm_pref_set */
+    nvs_handle_t h;
+    if (nvs_open("charm", NVS_READWRITE, &h) == ESP_OK) {
+        nvs_set_u8(h, "clock_face", (uint8_t)face);
+        nvs_commit(h);
+        nvs_close(h);
+    }
+    ESP_LOGI(TAG, "clock_face=%d", face);
+    return face;
+}
+const char *charm_clock_face_label(void)
+{
+    return s_clock_face_names[charm_clock_face_get()];
+}
+
 /* ---------- brightness cap: night schedule + idle clock ---------- */
 static atomic_bool s_clock_active;
 
@@ -340,13 +377,14 @@ void charm_reset_settings(void)
         nvs_commit(h);
         nvs_close(h);
     }
-    static const char *const prefs[] = {"all_msgs", "idle_clock", "night", "beta", "react", "aec", "ota_auto", "rot_on", "video_on"};
+    static const char *const prefs[] = {"all_msgs", "idle_clock", "clock_face", "night", "beta", "react", "aec", "ota_auto", "rot_on", "video_on"};
     if (nvs_open("charm", NVS_READWRITE, &h) == ESP_OK) {
         for (size_t i = 0; i < sizeof(prefs) / sizeof(prefs[0]); i++) nvs_erase_key(h, prefs[i]);
         nvs_commit(h);
         nvs_close(h);
     }
     pref_cache_invalidate();
+    atomic_store(&s_clock_face, -1);
     ESP_LOGW(TAG, "settings reset (pairing/token/Wi-Fi kept); restarting");
     vTaskDelay(pdMS_TO_TICKS(300));
     esp_restart();
