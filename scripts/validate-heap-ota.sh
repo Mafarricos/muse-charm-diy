@@ -199,6 +199,13 @@ grep -rq '0018-apps-pt-font' "$REPO_DIR/scripts/apply-overlay.sh" && grep -q 'mu
 # unscii-16 (sem glifos acentuados -> tofu opcao/angulo/avancar,
 # placa 2026-12-30). Fonte latina Unifont em flash, sem heap.
 grep -rq '0021-options-pt-font' "$REPO_DIR/scripts/apply-overlay.sh" && grep -q 'latin_caption_font()' "$REPO_DIR/patches/0021-options-pt-font.patch" && grep -q '^CONFIG_MUSE_LATIN_FONT=y' "$REPO_DIR/overlay/esp32/devices/sdkconfig.muse-charm" && ok "opcoes fonte latina PT (sem tofu)" || err "opcoes sem fonte latina PT"
+# Beta2: aspas curvas no cartao de opcoes (fold), saida visivel +
+# timeout, rotacao+video compilados com switches exclusivos.
+P22="$REPO_DIR/patches/0022-rotation-video-options-close.patch"
+grep -q '0022-rotation-video-options-close' "$REPO_DIR/scripts/apply-overlay.sh" && grep -q 'muse_text_to_caption(folded' "$P22" && grep -q 'close_options' "$P22" && grep -q '30000' "$P22" && ok "opcoes fold aspas + fechar + timeout" || err "opcoes sem fold/fechar/timeout"
+grep -q '^CONFIG_MUSE_SCREEN_ROTATION=y' "$REPO_DIR/overlay/esp32/devices/sdkconfig.muse-charm" && grep -q '^CONFIG_MUSE_VIDEO=y' "$REPO_DIR/overlay/esp32/devices/sdkconfig.muse-charm" && grep -q 'rot_on' "$P22" && grep -q 'video_on' "$P22" && grep -q 'other = "video_on"' "$REPO_DIR/overlay/esp32/main/charm_extras.c" && ok "rotacao+video switches exclusivos" || err "rotacao/video sem exclusao"
+# Beta3: versao instalada visivel no menu Atualizacoes (sem heap novo).
+grep -q 'info_row(list, "Firmware"), CONFIG_MUSE_CHARM_VERSION' "$REPO_DIR/patches/0008-updates-menu.patch" && grep -Pq '^"Firmware"\t"Firmware"$' "$REPO_DIR/i18n/pt-PT.txt" && [ "$(tr -d '\n' < "$REPO_DIR/FIRMWARE_VERSION" | wc -c)" -le 16 ] && ok "Firmware curto + versao completa no menu Atualizacoes PT/EN" || err "Firmware/versao truncavel no menu Atualizacoes"
 python3 - "$REPO_DIR" <<'PYEOF' && ok "strings PT sem tofu (glifos cobertos)" || err "strings PT com glifos sem fonte"
 import json, pathlib, sys
 root=pathlib.Path(sys.argv[1])

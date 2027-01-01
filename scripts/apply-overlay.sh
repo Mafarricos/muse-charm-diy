@@ -16,7 +16,7 @@ SDK_DIR="${1:-$REPO_DIR/muse-gadget-sdk}"
 SDK_URL="https://github.com/facebookincubator/muse-gadget-sdk.git"
 # Versão do SDK testada. Atualizar de propósito: correr
 # scripts/check-sdk.sh, subir este pin, compilar e só então publicar.
-SDK_PIN="cda38d43"
+SDK_PIN="04ecfc85"
 
 if [ ! -d "$SDK_DIR/esp32" ]; then
     echo "A clonar o Muse Gadget SDK para $SDK_DIR ..."
@@ -45,7 +45,7 @@ python3 "$REPO_DIR/scripts/gen-i18n.py" "$REPO_DIR/i18n" \
     "$SDK_DIR/esp32/components/muse/muse_lang_tables.h"
 
 cd "$SDK_DIR"
-for PATCH in 0001-register-google-tts 0002-ui-pt-pt 0003-battery-time-left 0004-charm-extras 0005-avatar-status 0006-aec-toggle 0007-ota-psram-stack 0008-updates-menu 0009-avatar-camera-updates 0010-avatar-decode-fit 0011-bluetooth-switch 0012-native-tools 0013-catalog-ota-wifi 0014-wasm-language 0015-wasm-launch-budget 0016-debug-console 0017-canvas-scaled-buffer 0018-apps-pt-font 0019-canvas-text-scale 0020-lang-rebuild-home 0021-options-pt-font; do
+for PATCH in 0001-register-google-tts 0002-ui-pt-pt 0003-battery-time-left 0004-charm-extras 0005-avatar-status 0006-aec-toggle 0007-ota-psram-stack 0008-updates-menu 0009-avatar-camera-updates 0010-avatar-decode-fit 0011-bluetooth-switch 0012-native-tools 0013-catalog-ota-wifi 0014-wasm-language 0015-wasm-launch-budget 0016-debug-console 0017-canvas-scaled-buffer 0018-apps-pt-font 0019-canvas-text-scale 0020-lang-rebuild-home 0021-options-pt-font 0022-rotation-video-options-close; do
     if git apply --check "$REPO_DIR/patches/$PATCH.patch" 2>/dev/null; then
         git apply "$REPO_DIR/patches/$PATCH.patch"
         echo "Patch $PATCH aplicado."
