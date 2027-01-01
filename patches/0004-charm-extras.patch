@@ -543,7 +543,7 @@ index 970dc153..7096fa1a 100644
  static void frame_tick_body(void)
  {
  #if CONFIG_MUSE_TAP_TO_INTERRUPT
-@@ -5174,6 +5287,181 @@ static void frame_tick_body(void)
+@@ -5174,6 +5287,199 @@ static void frame_tick_body(void)
          ask_hidden();   /* dark: the update card isn't on show, and its presses don't count */
          return;
      }
@@ -675,16 +675,34 @@ index 970dc153..7096fa1a 100644
 +      }
 +    }
 +    { /* Pocket clock idle + sleepy Zzz (muse-charm-diy). Any poke/mode
-+       * change leaves it: idle_secs resets and mode gates entry. */
++       * change leaves it: idle_secs resets and mode gates entry.
++       * Entry is relative to the screen timeout: at a fixed 30 s the
++       * clock could never show with sleep_s 10/30 (auto-sleep wins the
++       * race at idle > sleep_s), so enter halfway to the timeout. */
 +      static lv_obj_t *clock_root, *clock_lbl;
++      static bool clock_gate_logged;
 +      extern bool charm_pref_get(const char *);
 +      extern void charm_idle_clock_set_active(bool);
++      extern void charm_log(const char *, ...);
 +      float idle = muse_state_idle_secs();
 +      int sleep_s = muse_settings_sleep_s();
++      float clock_at = sleep_s > 0 && sleep_s < 60
++                           ? (sleep_s / 2.0f < 5.0f ? 5.0f : sleep_s / 2.0f)
++                           : 30.0f;
 +      struct tm tmv;
-+      bool show_clock = charm_pref_get("idle_clock") && mode == MUSE_MODE_IDLE &&
-+                        idle >= 30.0f && muse_clock_local(&tmv) &&
-+                        (!s_tv || lv_obj_get_scroll_x(s_tv) == lv_obj_get_x(s_face));
++      bool clock_pref = charm_pref_get("idle_clock");
++      bool clock_time = muse_clock_local(&tmv);
++      bool clock_face = !s_tv || lv_obj_get_scroll_x(s_tv) == lv_obj_get_x(s_face);
++      bool show_clock = clock_pref && mode == MUSE_MODE_IDLE &&
++                        idle >= clock_at && clock_time && clock_face;
++      if (idle < clock_at) clock_gate_logged = false;
++      else if (!show_clock && clock_pref && !clock_gate_logged) {
++          /* Once per idle episode: which gate kept the clock off, in
++           * Diagnostics, instead of a silent never. */
++          clock_gate_logged = true;
++          charm_log("idle clock off: mode %d hora %d face %d sleep %ds",
++                    (int)mode, (int)clock_time, (int)clock_face, sleep_s);
++      }
 +      bool sleepy = charm_pref_get("react") && mode == MUSE_MODE_IDLE && sleep_s > 30 &&
 +                    idle > (float)sleep_s - 18.0f && !show_clock;
 +      if (show_clock || sleepy) {
