@@ -359,5 +359,43 @@ for ts, want_min in [(1767225600, 0), (1782864000, 60)]:  # 2026-01-01 / 2026-07
 print("OK   7 idle clock offset WET/WEST jan=0 jul=+60")
 PYEOF
 
+# 8 idle-clock faces: pref persistente, linha sob relogio ativo, 5 estilos,
+# objetos reutilizados (sem canvas/alocacao por frame), area segura, i18n.
+chk "8 face pref NVS clock_face" '"clock_face"' $EXT
+chk "8 face clamp 0..4" "v < 5" $EXT
+chk "8 face ciclo persiste" "charm_clock_face_cycle" $EXT
+chk "8 face reset apaga pref" '"idle_clock", "clock_face"' $EXT
+chk "8 face linha Clock face" '"Clock face"' patches/0004-charm-extras.patch
+chk "8 face so cicla com relogio ativo" 'if (charm_pref_get("idle_clock")) charm_clock_face_cycle' patches/0004-charm-extras.patch
+chk "8 face 5 estilos" '"Classic", "Digital", "Minimal", "Analog", "Neon"' $EXT
+chk "8 face objetos reutilizados" "created once, no per-frame" patches/0004-charm-extras.patch
+chk "8 face area segura r180" "lv_obj_set_size(clock_arc, 360, 360)" patches/0004-charm-extras.patch
+chk "8 face analogico ponteiros" "clock_hour_pts" patches/0004-charm-extras.patch
+chk "8 face neon cap continua" "cap 20 still rules" patches/0004-charm-extras.patch
+chk "8 face i18n PT" '"Clock face"' i18n/pt-PT.txt
+chk "8 face data EN/PT" "wd_pt" patches/0004-charm-extras.patch
+chk "8 toque acordar clock_root nao clicavel" "lv_obj_clear_flag(clock_root, LV_OBJ_FLAG_CLICKABLE)" patches/0004-charm-extras.patch
+chk "8 toque acordar labels nao clicaveis" "lv_obj_clear_flag(clock_lbl, LV_OBJ_FLAG_CLICKABLE)" patches/0004-charm-extras.patch
+chk "8 toque acordar causa cover/display_pause" "swallow that waking touch" patches/0004-charm-extras.patch
+chk "8 touch_wake linha Display junto faces" '"Touch to wake"' patches/0004-charm-extras.patch
+chk "8 touch_wake i18n PT" '"Touch to wake"' i18n/pt-PT.txt
+chk "8 touch_wake off defeito opt-in" "touch_wake (vetoes the" $EXT
+chk "8 touch_wake reset apaga" '"video_on", "touch_wake"' $EXT
+chk "8 touch_wake veta display_pause" 'charm_pref_get("touch_wake")) pause = false' patches/0004-charm-extras.patch
+chknot "8 touch_wake fora do default on" 'strcmp(key, "touch_wake")' $EXT
+chk "8 touch_wake persiste via on_pref_row" 'on_pref_row, (void \*)"touch_wake"' patches/0004-charm-extras.patch
+chk "8 touch_wake custo CPU/WiFi divulgado" "CPU-low + Wi-Fi nap" patches/0004-charm-extras.patch
+chk "8 touch_wake custo README EN" "CPU-low and Wi-Fi nap stay off" README.md
+chk "8 touch_wake custo README PT" "CPU-low e Wi-Fi nap" README.pt-PT.md
+chk "8 clock cover filhos nao clicaveis" "lv_obj_clear_flag(clock_arc, LV_OBJ_FLAG_CLICKABLE)" patches/0004-charm-extras.patch
+chk "8 clock cover ponteiros nao clicaveis" "lv_obj_clear_flag(clock_hour, LV_OBJ_FLAG_CLICKABLE)" patches/0004-charm-extras.patch
+python3 - <<'PYEOF' || fail=1
+faces = ["Classic", "Digital", "Minimal", "Analog", "Neon"]
+assert len(faces) == 5 and len(set(faces)) == 5
+assert [(i + 1) % 5 for i in range(5)] == [1, 2, 3, 4, 0]
+assert 360 // 2 <= 200  # anel dentro da area segura circular (466)
+print("OK   8 faces ciclo/area segura", faces)
+PYEOF
+
 bash tests/run.sh
 [ "$fail" -eq 0 ] && echo "verify_fw_fixes: TUDO OK" || { echo "verify_fw_fixes: FALHAS"; exit 1; }

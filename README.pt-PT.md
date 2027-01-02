@@ -221,9 +221,15 @@ disso (ex.: cirílico, CJK) saem como caixas até haver fonte para eles.
 ## Extras (commit offline 2026-12-29, por validar na placa)
 
 Settings: All messages (push com legendas+TTS, desligado por omissão),
-Idle clock (ligado por omissão: relógio de bolso esbatido dos 30 s
-idle até ao timeout apagar o ecrã; precisa da hora sincronizada pelo
-telemóvel), Night mode (22h–7h, metade do brilho, ligado por omissão), Beta updates
+Idle clock (ligado por omissão: relógio de bolso esbatido, relativo ao
+timeout, até o ecrã apagar; hora SNTP; 5 faces — Clássico, Digital,
+Minimal, Analógico, Neon — em Definições > Ecrã > Face do relógio, por
+baixo do relógio em repouso, persistente; Acordar ao toque ao lado,
+desligado por omissão para manter a poupança: ligado veta a
+poupança display_pause/deep sleep CST9217 na bateria para o toque
+acordar sempre através do relógio/cover, mas CPU-low e Wi-Fi nap
+também ficam desligados a dormir na bateria — é esse o custo em
+standby), Night mode (22h–7h, metade do brilho, ligado por omissão), Beta updates
 (`ota-beta.json`), Avatar reactions (abanar=tonto, sonolento Zzz,
 cócegas), Timer em segundo plano, Reset settings (mantém
 emparelhamento/token/Wi-Fi/língua), Flashlight, Noise meter, Steps,
