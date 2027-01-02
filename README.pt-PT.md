@@ -224,7 +224,12 @@ Settings: All messages (push com legendas+TTS, desligado por omissão),
 Idle clock (ligado por omissão: relógio de bolso esbatido, relativo ao
 timeout, até o ecrã apagar; hora SNTP; 5 faces — Clássico, Digital,
 Minimal, Analógico, Neon — em Definições > Ecrã > Face do relógio, por
-baixo do relógio em repouso, persistente), Night mode (22h–7h, metade do brilho, ligado por omissão), Beta updates
+baixo do relógio em repouso, persistente; Acordar ao toque ao lado,
+desligado por omissão para manter a poupança: ligado veta a
+poupança display_pause/deep sleep CST9217 na bateria para o toque
+acordar sempre através do relógio/cover, mas CPU-low e Wi-Fi nap
+também ficam desligados a dormir na bateria — é esse o custo em
+standby), Night mode (22h–7h, metade do brilho, ligado por omissão), Beta updates
 (`ota-beta.json`), Avatar reactions (abanar=tonto, sonolento Zzz,
 cócegas), Timer em segundo plano, Reset settings (mantém
 emparelhamento/token/Wi-Fi/língua), Flashlight, Noise meter, Steps,

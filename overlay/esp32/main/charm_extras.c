@@ -218,8 +218,9 @@ bool charm_pref_get(const char *key)
     bool cached;
     if (pref_cache_lookup(key, &cached)) return cached;
     /* Defaults when never set: idle clock, night mode and reactions on
-     * (they are the visible extras); all-messages, beta, automatic OTA and AEC
-     * (barge-in, uncalibrated: it cut Muse off) stay opt-in.
+     * (they are the visible extras); all-messages, beta, automatic OTA,
+     * AEC (barge-in, uncalibrated) and touch_wake (vetoes the
+     * display_pause saving) stay opt-in, off by default.
      * A stored choice always wins. */
     /* Rotation on by default (beta2); video opt-in. They exclude each
      * other in charm_pref_set, so defaults must not both be on. */
@@ -377,7 +378,7 @@ void charm_reset_settings(void)
         nvs_commit(h);
         nvs_close(h);
     }
-    static const char *const prefs[] = {"all_msgs", "idle_clock", "clock_face", "night", "beta", "react", "aec", "ota_auto", "rot_on", "video_on"};
+    static const char *const prefs[] = {"all_msgs", "idle_clock", "clock_face", "night", "beta", "react", "aec", "ota_auto", "rot_on", "video_on", "touch_wake"};
     if (nvs_open("charm", NVS_READWRITE, &h) == ESP_OK) {
         for (size_t i = 0; i < sizeof(prefs) / sizeof(prefs[0]); i++) nvs_erase_key(h, prefs[i]);
         nvs_commit(h);

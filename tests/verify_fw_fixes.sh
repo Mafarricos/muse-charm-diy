@@ -377,6 +377,18 @@ chk "8 face data EN/PT" "wd_pt" patches/0004-charm-extras.patch
 chk "8 toque acordar clock_root nao clicavel" "lv_obj_clear_flag(clock_root, LV_OBJ_FLAG_CLICKABLE)" patches/0004-charm-extras.patch
 chk "8 toque acordar labels nao clicaveis" "lv_obj_clear_flag(clock_lbl, LV_OBJ_FLAG_CLICKABLE)" patches/0004-charm-extras.patch
 chk "8 toque acordar causa cover/display_pause" "swallow that waking touch" patches/0004-charm-extras.patch
+chk "8 touch_wake linha Display junto faces" '"Touch to wake"' patches/0004-charm-extras.patch
+chk "8 touch_wake i18n PT" '"Touch to wake"' i18n/pt-PT.txt
+chk "8 touch_wake off defeito opt-in" "touch_wake (vetoes the" $EXT
+chk "8 touch_wake reset apaga" '"video_on", "touch_wake"' $EXT
+chk "8 touch_wake veta display_pause" 'charm_pref_get("touch_wake")) pause = false' patches/0004-charm-extras.patch
+chknot "8 touch_wake fora do default on" 'strcmp(key, "touch_wake")' $EXT
+chk "8 touch_wake persiste via on_pref_row" 'on_pref_row, (void \*)"touch_wake"' patches/0004-charm-extras.patch
+chk "8 touch_wake custo CPU/WiFi divulgado" "CPU-low + Wi-Fi nap" patches/0004-charm-extras.patch
+chk "8 touch_wake custo README EN" "CPU-low and Wi-Fi nap stay off" README.md
+chk "8 touch_wake custo README PT" "CPU-low e Wi-Fi nap" README.pt-PT.md
+chk "8 clock cover filhos nao clicaveis" "lv_obj_clear_flag(clock_arc, LV_OBJ_FLAG_CLICKABLE)" patches/0004-charm-extras.patch
+chk "8 clock cover ponteiros nao clicaveis" "lv_obj_clear_flag(clock_hour, LV_OBJ_FLAG_CLICKABLE)" patches/0004-charm-extras.patch
 python3 - <<'PYEOF' || fail=1
 faces = ["Classic", "Digital", "Minimal", "Analog", "Neon"]
 assert len(faces) == 5 and len(set(faces)) == 5

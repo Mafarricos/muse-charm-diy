@@ -225,7 +225,11 @@ Settings: All messages (push with captions+TTS, off by default),
 Idle clock (on by default: dim pocket clock, relative to the screen
 timeout, until the display turns off; SNTP time; 5 faces — Classic,
 Digital, Minimal, Analog, Neon — in Settings > Display > Clock face,
-under Idle clock, persisted),
+under Idle clock, persisted; Touch to wake next to it, off by
+default to keep the saving: on vetoes the battery display_pause/
+CST9217 deep sleep so a tap always wakes through the clock/cover,
+but CPU-low and Wi-Fi nap stay off while asleep on battery too —
+that standby cost is the trade),
 Night mode (22:00–07:00, half brightness, on by default), Beta updates
 (`ota-beta.json`), Avatar reactions (shake=dizzy, sleepy Zzz,
 tickle), background Timer, Reset settings (keeps
