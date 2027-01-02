@@ -557,7 +557,7 @@ index 970dc153..7096fa1a 100644
  static void frame_tick_body(void)
  {
  #if CONFIG_MUSE_TAP_TO_INTERRUPT
-@@ -5174,6 +5292,303 @@ static void frame_tick_body(void)
+@@ -5174,6 +5292,311 @@ static void frame_tick_body(void)
          ask_hidden();   /* dark: the update card isn't on show, and its presses don't count */
          return;
      }
@@ -732,6 +732,12 @@ index 970dc153..7096fa1a 100644
 +              lv_obj_set_style_bg_opa(clock_root, show_clock ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
 +              lv_obj_set_style_border_width(clock_root, 0, 0);
 +              lv_obj_clear_flag(clock_root, LV_OBJ_FLAG_SCROLLABLE);
++              /* Never takes a touch (like the reply flash): the clock is
++               * foreground when the sleep timeout shows the SDK cover
++               * under it, and on battery display_pause/CST9217 deep
++               * sleep delays the read -- a clickable clock_root would
++               * swallow that waking touch and asleep never clears. */
++              lv_obj_clear_flag(clock_root, LV_OBJ_FLAG_CLICKABLE);
 +              /* Faces reuse these objects (created once, no per-frame
 +               * allocation, no canvas): arc ring, time, date, hands. */
 +              clock_arc = lv_arc_create(clock_root);
@@ -753,10 +759,12 @@ index 970dc153..7096fa1a 100644
 +              lv_obj_set_style_line_rounded(clock_min, true, 0);
 +              lv_obj_clear_flag(clock_min, LV_OBJ_FLAG_CLICKABLE);
 +              clock_lbl = lv_label_create(clock_root);
++              lv_obj_clear_flag(clock_lbl, LV_OBJ_FLAG_CLICKABLE);
 +              lv_obj_set_style_text_font(clock_lbl, muse_lang_montserrat(&lv_font_montserrat_28), 0);
 +              lv_obj_set_style_text_color(clock_lbl, lv_color_hex(0x9fd8e8), 0);
 +              lv_obj_center(clock_lbl);
 +              clock_sub = lv_label_create(clock_root);
++              lv_obj_clear_flag(clock_sub, LV_OBJ_FLAG_CLICKABLE);
 +              lv_obj_set_style_text_font(clock_sub, muse_lang_montserrat(&lv_font_montserrat_14), 0);
 +              lv_obj_set_style_text_color(clock_sub, lv_color_hex(0x8aa5b1), 0);
 +              lv_obj_center(clock_sub);

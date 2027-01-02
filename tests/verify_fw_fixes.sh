@@ -374,6 +374,9 @@ chk "8 face analogico ponteiros" "clock_hour_pts" patches/0004-charm-extras.patc
 chk "8 face neon cap continua" "cap 20 still rules" patches/0004-charm-extras.patch
 chk "8 face i18n PT" '"Clock face"' i18n/pt-PT.txt
 chk "8 face data EN/PT" "wd_pt" patches/0004-charm-extras.patch
+chk "8 toque acordar clock_root nao clicavel" "lv_obj_clear_flag(clock_root, LV_OBJ_FLAG_CLICKABLE)" patches/0004-charm-extras.patch
+chk "8 toque acordar labels nao clicaveis" "lv_obj_clear_flag(clock_lbl, LV_OBJ_FLAG_CLICKABLE)" patches/0004-charm-extras.patch
+chk "8 toque acordar causa cover/display_pause" "swallow that waking touch" patches/0004-charm-extras.patch
 python3 - <<'PYEOF' || fail=1
 faces = ["Classic", "Digital", "Minimal", "Analog", "Neon"]
 assert len(faces) == 5 and len(set(faces)) == 5
