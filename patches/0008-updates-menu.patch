@@ -105,7 +105,7 @@
      s_ble_status = note(list, "");
      /* Reset the Muse app pairing on the device, two taps within 3 s. */
      button(list, "Reset pairing", COLOR_DANGER, on_link_reset, &s_link_reset_lbl);
-@@ -2589,11 +2646,16 @@
+@@ -2589,15 +2646,20 @@
  {
      lv_obj_t *list;
      s_sleep = page(tile, "Display", true, &list);
@@ -115,13 +115,17 @@
  #if CONFIG_MUSE_CHARM_OTA
 -    row(list, LV_SYMBOL_EYE_OPEN, "Idle clock", &s_home_clock, on_pref_row, (void *)"idle_clock");
 -    pref_row_val(s_home_clock, "idle_clock");
--    row(list, LV_SYMBOL_EYE_CLOSE, "Night mode", &s_home_night, on_pref_row, (void *)"night");
--    pref_row_val(s_home_night, "night");
 +    row(list, LV_SYMBOL_LIST, "Language", &s_home_lang, on_lang_row, NULL);
 +    set_text(s_home_lang, muse_lang_code());
 +#endif
 +#if CONFIG_MUSE_CHARM_OTA
 +    switch_row(list, "Idle clock", charm_pref_get("idle_clock"), on_clock_sw);
+     row(list, LV_SYMBOL_LIST, "Clock face", &s_home_clockface, on_face_row, NULL);
+     face_row_val();
+     row(list, LV_SYMBOL_EYE_OPEN, "Touch to wake", &s_home_touch, on_pref_row, (void *)"touch_wake");
+     pref_row_val(s_home_touch, "touch_wake");
+-    row(list, LV_SYMBOL_EYE_CLOSE, "Night mode", &s_home_night, on_pref_row, (void *)"night");
+-    pref_row_val(s_home_night, "night");
 +    switch_row(list, "Night mode", charm_pref_get("night"), on_night_sw);
  #endif
      s_sleep_shown = -1;

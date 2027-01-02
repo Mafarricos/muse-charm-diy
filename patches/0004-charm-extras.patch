@@ -312,7 +312,7 @@ index 4b8689c5..5e580d60 100644
 +int charm_clock_face_cycle(void);
 +const char *charm_clock_face_label(void);
 +const char *muse_lang_menu(const char *en);
-+static lv_obj_t *s_home_allmsg, *s_home_clock, *s_home_face, *s_home_touch, *s_home_night, *s_home_beta, *s_home_react, *s_home_timer, *s_home_resetset, *s_home_otaauto;
++static lv_obj_t *s_home_allmsg, *s_home_clock, *s_home_clockface, *s_home_touch, *s_home_night, *s_home_beta, *s_home_react, *s_home_timer, *s_home_resetset, *s_home_otaauto;
 +static void pref_row_val(lv_obj_t *l, const char *key) { set_text(l, charm_pref_get(key) ? "On" : "Off"); }
 +static void on_pref_row(lv_event_t *e)
 +{
@@ -320,7 +320,7 @@ index 4b8689c5..5e580d60 100644
 +    charm_pref_set(key, !charm_pref_get(key));
 +    pref_row_val(!strcmp(key,"all_msgs")?s_home_allmsg:!strcmp(key,"idle_clock")?s_home_clock:!strcmp(key,"touch_wake")?s_home_touch:!strcmp(key,"night")?s_home_night:!strcmp(key,"beta")?s_home_beta:!strcmp(key,"ota_auto")?s_home_otaauto:s_home_react, key);
 +}
-+static void face_row_val(void) { if (s_home_face) set_text(s_home_face, muse_lang_menu(charm_clock_face_label())); }
++static void face_row_val(void) { if (s_home_clockface) set_text(s_home_clockface, muse_lang_menu(charm_clock_face_label())); }
 +static void on_face_row(lv_event_t *e)
 +{
 +    (void)e;
@@ -365,7 +365,7 @@ index 4b8689c5..5e580d60 100644
 +#if CONFIG_MUSE_CHARM_OTA
 +    row(list, LV_SYMBOL_EYE_OPEN, "Idle clock", &s_home_clock, on_pref_row, (void *)"idle_clock");
 +    pref_row_val(s_home_clock, "idle_clock");
-+    row(list, LV_SYMBOL_LIST, "Clock face", &s_home_face, on_face_row, NULL);
++    row(list, LV_SYMBOL_LIST, "Clock face", &s_home_clockface, on_face_row, NULL);
 +    face_row_val();
 +    row(list, LV_SYMBOL_EYE_OPEN, "Touch to wake", &s_home_touch, on_pref_row, (void *)"touch_wake");
 +    pref_row_val(s_home_touch, "touch_wake");

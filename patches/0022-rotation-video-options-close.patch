@@ -133,9 +133,13 @@ index cc00d8e1..3398ccfb 100644
  #endif
  static void on_update_row(lv_event_t *e)
  {
-@@ -2684,6 +2700,11 @@ static void build_sleep_page(lv_obj_t *tile)
+@@ -2684,10 +2700,15 @@ static void build_sleep_page(lv_obj_t *tile)
  #if CONFIG_MUSE_CHARM_OTA
      switch_row(list, "Idle clock", charm_pref_get("idle_clock"), on_clock_sw);
+     row(list, LV_SYMBOL_LIST, "Clock face", &s_home_clockface, on_face_row, NULL);
+     face_row_val();
+     row(list, LV_SYMBOL_EYE_OPEN, "Touch to wake", &s_home_touch, on_pref_row, (void *)"touch_wake");
+     pref_row_val(s_home_touch, "touch_wake");
      switch_row(list, "Night mode", charm_pref_get("night"), on_night_sw);
 +#if CONFIG_MUSE_SCREEN_ROTATION && CONFIG_MUSE_VIDEO
 +    s_rot_sw = switch_row(list, "Screen rotation", charm_pref_get("rot_on"), on_rot_sw);
